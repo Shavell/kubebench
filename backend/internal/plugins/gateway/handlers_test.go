@@ -134,7 +134,7 @@ var fixtures = []runtime.Object{
 		"status": map[string]any{"parents": []any{
 			map[string]any{"parentRef": map[string]any{"group": Group, "kind": "Gateway", "name": "public", "namespace": "infra", "sectionName": "http"},
 				"controllerName": "traefik.io/gateway-controller",
-				"conditions": []any{map[string]any{"type": "Accepted", "status": "True"}, map[string]any{"type": "ResolvedRefs", "status": "False", "reason": "BackendNotFound", "message": "gone not found"}}},
+				"conditions":     []any{map[string]any{"type": "Accepted", "status": "True"}, map[string]any{"type": "ResolvedRefs", "status": "False", "reason": "BackendNotFound", "message": "gone not found"}}},
 		}},
 	}),
 	obj(Group+"/v1", "GRPCRoute", "infra", "rpc", map[string]any{

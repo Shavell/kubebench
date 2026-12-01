@@ -14,11 +14,11 @@ test('overview topics follow the served engines and the constraint kinds seen', 
     policies: [{ group: 'constraints.gatekeeper.sh', resource: 'k8srequiredlabels' }],
     bindings: [], webhooks: [], reports: [],
   } as unknown as AdmissionOverview
-  const topics = overviewTopics(overview)
-  assert.ok(topics.includes('validatingadmissionpolicybindings.admissionregistration.k8s.io'))
-  assert.ok(topics.includes('constrainttemplates.templates.gatekeeper.sh'))
-  assert.ok(topics.includes('k8srequiredlabels.constraints.gatekeeper.sh'))
-  assert.ok(!topics.includes('clusterpolicies.kyverno.io'))
+  const topics = new Set(overviewTopics(overview))
+  assert.ok(topics.has('validatingadmissionpolicybindings.admissionregistration.k8s.io'))
+  assert.ok(topics.has('constrainttemplates.templates.gatekeeper.sh'))
+  assert.ok(topics.has('k8srequiredlabels.constraints.gatekeeper.sh'))
+  assert.ok(!topics.has('clusterpolicies.kyverno.io'))
 })
 
 test('tones of states and actions', () => {
