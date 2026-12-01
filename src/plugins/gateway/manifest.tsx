@@ -15,7 +15,7 @@ const RouteDetailPage = lazyComponent(() => import('./pages/RouteDetailPage').th
 const RoutesPage = lazyComponent(() => import('./pages/RoutesPage').then((m) => m.RoutesPage))
 
 /**
- * Gateway API (design §7.17). Needs the `gateway` backend plugin: on
+ * Gateway API (design §7.18). Needs the `gateway` backend plugin: on
  * clusters that do not serve Gateways the plugin is hidden and the
  * Extensions view shows why. Read-only; objects open in the resource
  * editor, Service backends in the workloads detail page and the service

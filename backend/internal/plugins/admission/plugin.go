@@ -1,5 +1,5 @@
 // Package admission is the built-in admission policy plugin
-// (docs/design-v0.5.md §7.18).
+// (docs/design-v0.5.md §7.19).
 //
 // It reads, next to the admission webhook configurations, the policies
 // the cluster enforces at admission: ValidatingAdmissionPolicies and

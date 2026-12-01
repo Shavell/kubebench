@@ -10,7 +10,7 @@ const OverviewPage = lazyComponent(() => import('./pages/OverviewPage').then((m)
 const PolicyDetailPage = lazyComponent(() => import('./pages/PolicyDetailPage').then((m) => m.PolicyDetailPage))
 
 /**
- * Admission (design §7.18): the webhook configurations next to the
+ * Admission (design §7.19): the webhook configurations next to the
  * policies the cluster enforces at admission (ValidatingAdmissionPolicies,
  * MutatingAdmissionPolicies, Kyverno, Gatekeeper), read-only. Policies
  * open in the resource editor; the webhook lists are the resource

@@ -1,5 +1,5 @@
 // Package gateway is the built-in Gateway API plugin (docs/design-v0.5.md
-// §7.17).
+// §7.18).
 //
 // It reads the gateway.networking.k8s.io resources the cluster serves
 // (GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes, and the TLSRoutes,

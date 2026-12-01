@@ -48,7 +48,7 @@ function Engines({ engines }: { engines: AdmissionEngine[] }) {
 }
 
 /**
- * The admission view (design §7.18): webhook configurations next to every
+ * The admission view (design §7.19): webhook configurations next to every
  * policy engine's policies, with status, actions and violations. With the
  * tab prop `engine`, one engine's policies (and its bindings or reports).
  */

@@ -526,7 +526,7 @@ Always available; every route is `read` and not audited.
 | GET | `/graph` | `?namespace=&system=true` | `{subjects, bindings, roles, edges, truncated}` (≤ 300 bindings) |
 | POST | `/review` | `{"subject":{kind,name,namespace?},"verb","group","resource","subresource","namespace","name"}` or `{subject, verb, path}` | `{allowed, denied?, reason?, evaluationError?, user, groups, grants}` (a SubjectAccessReview; 30 per user per minute) |
 
-### Gateway API — `/api/plugins/gateway` (§7.17)
+### Gateway API — `/api/plugins/gateway` (§7.18)
 
 Available when discovery serves `gateway.networking.k8s.io` Gateways.
 Every route is `read`. Each resource is read at the most preferred
@@ -550,7 +550,7 @@ Condition statuses (`accepted`, `programmed`, `resolvedRefs`) are `"True"`,
 `accepted` is `"True"` when every parent accepted it and `"False"` when any
 refused it.
 
-### Admission — `/api/plugins/admission` (§7.18)
+### Admission — `/api/plugins/admission` (§7.19)
 
 Always available; every route is `read`.
 
