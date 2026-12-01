@@ -19,6 +19,7 @@ import { notesPlugin } from './notes/manifest'
 import { serviceBrowserPlugin } from './service-browser/manifest'
 import { authenticationPlugin } from './authentication/manifest'
 import { gatewayPlugin } from './gateway/manifest'
+import { admissionPlugin } from './admission/manifest'
 
 /**
  * The single place built-in modules are wired in. Comment one out and its
@@ -43,6 +44,7 @@ export const allPlugins: PluginManifest[] = [
   notesPlugin,
   serviceBrowserPlugin,
   gatewayPlugin,
+  admissionPlugin,
 ]
 
 /** Registered at boot only when the signed-in user is a global admin. */
