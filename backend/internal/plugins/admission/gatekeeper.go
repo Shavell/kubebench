@@ -119,6 +119,13 @@ func listGatekeeper(ctx context.Context, rt *kube.Runtime, cat catalog) (eng Eng
 			constraints = append(constraints, toConstraint(info, item.Object))
 		}
 	}
+	countConstraints(templates, constraints)
+	return eng, append(templates, constraints...)
+}
+
+// countConstraints sets each template's Constraints: the constraints of
+// the kind it defines.
+func countConstraints(templates, constraints []Policy) {
 	for i := range templates {
 		n := 0
 		for _, c := range constraints {
@@ -128,5 +135,4 @@ func listGatekeeper(ctx context.Context, rt *kube.Runtime, cat catalog) (eng Eng
 		}
 		templates[i].Constraints = &n
 	}
-	return eng, append(templates, constraints...)
 }
