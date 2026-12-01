@@ -329,3 +329,26 @@ func TestChangeFilter(t *testing.T) {
 }
 
 func kubeSameHub(a, b *kube.Runtime) bool { return a.Watch() == b.Watch() }
+
+func TestStreamsEndWhenImpersonationChanges(t *testing.T) {
+	ie := newImpersonationEnv(t)
+	cluster, _ := ie.store.GetCluster(ie.cluster)
+	user, _ := ie.store.GetUser(ie.users["alice"])
+	c := &call{user: user, token: ie.tokens["alice"], cluster: cluster, role: store.ClusterRoleOperator}
+	if err := ie.srv.stillAllowed(c, accessRead); err != nil {
+		t.Fatalf("unchanged: %v", err)
+	}
+	ie.enable(t, map[string]any{"enabled": true})
+	err := ie.srv.stillAllowed(c, accessRead)
+	if code, _, _ := reasonOf(err); code != "impersonation.changed" {
+		t.Fatalf("after the change: %v", err)
+	}
+}
+
+func reasonOf(err error) (string, map[string]any, bool) {
+	ae, ok := err.(*apiError)
+	if !ok {
+		return "", nil, false
+	}
+	return ae.reason.String(), nil, true
+}
