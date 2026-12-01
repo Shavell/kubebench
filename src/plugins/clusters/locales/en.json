@@ -173,5 +173,28 @@
       "guid": "Enter a GUID such as 00000000-0000-0000-0000-000000000000.",
       "fileTooLarge": "{{name}} is too large to be a service-account key."
     }
+  },
+  "impersonation": {
+    "enabled": "Send requests as the KubeBench user (Kubernetes impersonation)",
+    "enabledHelp": "Every request a user makes on this cluster carries Kubernetes impersonation of that user, so the cluster's RBAC decides what they may do and its audit log names them. KubeBench's roles still apply first. Background work (live updates, metrics, capability checks) keeps using the cluster's credential.",
+    "userPrefix": "Prefix for local users",
+    "userPrefixHelp": "Put before the names of local KubeBench users, so they cannot be mistaken for the cluster's own users.",
+    "externalUserPrefix": "Prefix for single sign-on users",
+    "externalUserPrefixHelp": "Put before the names of OIDC and LDAP users; empty sends the name as the identity provider gives it.",
+    "groupPrefix": "Prefix for groups",
+    "groupPrefixHelp": "Put before the groups of OIDC and LDAP users. Groups starting with system: are never sent.",
+    "roleGroup": "Send the KubeBench role as a group",
+    "roleGroupHelp": "Adds kubebench:role:viewer, kubebench:role:operator or kubebench:role:admin, which RoleBindings can refer to.",
+    "sourceExtra": "Send the account source",
+    "sourceExtraHelp": "Adds the extra field kubebench.io/source (local, oidc or ldap); the credential then also needs impersonate on userextras/kubebench.io/source.",
+    "example": "A local user alice is sent as {{user}}.",
+    "permission": "The cluster's credential needs the impersonate verb on users and groups; without it requests are refused with the reason, never sent with the credential instead.",
+    "badge": "Impersonation",
+    "badgeHint": "Requests are sent as the KubeBench user",
+    "errors": {
+      "tooLong": "At most {{max}} bytes.",
+      "space": "No spaces or control characters.",
+      "system": "system: is reserved for the cluster's own users and groups."
+    }
   }
 }

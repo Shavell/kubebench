@@ -7,7 +7,8 @@
     "path_slash": "{{field}}: / ile başlamalı",
     "resource_required": "{{field}}: zorunludur (kaynak dışı bir URL için path)",
     "review_rate": "Dakikada en fazla {{max}} erişim incelemesi yapılabilir; {{wait}} sonra tekrar deneyin",
-    "subject_kind": "{{field}}: User, Group veya ServiceAccount olmalı, \"{{kind}}\" değil"
+    "subject_kind": "{{field}}: User, Group veya ServiceAccount olmalı, \"{{kind}}\" değil",
+    "too_many_checks": "Bir erişim denetimi 1 ile {{max}} arasında kontrol içerir"
   },
   "admission": {
     "invalid_namespace": "\"{{value}}\" geçerli bir namespace adı değil",
@@ -214,6 +215,14 @@
     "upload_invalid": "Geçersiz chart: {{detail}}",
     "upload_not_found": "{{id}} yüklemesi yok veya süresi doldu; chart'ı yeniden yükleyin",
     "upload_version": "Yüklenen bir chart'ın kendi sürümü vardır; chart.version boş olmalı"
+  },
+  "impersonation": {
+    "changed": "{{cluster}} kümesinin kimliğe bürünme ayarları ya da bu kümedeki rolünüz değişti",
+    "check_failed": "{{cluster}} kümesinin kayıtlı kimlik bilgisinin {{user}} kimliğine bürünüp bürünemeyeceği denetlenemiyor: {{detail}}",
+    "invalid_prefix": "{{field}} \"{{value}}\" geçerli bir önek değil: {{detail}}",
+    "invalid_settings": "Geçersiz kimliğe bürünme ayarları: {{detail}}",
+    "not_permitted": "{{cluster}} kümesinde kimliğe bürünme (impersonation) açık, ancak kümenin kayıtlı kimlik bilgisi {{resource}} \"{{name}}\" kimliğine bürünemiyor; ona {{resource}} üzerinde impersonate yetkisi verin",
+    "reserved_user": "KubeBench \"{{user}}\" Kubernetes kullanıcısının kimliğine bürünmez: system: ile başlayan adlar kümenin kendisine aittir"
   },
   "kubernetes": {
     "forbidden": "{{detail}}",

@@ -75,11 +75,18 @@ func (s *Server) handleListPlugins(w http.ResponseWriter, _ *http.Request, c *ca
 
 // statusRuntime is the runtime plugin availability is reported for.
 func (s *Server) statusRuntime(user *store.User) (*kube.Runtime, error) {
-	cluster, _, err := s.activeCluster(user)
+	cluster, role, err := s.activeCluster(user)
 	if err != nil {
 		return nil, err
 	}
-	return s.manager.Runtime(cluster)
+	rt, err := s.manager.Runtime(cluster)
+	if err != nil {
+		return nil, err
+	}
+	// The plugin routes run on the caller's view (§7.20): report what
+	// they would find.
+	view, _, err := s.userRuntime(user, role, rt)
+	return view, err
 }
 
 // handleSetPluginEnabled stores the admin's choice for any plugin id.

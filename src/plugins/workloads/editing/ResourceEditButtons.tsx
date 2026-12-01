@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
 import { openNewResourceTab, openYamlTab } from '@/core/plugin/editorTabs'
 import type { ResourceRef } from '@/core/plugin/types'
 import { Button } from '@/shared/Button'
@@ -22,9 +22,12 @@ export function ResourceEditButtons({
   onDeleted?: () => void
 }) {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
-  const exec = usePermission('exec')
   const target = targetOf(resource)
+  // With impersonation the cluster's RBAC decides too (design §7.20).
+  const ref = target ?? { kind: '', name: '' }
+  const write = useAccessPermission('write', objectCheck(ref, 'patch'))
+  const remove = useAccessPermission('write', objectCheck(ref, 'delete'))
+  const exec = useAccessPermission('exec', objectCheck(ref, 'get'))
   if (!target) return null
 
   return (
@@ -56,8 +59,8 @@ export function ResourceEditButtons({
         <Button
           variant="danger"
           icon="trash"
-          disabled={!write.allowed}
-          title={write.reason ?? undefined}
+          disabled={!remove.allowed}
+          title={remove.reason ?? undefined}
           onClick={() => openResourceDialog({ type: 'delete', target, onDeleted })}
         >
           {t('common.delete')}

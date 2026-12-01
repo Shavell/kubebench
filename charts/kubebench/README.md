@@ -116,6 +116,13 @@ Make more CRD groups readable with the read-only preset through
 `rbac.readOnly.extraApiGroups`, e.g. `--set rbac.readOnly.extraApiGroups='{cert-manager.io,traefik.io}'`.
 `rbac.create=false` leaves RBAC to you.
 
+For [Kubernetes impersonation per user](../../docs/security.md#kubernetes-impersonation-per-user)
+on the `in-cluster` cluster, `rbac.impersonation.enabled=true` adds a
+ClusterRole and binding `<rbac name>-impersonate` that let the
+ServiceAccount impersonate users and groups (restrict them with
+`rbac.impersonation.users` and `.groups`; `cluster-admin` needs none of
+this).
+
 The `cluster-admin` binding is named `<fullname>`; the other presets create a
 ClusterRole and a ClusterRoleBinding named `<fullname>-read-only` or
 `<fullname>-custom`. A binding cannot change its role, so switching presets
@@ -376,6 +383,9 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `rbac.preset` | `cluster-admin` | `cluster-admin`, `read-only` or `custom` (see [RBAC presets](#rbac-presets)). |
 | `rbac.readOnly.extraApiGroups` | `[]` | More API groups readable by the `read-only` preset. |
 | `rbac.rules` | `[]` | PolicyRules for the `custom` preset. |
+| `rbac.impersonation.enabled` | `false` | Also grant the ServiceAccount `impersonate` on users and groups, for clusters whose Kubernetes impersonation per user is on in KubeBench. |
+| `rbac.impersonation.users` / `.groups` | `[]` | Restrict whom it may impersonate (`resourceNames`; empty = anyone), e.g. `["kubebench:alice"]`. |
+| `rbac.impersonation.userExtras` | `[]` | Extra fields it may send, e.g. `["kubebench.io/source"]`. |
 | `persistence.enabled` | `true` | Store `/data` on a PVC (otherwise an `emptyDir`). |
 | `persistence.existingClaim` | `""` | Use this PVC instead of creating one. |
 | `persistence.storageClass` | `""` | StorageClass; `""` = cluster default, `"-"` = none. |

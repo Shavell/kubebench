@@ -56,3 +56,32 @@ export function normalizeAllowedNamespaces(names: readonly string[]): { names: s
 export function isServerFile(origin: ClusterOrigin | undefined): boolean {
   return origin === 'path' || origin === 'environment'
 }
+
+/**
+ * The impersonation settings a cluster starts with (design §7.20): off,
+ * local users prefixed with `kubebench:`, as the server does (a
+ * ClusterImpersonation).
+ */
+export const DEFAULT_IMPERSONATION = {
+  enabled: false,
+  userPrefix: 'kubebench:',
+  externalUserPrefix: '',
+  groupPrefix: '',
+  roleGroup: false,
+  sourceExtra: false,
+}
+
+/** Bytes a prefix of the impersonation settings may have (kube.MaxImpersonationPrefix). */
+export const MAX_IMPERSONATION_PREFIX = 64
+
+/**
+ * What the server refuses in a prefix of the impersonation settings
+ * (kube.ValidatePrefix): too long, white space or control characters, or
+ * the system: prefix of the cluster's own users and groups; null when fine.
+ */
+export function impersonationPrefixProblem(value: string): 'tooLong' | 'space' | 'system' | null {
+  if (new TextEncoder().encode(value).length > MAX_IMPERSONATION_PREFIX) return 'tooLong'
+  if (/[\s\p{Cc}]/u.test(value)) return 'space'
+  if (value.toLowerCase().startsWith('system:')) return 'system'
+  return null
+}

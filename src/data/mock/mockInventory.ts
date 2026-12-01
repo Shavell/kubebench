@@ -1,8 +1,8 @@
 import { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
-import { MAX_ALLOWED_NAMESPACES, normalizeAllowedNamespaces } from '../rules'
+import { DEFAULT_IMPERSONATION, impersonationPrefixProblem, MAX_ALLOWED_NAMESPACES, normalizeAllowedNamespaces } from '../rules'
 import type { InventoryProvider } from '../providers'
-import type { CloudCredentialProvider, ClusterEnvironment, ClusterEntry, ClusterOrigin } from '../types'
+import type { CloudCredentialProvider, ClusterEnvironment, ClusterEntry, ClusterImpersonation, ClusterOrigin } from '../types'
 import { delay, delayReject } from './delay'
 import { mockPlatform } from './mockPlatforms'
 
@@ -29,6 +29,8 @@ interface StoredCluster {
   cloudCredentials?: CloudCredentialProvider
   /** Namespaces offered when the credential cannot list them (design §7.16). */
   allowedNamespaces?: string[]
+  /** Kubernetes impersonation per user (design §7.20). */
+  impersonation?: ClusterImpersonation
 }
 
 const DEFAULT_CLUSTERS: StoredCluster[] = [
@@ -116,6 +118,7 @@ function toEntry(c: StoredCluster): ClusterEntry {
     cloudCredentials: c.cloudCredentials,
     origin: c.origin ?? (c.address && !c.kubeconfigPath ? 'address' : 'unknown'),
     allowedNamespaces: c.allowedNamespaces ?? [],
+    impersonation: { ...DEFAULT_IMPERSONATION, ...c.impersonation },
   }
 }
 
@@ -187,6 +190,21 @@ export function createMockInventory(): InventoryProvider {
           return delayReject(reasonError(400, 'bad_request', 'clusters.too_many_namespaces', { max: MAX_ALLOWED_NAMESPACES }))
         }
         target.allowedNamespaces = names
+      }
+      if (update.impersonation !== undefined) {
+        for (const field of ['userPrefix', 'externalUserPrefix', 'groupPrefix'] as const) {
+          const value = update.impersonation[field]
+          if (value !== undefined && impersonationPrefixProblem(value)) {
+            return delayReject(
+              reasonError(400, 'bad_request', 'impersonation.invalid_prefix', {
+                field,
+                value,
+                detail: 'it is longer than 64 bytes, contains white space or starts with system:',
+              }),
+            )
+          }
+        }
+        target.impersonation = { ...DEFAULT_IMPERSONATION, ...target.impersonation, ...update.impersonation }
       }
       save(clusters)
       return delay(undefined)

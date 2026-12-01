@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiGetList, apiPost, type QueryParams } from '../apiClient'
 import type { ClusterProvider } from '../providers'
-import type { LiveCapabilities } from '../types'
+import type { AccessReview, LiveCapabilities } from '../types'
 import { apiEditing } from './editing'
 import { streamLogs } from './logStream'
 import { openTerminal, refusedTerminal } from './terminal'
@@ -26,6 +26,10 @@ export function createApiCluster(capabilities: LiveCapabilities): ClusterProvide
     listDeployments: (ns, options) => apiGetList('/deployments', { ns, limit: options?.limit }),
     listServices: (ns, options) => apiGetList('/services', { ns, limit: options?.limit }),
     countResource: async (topic, ns) => (await apiGet<{ count: number }>('/count', { topic, ns })).count,
+    reviewAccess: async (checks) => {
+      const review = await apiPost<AccessReview>('/access/review', { checks })
+      return { enforced: review.enforced === true, user: review.user, results: review.results ?? [] }
+    },
     getResourceYaml: async (kind, ns, name) =>
       (await apiGet<{ yaml: string }>('/yaml', { kind, ns, name })).yaml,
     // kind keeps objects of different kinds with the same name apart (§4.4).

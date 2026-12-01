@@ -63,6 +63,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/logs/stream", accessRead|longRunning, s.handleLogStream)
 	s.handle("GET /api/resource", accessRead, s.handleResourceList)
 	s.handle("GET /api/count", accessRead, s.handleCount)
+	// Kubernetes access of the caller's impersonated identity (§7.20).
+	s.handle("POST /api/access/review", accessRead, s.handleAccessReview)
 	s.handle("GET /api/resource/get", accessRead, s.handleResourceGet)
 	s.handle("GET /api/k8s/{path...}", accessRead|longRunning, s.handlePassthrough)
 	s.handle("GET /api/metrics/sources", accessRead, s.handleMetricSources)

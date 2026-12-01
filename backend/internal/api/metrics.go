@@ -144,8 +144,27 @@ var (
 	podMetrics     = []string{"cpu", "memory", "network"}
 )
 
+// metricsAllowed checks, for a user's view (§7.20), that its user may
+// read the metrics a series shows: the sampler and Prometheus read with
+// the stored credential, so the series would otherwise show what the
+// user's RBAC hides. Node and cluster series need list on
+// nodes.metrics.k8s.io, a Pod's series get on pods.metrics.k8s.io in its
+// namespace: what the user could read from metrics-server themselves.
+// It answers the refusal itself and reports false.
+func metricsAllowed(w http.ResponseWriter, r *http.Request, rt *kube.Runtime, q kube.AccessCheck) bool {
+	q.Group = "metrics.k8s.io"
+	if err := rt.Require(r.Context(), q); err != nil {
+		plugin.WriteK8sError(w, err)
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleClusterSeries(w http.ResponseWriter, r *http.Request, c *call) {
 	metric, minutes := r.URL.Query().Get("metric"), minutesParam(r)
+	if !metricsAllowed(w, r, c.rt, kube.AccessCheck{Verb: "list", Resource: "nodes"}) {
+		return
+	}
 	writeSeries(w, r, c.rt, clusterMetrics,
 		func(prom *kube.PromSource) ([]kube.MetricPoint, error) {
 			return prom.ClusterSeries(r.Context(), metric, minutes)
@@ -158,6 +177,9 @@ func (s *Server) handleClusterSeries(w http.ResponseWriter, r *http.Request, c *
 func (s *Server) handleNodeSeries(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
 	metric, node, minutes := q.Get("metric"), q.Get("node"), minutesParam(r)
+	if !metricsAllowed(w, r, c.rt, kube.AccessCheck{Verb: "get", Resource: "nodes", Name: node}) {
+		return
+	}
 	writeSeries(w, r, c.rt, clusterMetrics,
 		func(prom *kube.PromSource) ([]kube.MetricPoint, error) {
 			return prom.NodeSeries(r.Context(), node, metric, minutes)
@@ -170,6 +192,9 @@ func (s *Server) handleNodeSeries(w http.ResponseWriter, r *http.Request, c *cal
 func (s *Server) handlePodSeries(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
 	metric, ns, pod, minutes := q.Get("metric"), q.Get("ns"), q.Get("pod"), minutesParam(r)
+	if !metricsAllowed(w, r, c.rt, kube.AccessCheck{Verb: "get", Resource: "pods", Namespace: ns, Name: pod}) {
+		return
+	}
 	writeSeries(w, r, c.rt, podMetrics,
 		func(prom *kube.PromSource) ([]kube.MetricPoint, error) {
 			return prom.PodSeries(r.Context(), ns, pod, metric, minutes)

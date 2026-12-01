@@ -82,16 +82,40 @@ func chunkSize(limit, have int) int64 {
 	return listChunk
 }
 
+// mayUseHubCache reports whether r's caller may read what the watch hub's
+// informer of topic knows about namespace: always with the stored
+// credential, for a view when its user may list the resource there.
+func (r *Runtime) mayUseHubCache(ctx context.Context, topic, namespace string) bool {
+	if r.identity == nil {
+		return true
+	}
+	resource, group := watch.SplitTopic(topic)
+	_, namespaced, err := r.ResolveResource(group, resource)
+	if err != nil {
+		return false
+	}
+	if !namespaced {
+		namespace = ""
+	}
+	ok, err := r.Allowed(ctx, AccessCheck{Verb: "list", Group: group, Resource: resource, Namespace: namespace})
+	return err == nil && ok
+}
+
 // CountObjects counts the objects of a live-update topic's resource
 // ("pods", "deployments.apps") in namespace ("" = all; ignored for
 // cluster-scoped resources). The cache of the hub's informer answers when
 // one runs live (Hub.Count); otherwise the objects' metadata is listed
 // from the watch cache and counted, stopping at the first page when the
 // cluster reports the remaining count. A resource the cluster does not
-// serve counts 0, as ListGeneric lists it empty.
+// serve counts 0, as ListGeneric lists it empty. A user's view (§7.20)
+// uses the informer's cache, which the stored credential filled, only
+// when its user may list the resource there; otherwise it lists as the
+// user, who gets the cluster's refusal.
 func (r *Runtime) CountObjects(ctx context.Context, topic, namespace string) (int, error) {
-	if n, ok := r.watch.Count(topic, namespace); ok {
-		return n, nil
+	if r.mayUseHubCache(ctx, topic, namespace) {
+		if n, ok := r.watch.Count(topic, namespace); ok {
+			return n, nil
+		}
 	}
 	resource, group := watch.SplitTopic(topic)
 	gvr, namespaced, err := r.ResolveResource(group, resource)

@@ -81,3 +81,18 @@
   font-weight: 600;
   color: var(--vscode-editorWarning-foreground);
 }
+
+/* Kubernetes impersonation settings in the Edit dialog (design §7.20). */
+.clusters__impersonation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+.clusters__impersonation-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}

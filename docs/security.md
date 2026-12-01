@@ -51,6 +51,8 @@ KubeBench's roles are checked **before** the cluster's RBAC, never instead
 of it: a request still needs the stored credential to allow it. The
 ServiceAccount or kubeconfig decides the ceiling; KubeBench's roles narrow
 it per user.
+With [impersonation](#kubernetes-impersonation-per-user) on, the cluster's
+RBAC also sees each user, and becomes a second gate per user.
 
 **Allowed namespaces are not a boundary.** A cluster's *allowed
 namespaces* (an admin setting, for credentials that cannot list
@@ -62,6 +64,61 @@ confined to them (design §7.16).
 Every route declares its access level in one table (`routes.go`, plugin
 `Routes`), and the router checks session, role, read-only flag and plugin
 state before any handler or cluster call ([api.md](api.md#access-levels)).
+
+## Kubernetes impersonation per user
+
+By default every user's requests reach a cluster as KubeBench's stored
+credential, so the cluster's RBAC and audit log see one identity. An admin
+can turn on **impersonation** for a cluster (Clusters > Edit; design
+§7.20). Every request a user makes on that cluster is then sent with
+Kubernetes impersonation headers naming them:
+
+- **Who the cluster sees.** Local users as `<userPrefix><name>` (default
+  `kubebench:alice`, so they cannot pass for the cluster's own users);
+  OIDC and LDAP users under their name (optionally prefixed) with the
+  groups of their last sign-in (optionally prefixed); optionally the group
+  `kubebench:role:<viewer|operator|admin>` and the extra field
+  `kubebench.io/source`. Names and groups starting with `system:` are
+  never sent: a user is refused, a group left out. An identity provider
+  therefore cannot hand anyone `system:masters` through KubeBench.
+- **Two gates.** KubeBench's roles and the read-only flag are checked
+  first, as always; then the cluster's RBAC decides for the user. Admins
+  are impersonated too: bind `kubebench:role:admin` (or the admins' names)
+  to what KubeBench admins should be able to do on the cluster.
+- **Fail closed.** Before acting as a user, KubeBench asks the API server
+  whether the stored credential may impersonate that user, their groups
+  and extra values. If not, the user's requests are refused with the
+  reason (`impersonation.not_permitted`) and **never** sent with the
+  stored credential instead.
+- **The stored credential's permission.** It needs the `impersonate` verb
+  on `users` and `groups` (and `userextras/kubebench.io/source` in
+  `authentication.k8s.io` when the source is sent). Whoever holds that
+  credential can act as any identity it may impersonate, so restrict it
+  with `resourceNames` to the identities KubeBench should use (never
+  allow `system:` names), and protect it like a cluster-admin credential.
+  The Helm chart grants it to its ServiceAccount with
+  `rbac.impersonation.enabled` (`users`, `groups` and `userExtras` lists
+  restrict it); `cluster-admin` already includes it.
+- **What stays on the stored credential.** Background work serving
+  everyone: the capability probe, discovery, plugin detection, Prometheus
+  discovery, cloud detection, the metrics-server sampler and the
+  live-update informers. Their results are filtered per user: a live-update
+  stream only reports changes in namespaces its user may list, counts use
+  the informer cache only where the user may list, metrics need the user's
+  `metrics.k8s.io` access, and security scans are kept per user. Results
+  of one user's requests are never served to another (each identity has
+  its own clients and caches, bounded and expiring after minutes).
+- **RBAC-aware UI.** Buttons the cluster would refuse (delete, edit,
+  shell, debug, Helm actions, Secret reveal on built-in kinds) are
+  disabled with the reason, from access reviews made as the user. This is
+  a convenience; the API server still decides every request.
+- **Audit.** KubeBench's audit log records whom each request was sent as
+  (user and groups, also for refused ones), and the cluster's own audit
+  log shows the user, with KubeBench's ServiceAccount as the impersonator.
+- **Revocation.** Changing a cluster's impersonation settings, or a user's
+  role on it, ends that user's live streams; RBAC changes in the cluster
+  apply to the next request (KubeBench's cached answers for the UI expire
+  within a minute, the per-user connections within 5 minutes).
 
 ## Secrets
 
@@ -191,7 +248,8 @@ provider, and with `KUBEBENCH_LDAP_*` with their directory account
 
 "Open in browser" (design §7.14) shows the web interface of a Service or
 Pod through the API server's proxy subresource, **with KubeBench's cluster
-credential**. That reaches inside the cluster network, including admin
+credential** (on a cluster that impersonates its users, as the user who
+opened it, whose RBAC must then allow the proxy subresource). That reaches inside the cluster network, including admin
 interfaces of in-cluster applications that trust it, so:
 
 - **Who.** It needs the `browse` access: operator or admin on the cluster,
@@ -368,6 +426,10 @@ clicks them.
 - [ ] Flag production clusters read-only or tag them `production`.
 - [ ] Use least-privilege credentials per cluster: the cluster's RBAC is
       the ceiling for everyone.
+- [ ] Where users need different Kubernetes permissions or must appear in
+      the cluster's audit log, turn on impersonation for the cluster and
+      restrict the credential's `impersonate` permission with
+      `resourceNames`.
 - [ ] Leave `KUBEBENCH_ALLOW_KUBECONFIG_EXEC` off.
 - [ ] Leave `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` off unless every admin
   may hold the server's cloud identity; prefer per-cluster credentials.

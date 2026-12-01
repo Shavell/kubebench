@@ -149,6 +149,24 @@ func (s *Store) ExternalUserByUsername(username string) (*ExternalUser, error) {
 	return &u, nil
 }
 
+// UserGroups returns the groups of an external user's last sign-in (§3.6),
+// none for local users.
+func (s *Store) UserGroups(userID int64) ([]string, error) {
+	var stored string
+	err := s.db.QueryRow(`SELECT external_groups FROM users WHERE id = ?`, userID).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var groups []string
+	if err := json.Unmarshal([]byte(stored), &groups); err != nil {
+		return nil, fmt.Errorf("groups of user %d: %w", userID, err)
+	}
+	return groups, nil
+}
+
 // UserByUsername returns any user by name, ignoring case (an exact match
 // first): the account a sign-in under that name would conflict with.
 func (s *Store) UserByUsername(username string) (*User, error) {

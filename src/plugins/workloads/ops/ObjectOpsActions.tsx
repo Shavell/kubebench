@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
 import { useProviders } from '@/data/DataContext'
 import type { KubeObject } from '@/data/types'
 import { Button } from '@/shared/Button'
@@ -14,7 +14,7 @@ import { useBusy } from './useBusy'
  */
 export function ObjectOpsActions({ kind, obj }: { kind: string; obj: KubeObject }) {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
+  const write = useAccessPermission('write', objectCheck({ kind, namespace: obj.metadata?.namespace, name: obj.metadata?.name }, 'patch'))
   const { workloadOps } = useProviders()
   const [busy, run] = useBusy()
   const common = { variant: 'secondary' as const, disabled: !write.allowed || busy, title: write.reason ?? undefined }

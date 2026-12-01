@@ -111,6 +111,54 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "kubebench.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
+{{- with .Values.rbac.impersonation }}
+{{- if .enabled }}
+---
+# Kubernetes impersonation per user (KubeBench's per-cluster setting): the
+# ServiceAccount sends each user's requests as that user.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-impersonate
+  labels:
+    {{- include "kubebench.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [users]
+    verbs: [impersonate]
+    {{- with .users }}
+    resourceNames:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  - apiGroups: [""]
+    resources: [groups]
+    verbs: [impersonate]
+    {{- with .groups }}
+    resourceNames:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- range .userExtras }}
+  - apiGroups: [authentication.k8s.io]
+    resources: [{{ printf "userextras/%s" . | quote }}]
+    verbs: [impersonate]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-impersonate
+  labels:
+    {{- include "kubebench.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-impersonate
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubebench.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
 {{- if and (include "kubebench.openshift" .) .Values.openshift.monitoring.clusterMonitoringView (ne $preset "cluster-admin") }}
 ---
 # OpenShift monitoring's kube-rbac-proxy admits only this role (or more) to

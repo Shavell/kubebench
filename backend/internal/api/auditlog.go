@@ -25,6 +25,10 @@ type auditView struct {
 	Target  string `json:"target"`
 	Status  int    `json:"status"`
 	Detail  string `json:"detail"`
+	// ImpersonatedUser and ImpersonatedGroups: whom the request was sent
+	// to the cluster as (§7.20); "" when the stored credential was used.
+	ImpersonatedUser   string `json:"impersonatedUser,omitempty"`
+	ImpersonatedGroups string `json:"impersonatedGroups,omitempty"`
 }
 
 type auditPage struct {
@@ -65,6 +69,7 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request, _ *call
 		page.Items = append(page.Items, auditView{
 			ID: e.ID, TS: e.Time.UTC().Format(time.RFC3339Nano), User: e.Username, Cluster: e.Cluster,
 			Action: e.Action, Target: e.Target, Status: e.Status, Detail: e.Detail,
+			ImpersonatedUser: e.ImpersonatedUser, ImpersonatedGroups: e.ImpersonatedGroups,
 		})
 	}
 	plugin.WriteJSON(w, page)

@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -31,6 +32,54 @@ type Cluster struct {
 	// detect them); see Namespaces. A UI list, not a security boundary.
 	// A string keeps the struct comparable.
 	AllowedNamespaces string `json:"-"`
+	// Impersonation: whether and how requests of KubeBench users are sent
+	// to the cluster as those users (§7.20); the zero value is off.
+	Impersonation Impersonation `json:"-"`
+}
+
+// Impersonation are a cluster's impersonation settings (§7.20). When
+// Enabled, every request a user makes on the cluster carries Kubernetes
+// impersonation of that user; background work keeps the stored
+// credential. Only comparable fields, so Cluster stays comparable.
+type Impersonation struct {
+	Enabled bool `json:"enabled"`
+	// UserPrefix is put before the names of local users
+	// (DefaultImpersonationUserPrefix when the settings are created).
+	UserPrefix string `json:"userPrefix"`
+	// ExternalUserPrefix is put before the names of OIDC and LDAP users
+	// ("" = their name as the identity provider gives it).
+	ExternalUserPrefix string `json:"externalUserPrefix"`
+	// GroupPrefix is put before the groups of OIDC and LDAP users.
+	GroupPrefix string `json:"groupPrefix"`
+	// RoleGroup also sends the user's KubeBench role on the cluster as
+	// the group kubebench:role:<role>.
+	RoleGroup bool `json:"roleGroup"`
+	// SourceExtra also sends where the account comes from (local, oidc,
+	// ldap) as the extra field kubebench.io/source.
+	SourceExtra bool `json:"sourceExtra"`
+}
+
+// DefaultImpersonationUserPrefix keeps local KubeBench users apart from
+// the cluster's own users of the same name.
+const DefaultImpersonationUserPrefix = "kubebench:"
+
+// encodeImpersonation is the stored form of settings: "" when they are the
+// zero value (impersonation never configured).
+func encodeImpersonation(settings Impersonation) (string, error) {
+	if settings == (Impersonation{}) {
+		return "", nil
+	}
+	data, err := json.Marshal(settings)
+	return string(data), err
+}
+
+func decodeImpersonation(stored string) (Impersonation, error) {
+	var settings Impersonation
+	if stored == "" {
+		return settings, nil
+	}
+	err := json.Unmarshal([]byte(stored), &settings)
+	return settings, err
 }
 
 // UserCluster is a cluster visible to a user with the user's effective
@@ -48,12 +97,13 @@ type Assignment struct {
 	Role        string // ClusterRoleViewer | ClusterRoleOperator
 }
 
-const clusterColumns = `c.id, c.name, c.source, c.kubeconfig, c.context, c.address, c.read_only, c.environment, c.credentials, c.allowed_namespaces, c.origin`
+const clusterColumns = `c.id, c.name, c.source, c.kubeconfig, c.context, c.address, c.read_only, c.environment, c.credentials, c.allowed_namespaces, c.origin, c.impersonation`
 
 func scanCluster(row interface{ Scan(...any) error }, extra ...any) (*Cluster, error) {
 	var c Cluster
 	var kubeconfig, context, address sql.NullString
-	dest := append([]any{&c.ID, &c.Name, &c.Source, &kubeconfig, &context, &address, &c.ReadOnly, &c.Environment, &c.Credentials, &c.AllowedNamespaces, &c.Origin}, extra...)
+	var impersonation string
+	dest := append([]any{&c.ID, &c.Name, &c.Source, &kubeconfig, &context, &address, &c.ReadOnly, &c.Environment, &c.Credentials, &c.AllowedNamespaces, &c.Origin, &impersonation}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -61,6 +111,10 @@ func scanCluster(row interface{ Scan(...any) error }, extra ...any) (*Cluster, e
 		return nil, err
 	}
 	c.Kubeconfig, c.Context, c.Address = kubeconfig.String, context.String, address.String
+	var err error
+	if c.Impersonation, err = decodeImpersonation(impersonation); err != nil {
+		return nil, fmt.Errorf("impersonation settings of cluster %q: %w", c.Name, err)
+	}
 	return &c, nil
 }
 
@@ -68,11 +122,16 @@ func (s *Store) AddCluster(c Cluster) (int64, error) {
 	if c.Origin == "" {
 		c.Origin = defaultOrigin(c.Source)
 	}
+	impersonation, err := encodeImpersonation(c.Impersonation)
+	if err != nil {
+		return 0, err
+	}
 	res, err := s.db.Exec(
-		`INSERT INTO clusters (name, source, kubeconfig, context, address, read_only, environment, credentials, allowed_namespaces, origin)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO clusters (name, source, kubeconfig, context, address, read_only, environment, credentials, allowed_namespaces,
+		                       origin, impersonation)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.Name, c.Source, c.Kubeconfig, c.Context, c.Address, boolInt(c.ReadOnly), c.Environment, c.Credentials,
-		c.AllowedNamespaces, c.Origin,
+		c.AllowedNamespaces, c.Origin, impersonation,
 	)
 	if err != nil {
 		return 0, conflictErr(err, reasonClusterExists, reason.Params{"name": c.Name})
@@ -172,6 +231,8 @@ type ClusterUpdate struct {
 	Credentials *string // "" removes them
 	// AllowedNamespaces replaces the list; an empty list clears it.
 	AllowedNamespaces *[]string
+	// Impersonation replaces the impersonation settings (§7.20).
+	Impersonation *Impersonation
 }
 
 func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
@@ -191,6 +252,13 @@ func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
 	}
 	if u.AllowedNamespaces != nil {
 		sets, args = append(sets, "allowed_namespaces = ?"), append(args, JoinNamespaces(*u.AllowedNamespaces))
+	}
+	if u.Impersonation != nil {
+		stored, err := encodeImpersonation(*u.Impersonation)
+		if err != nil {
+			return err
+		}
+		sets, args = append(sets, "impersonation = ?"), append(args, stored)
 	}
 	if len(sets) == 0 {
 		_, err := s.GetCluster(id)

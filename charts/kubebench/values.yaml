@@ -171,6 +171,21 @@ rbac:
     extraApiGroups: []
   # PolicyRules of the ClusterRole when preset is custom.
   rules: []
+  # Kubernetes impersonation per user: when an admin turns impersonation on
+  # for the in-cluster cluster in KubeBench, every user's request is sent as
+  # that user, which needs the impersonate verb (cluster-admin has it; the
+  # other presets do not). enabled adds a ClusterRole granting it to the
+  # ServiceAccount. Empty lists allow any name; list names to restrict whom
+  # KubeBench may act as (resourceNames), e.g. users: ["kubebench:alice"].
+  # Never grant groups such as system:masters (KubeBench never sends
+  # system: names, but the permission would allow them).
+  impersonation:
+    enabled: false
+    users: []
+    groups: []
+    # Extra fields KubeBench may send: kubebench.io/source when a cluster's
+    # settings send the account's source.
+    userExtras: []
 
 # SQLite state (users, sessions, cluster inventory, audit log) lives on this
 # volume. The Deployment runs one replica with the Recreate strategy because

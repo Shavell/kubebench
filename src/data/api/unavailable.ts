@@ -1,6 +1,7 @@
 import { PLATFORM_NS } from '@/core/locales'
 import { i18n } from '@/i18n'
 import { ApiError } from '../apiClient'
+import { dataMode } from '../mode'
 
 /** Capabilities reported by /api/info that gate whole providers. */
 export type Capability = 'crds' | 'helm' | 'exec'
@@ -11,10 +12,14 @@ export type Capability = 'crds' | 'helm' | 'exec'
  * show this reason instead.
  */
 export function capabilityUnavailable(capability: Capability): ApiError {
+  // With impersonation (design §7.20) the capabilities are the user's.
+  const user = dataMode.impersonation?.user
   return new ApiError(
     503,
     'capability_unavailable',
-    i18n.t(`errors.capability.${capability}`, { ns: PLATFORM_NS }),
+    user
+      ? i18n.t(`errors.capabilityImpersonated.${capability}`, { ns: PLATFORM_NS, user })
+      : i18n.t(`errors.capability.${capability}`, { ns: PLATFORM_NS }),
   )
 }
 

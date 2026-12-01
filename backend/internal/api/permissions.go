@@ -118,6 +118,20 @@ func (s *Server) resolveCluster(c *call) error {
 	return nil
 }
 
+// impersonate replaces c's runtime with the caller's view of it when the
+// cluster impersonates (§7.20). The router calls it after KubeBench's own
+// gates, which stay the outer gate: a request they refuse never costs an
+// access review.
+func (s *Server) impersonate(c *call) error {
+	view, id, err := s.userRuntime(c.user, c.role, c.rt)
+	c.identity = id
+	if err != nil {
+		return err
+	}
+	c.rt = view
+	return nil
+}
+
 // selectCluster is activeCluster for /api/info: when no usable cluster is
 // active it activates the first cluster the caller may use. The app reads
 // /api/info at boot and shows the cluster it reports, so switching here

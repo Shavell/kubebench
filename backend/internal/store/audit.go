@@ -15,6 +15,11 @@ type AuditEntry struct {
 	Target   string // "<kind>/<ns>/<name>"-style
 	Status   int    // HTTP status; 0 for rows not tied to a response
 	Detail   string // short JSON or error text
+	// ImpersonatedUser and ImpersonatedGroups are the Kubernetes identity
+	// the request was sent to the cluster as (§7.20); empty when it used
+	// the stored credential. The groups are comma-separated.
+	ImpersonatedUser   string
+	ImpersonatedGroups string
 }
 
 // AuditQuery pages through the log newest first.
@@ -32,9 +37,9 @@ func (s *Store) InsertAudit(e AuditEntry) error {
 		e.Time = now()
 	}
 	_, err := s.db.Exec(
-		`INSERT INTO audit_log (ts, username, cluster, action, target, status, detail)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		e.Time.UTC(), e.Username, e.Cluster, e.Action, e.Target, e.Status, e.Detail,
+		`INSERT INTO audit_log (ts, username, cluster, action, target, status, detail, impersonated_user, impersonated_groups)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Time.UTC(), e.Username, e.Cluster, e.Action, e.Target, e.Status, e.Detail, e.ImpersonatedUser, e.ImpersonatedGroups,
 	)
 	return err
 }
@@ -54,7 +59,7 @@ func (s *Store) ListAudit(q AuditQuery) ([]AuditEntry, error) {
 	if q.Action != "" {
 		where, args = append(where, `action LIKE ? ESCAPE '\'`), append(args, "%"+escapeLike(q.Action)+"%")
 	}
-	query := `SELECT id, ts, username, cluster, action, target, status, detail FROM audit_log`
+	query := `SELECT id, ts, username, cluster, action, target, status, detail, impersonated_user, impersonated_groups FROM audit_log`
 	if len(where) > 0 {
 		query += ` WHERE ` + strings.Join(where, " AND ")
 	}
@@ -67,7 +72,8 @@ func (s *Store) ListAudit(q AuditQuery) ([]AuditEntry, error) {
 	out := []AuditEntry{}
 	for rows.Next() {
 		var e AuditEntry
-		if err := rows.Scan(&e.ID, &e.Time, &e.Username, &e.Cluster, &e.Action, &e.Target, &e.Status, &e.Detail); err != nil {
+		if err := rows.Scan(&e.ID, &e.Time, &e.Username, &e.Cluster, &e.Action, &e.Target, &e.Status, &e.Detail,
+			&e.ImpersonatedUser, &e.ImpersonatedGroups); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

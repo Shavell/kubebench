@@ -105,7 +105,8 @@
       },
       "kubernetesForbidden": {
         "title": "Yetki yok",
-        "hint": "KubeBench'in bu küme için kullandığı kimlik bilgisi bunu yapamaz. Durum çubuğundan kullanabileceği bir namespace seçin veya bir yöneticiden Kubernetes RBAC yetkilerini genişletmesini isteyin."
+        "hint": "KubeBench'in bu küme için kullandığı kimlik bilgisi bunu yapamaz. Durum çubuğundan kullanabileceği bir namespace seçin veya bir yöneticiden Kubernetes RBAC yetkilerini genişletmesini isteyin.",
+        "hintImpersonated": "{{user}} Kubernetes kullanıcınız bunu yapamaz: kararı kümenin RBAC'i verir. Durum çubuğundan kullanabileceğiniz bir namespace seçin ya da kümenin yöneticilerinden erişim isteyin."
       }
     },
     "copy": {
@@ -113,6 +114,7 @@
       "yaml": "YAML'ı kopyala"
     },
     "sidebarForbidden": "Bazı sayılar gizlendi: KubeBench'in bu kümedeki kimlik bilgisi bunları burada listeleyemiyor.",
+    "sidebarForbiddenImpersonated": "Bazı sayılar gizli: {{user}} Kubernetes kullanıcınız bunları burada listeleyemez.",
     "scale": {
       "title": "Ölçekle: {{kind}} {{name}}",
       "replicas": "Replika sayısı",
@@ -263,6 +265,11 @@
       "signedInAs": "{{user}} olarak giriş yapıldı ({{role}})",
       "changePassword": "Parolayı değiştir…",
       "demoSignOut": "Demo modunda yok"
+    },
+    "impersonation": {
+      "label": "{{user}} olarak",
+      "hint": "{{cluster}} kullanıcılarının kimliğine bürünür: istekleriniz kümeye {{user}} Kubernetes kullanıcısı olarak ulaşır (gruplar: {{groups}}); ne yapabileceğinize kümenin RBAC'i karar verir ve denetim kaydı sizin adınızı tutar.",
+      "noGroups": "yok"
     }
   },
   "environment": {
@@ -301,6 +308,11 @@
       "crds": "KubeBench'in kimlik bilgileri bu cluster'da CustomResourceDefinition'ları listeleyemiyor.",
       "helm": "KubeBench'in kimlik bilgileri bu cluster'da Helm release'lerini okuyamıyor.",
       "exec": "KubeBench'in kimlik bilgileri bu cluster'da container'larda komut çalıştıramıyor."
+    },
+    "capabilityImpersonated": {
+      "crds": "{{user}} Kubernetes kullanıcınız bu kümede CustomResourceDefinition'ları listeleyemez.",
+      "helm": "{{user}} Kubernetes kullanıcınız bu kümede Helm sürümlerini okuyamaz.",
+      "exec": "{{user}} Kubernetes kullanıcınız bu kümede container'larda komut çalıştıramaz."
     }
   },
   "workbench": {

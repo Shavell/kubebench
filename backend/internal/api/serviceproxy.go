@@ -239,7 +239,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 		failPage(http.StatusBadRequest, err.Error())
 		return
 	}
-	cluster, readOnly, err := s.proxyAccess(g)
+	cluster, readOnly, user, role, err := s.proxyAccess(g)
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
@@ -252,6 +252,12 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 	rt, err := s.manager.Runtime(cluster)
 	if err != nil {
 		failPage(http.StatusServiceUnavailable, "cluster "+cluster.Name+" is unavailable: "+err.Error())
+		return
+	}
+	// With impersonation (§7.20) the page is fetched as the user, through
+	// the proxy subresource their RBAC must allow.
+	if rt, _, err = s.userRuntime(user, role, rt); err != nil {
+		failPage(http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	transport, apiServer, err := rt.ProxyTransport()
@@ -273,35 +279,35 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 // proxyAccess checks, for every proxied request, that the grant's session
 // is alive and its user still holds the browse access on the grant's
 // cluster; readOnly reports a read-only cluster.
-func (s *Server) proxyAccess(g svcproxy.Grant) (cluster *store.Cluster, readOnly bool, err error) {
-	user, err := s.store.UserBySession(g.Session)
+func (s *Server) proxyAccess(g svcproxy.Grant) (cluster *store.Cluster, readOnly bool, user *store.User, role string, err error) {
+	user, err = s.store.UserBySession(g.Session)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, false, fail(http.StatusUnauthorized, plugin.CodeSessionExpired, reasonKubeBenchEnded, nil)
+		return nil, false, nil, "", fail(http.StatusUnauthorized, plugin.CodeSessionExpired, reasonKubeBenchEnded, nil)
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, "", err
 	}
 	if user.MustChangePassword {
-		return nil, false, fail(http.StatusForbidden, plugin.CodePasswordChangeRequired, reasonPasswordChange, nil)
+		return nil, false, nil, "", fail(http.StatusForbidden, plugin.CodePasswordChangeRequired, reasonPasswordChange, nil)
 	}
 	cluster, err = s.store.GetCluster(g.ClusterID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, false, fail(http.StatusNotFound, plugin.CodeNoCluster, reasonClusterGone, nil)
+		return nil, false, nil, "", fail(http.StatusNotFound, plugin.CodeNoCluster, reasonClusterGone, nil)
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, "", err
 	}
-	role, err := s.store.ClusterRole(user, cluster.ID)
+	role, err = s.store.ClusterRole(user, cluster.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, "", err
 	}
 	if role == "" {
-		return nil, false, fail(http.StatusForbidden, plugin.CodeForbidden, reasonAccessLost, reason.Params{"cluster": cluster.Name})
+		return nil, false, nil, "", fail(http.StatusForbidden, plugin.CodeForbidden, reasonAccessLost, reason.Params{"cluster": cluster.Name})
 	}
 	if err := browseDenied(role, cluster); err != nil {
-		return nil, false, err
+		return nil, false, nil, "", err
 	}
-	return cluster, cluster.ReadOnly, nil
+	return cluster, cluster.ReadOnly, user, role, nil
 }
 
 // onProxyOrigin reports whether r was sent to the proxy origin

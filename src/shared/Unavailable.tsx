@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
 import { errorMessage, type ApiErrorCode } from '@/data/apiClient'
+import { useDataMode } from '@/data/mode'
 import { errorCodeOf, errorReasonOf, errorTextKeys } from './apiErrorText'
 import { isKubernetesForbidden } from './forbidden'
 import { Button } from './Button'
@@ -57,13 +58,19 @@ export function Unavailable({
   // A Kubernetes 403 reads the same everywhere (design §7.16): "no
   // permission", with what exactly is denied as the detail.
   const forbidden = isKubernetesForbidden(reasonOfFailure)
+  // With impersonation (design §7.20) the refusal is the user's own RBAC.
+  const { impersonation } = useDataMode()
+  const defaultHint =
+    forbidden && impersonation
+      ? t('ui.errors.kubernetesForbidden.hintImpersonated', { user: impersonation.user })
+      : t(keys.hint)
   const detail = reason ?? (error === undefined ? null : errorMessage(error))
 
   return (
     <div className={clsx('kb-unavailable', compact && 'kb-unavailable--compact')} role="status">
       <Icon name={icon ?? keys.icon} size={compact ? 24 : 40} className="kb-unavailable__icon" />
       <div className="kb-unavailable__title">{forbidden ? t(keys.title) : (title ?? t(keys.title))}</div>
-      <div className="kb-unavailable__hint">{hint ?? t(keys.hint)}</div>
+      <div className="kb-unavailable__hint">{hint ?? defaultHint}</div>
       {detail && <div className="kb-unavailable__reason">{detail}</div>}
       {onRetry && (
         <Button variant="secondary" icon="refresh" onClick={onRetry}>

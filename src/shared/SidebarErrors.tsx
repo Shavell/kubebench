@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
+import { useDataMode } from '@/data/mode'
 import { Icon } from './Icon'
 import { sidebarMessages, type SidebarError } from './sidebarMessages'
 import './SidebarErrors.css'
@@ -13,6 +14,8 @@ import './SidebarErrors.css'
  */
 export function SidebarErrors({ errors }: { errors: (string | SidebarError | null | undefined)[] }) {
   const { t } = useTranslation(PLATFORM_NS)
+  // With impersonation (design §7.20) the refusals are the user's own RBAC.
+  const { impersonation } = useDataMode()
   const { messages, forbidden } = sidebarMessages(errors)
   if (messages.length === 0 && !forbidden) return null
   return (
@@ -26,7 +29,11 @@ export function SidebarErrors({ errors }: { errors: (string | SidebarError | nul
       {forbidden && (
         <p className="kb-sidebar-errors__item kb-sidebar-errors__item--quiet">
           <Icon name="lock" size={13} className="kb-sidebar-errors__icon" />
-          <span>{t('ui.sidebarForbidden')}</span>
+          <span>
+            {impersonation
+              ? t('ui.sidebarForbiddenImpersonated', { user: impersonation.user })
+              : t('ui.sidebarForbidden')}
+          </span>
         </p>
       )}
     </div>

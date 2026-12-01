@@ -15,7 +15,7 @@ import { Page } from '@/shared/Page'
 import { Table, type Column } from '@/shared/Table'
 import { Unavailable } from '@/shared/Unavailable'
 import { AddClusterDialog } from './AddClusterDialog'
-import { EnvironmentBadge, ReadOnlyBadge, RoleBadge } from './ClusterBadges'
+import { EnvironmentBadge, ImpersonationBadge, ReadOnlyBadge, RoleBadge } from './ClusterBadges'
 import { EditClusterDialog } from './EditClusterDialog'
 import { CLUSTERS_NS } from './namespace'
 import './clusters.css'
@@ -99,7 +99,12 @@ export function ClustersPage() {
     {
       key: 'access',
       header: t('columns.access'),
-      render: (c) => (c.readOnly ? <ReadOnlyBadge /> : <span className="clusters__muted">{t('readOnly.writable')}</span>),
+      render: (c) => (
+        <span className="clusters__name">
+          {c.readOnly ? <ReadOnlyBadge /> : <span className="clusters__muted">{t('readOnly.writable')}</span>}
+          {c.impersonation?.enabled && <ImpersonationBadge />}
+        </span>
+      ),
     },
     { key: 'role', header: t('columns.role'), render: (c) => <RoleBadge role={c.role} /> },
     {

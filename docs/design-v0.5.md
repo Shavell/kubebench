@@ -143,7 +143,8 @@ A **read-only cluster** rejects write and exec for everyone (admins
 included) with `403 {"code":"cluster_read_only"}` (browse stays, limited to
 GET and HEAD without WebSocket upgrades, §7.14); an admin clears the flag
 in the Clusters view. Kubernetes-side authorization is still whatever the
-stored credential allows.
+stored credential allows, or, on a cluster that impersonates its users
+(§7.20), what the user's own RBAC allows.
 
 ### 3.2 Access levels in the API
 
@@ -250,7 +251,9 @@ The frontend `ApiError` exposes `status` and `code`.
 ### 3.4 Audit log
 
 Table `audit_log(id INTEGER PK, ts TIMESTAMP, username TEXT, cluster TEXT,
-action TEXT, target TEXT, status INTEGER, detail TEXT)`.
+action TEXT, target TEXT, status INTEGER, detail TEXT, impersonated_user
+TEXT, impersonated_groups TEXT)` (the last two v0.9, §7.20: whom a request
+was sent to the cluster as).
 Written automatically by the router for `write`/`exec`/admin mutations:
 `action` = `"<METHOD> <route pattern>"` (e.g. `POST /api/deployments/scale`)
 or an explicit action name for plugins/websockets (`exec.session`;
@@ -284,7 +287,7 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   extra rows written through a plugin's `Context.Audit` have status 0.
 
 `GET /api/audit?limit=100&before=<id>&user=&cluster=&action=` (admin) →
-`{"items":[{"id","ts","user","cluster","action","target","status","detail"}],"nextBefore":<id|null>}`.
+`{"items":[{"id","ts","user","cluster","action","target","status","detail","impersonatedUser"?,"impersonatedGroups"?}],"nextBefore":<id|null>}`.
 
 ### 3.5 Hardening
 
@@ -489,6 +492,9 @@ does every mapping change (target `mapping/<group>`).
 
 The namespace fields of `capabilities` (and `execNamespaces`,
 `helmNamespaces`) are described in §7.16.
+`impersonation` (v0.9, §7.20) is `{"user", "groups", "extra"?}` when the
+active cluster impersonates its users, else null; `capabilities` are then
+the user's.
 
 `permissions.role` is `admin` | `operator` | `viewer` (effective role on the
 active cluster). `/api/info` waits (≤3 s) for the runtime's capability probe
@@ -529,7 +535,7 @@ route answers `409 no_cluster` instead. Without any usable cluster,
   (the caller's effective role on it) and `"platform"` (§7.12; admins also
   `"cloudAuth"`, `"cloudCredentials"`).
 - `GET /api/clusters` entries also carry `"allowedNamespaces"` (§7.16, `[]` when unset).
-- `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?}` (§7.12, §7.16).
+- `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?, "impersonation"?}` (§7.12, §7.16, §7.20); `POST` takes `impersonation` too, and `GET` returns it to admins.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`
@@ -1646,6 +1652,9 @@ start lazily and stop when unused. Frontend: scoped invalidation
   subscriber count, for diagnostics. Lists are still served by direct API
   calls (from the API server's watch cache, §4.4), not from the informer
   caches, which hold metadata only; counts are (`GET /api/count`).
+- **Impersonation** (v0.9, §7.20): on a cluster that impersonates its
+  users the hub still watches with the stored credential; each stream
+  only carries the changes in namespaces its user may list.
 - **Frontend**: queries declare `scope: {topics, namespace?}`
   (`useQuery`/`useProviderQuery`/`usePluginQuery`, SDK
   `data.usePluginQuery`). `refreshData()` re-runs every query (mutations);
@@ -2467,7 +2476,9 @@ permission" state (`<Unavailable reasonCode>`), with the denied verb,
 resource and namespace as its detail; sidebars sum such refusals of their
 count queries up as one quiet notice (`SidebarErrors` given the queries).
 `permissions` stay KubeBench's roles: buttons are not hidden by the
-credential's RBAC, whose refusals explain themselves as above.
+credential's RBAC, whose refusals explain themselves as above. With
+impersonation (§7.20) the probe runs as the user, and controls are
+gated by the user's RBAC too.
 
 **Mock**: the mock credential may do everything (`listNamespaces` true,
 `namespaces` = the mock cluster's allowed namespaces, which its Edit
@@ -2639,6 +2650,160 @@ overview from their lists and detail pages. Read-only: policies are
 edited in the resource editor (`yaml` tab). The overview's topics are the
 webhook configurations plus the resources of every served engine and the
 constraint kinds seen.
+
+### 7.20 Kubernetes impersonation per user (v0.9)
+
+By default every request reaches a cluster with its stored credential: the
+cluster's RBAC and audit log see KubeBench, and KubeBench's roles (§3) are
+the only per-user gate. An admin can instead let a cluster see the
+KubeBench user: with **impersonation** on, every request a user makes on
+that cluster carries `Impersonate-User`, `Impersonate-Group` (and,
+optionally, `Impersonate-Extra-…`) headers naming them, so the cluster's
+RBAC becomes a second gate after KubeBench's roles and its audit log names
+the user.
+
+**Settings** (`clusters.impersonation`, JSON, schema v10; empty = never
+configured = off), per cluster, admin only (`impersonation` of `POST` and
+`PATCH /api/clusters`, the cluster's Edit dialog; `GET /api/clusters`
+returns them to admins, with `userPrefix` `kubebench:` when never set):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | impersonate every user of the cluster |
+| `userPrefix` | `kubebench:` | put before local users' names |
+| `externalUserPrefix` | `""` | put before OIDC and LDAP users' names (§3.6) |
+| `groupPrefix` | `""` | put before OIDC and LDAP users' groups |
+| `roleGroup` | `false` | also send the group `kubebench:role:<role>` (`viewer`, `operator`, `admin`: the effective role on the cluster) |
+| `sourceExtra` | `false` | also send the extra field `kubebench.io/source` = `local`, `oidc` or `ldap` |
+
+`PATCH` changes only the fields given; turning impersonation off keeps
+the prefixes. Prefixes are at most 64 bytes, without white space or
+control characters, and may not start with `system:` (`400`,
+`impersonation.invalid_prefix`). A change rebuilds the cluster's runtime
+(like any record change) and ends the live streams opened under the old
+settings (`impersonation.changed`).
+
+**Identity** (`kube.IdentityFor`): user = prefix + KubeBench username;
+groups = `groupPrefix` + each group of an external user's last sign-in
+(`users.external_groups`; local users have none), plus the role group;
+sorted, deduplicated, at most 256 (more are left out: RBAC only grants, so
+a missing group only takes permissions away). Groups that would start
+with `system:` (any case), are empty, longer than 256 bytes or not
+printable are left out; a user name that would start with `system:` is
+refused (`403 forbidden`, `impersonation.reserved_user`), so an identity
+provider's group or user can never become `system:masters` or a node or
+ServiceAccount identity. The API server adds `system:authenticated`.
+Admins are impersonated too: what a KubeBench admin may do on the cluster
+is up to its RBAC (bind `kubebench:role:admin`, or the user, to what
+admins should have).
+
+**Views** (`kube.Runtime.ForUser`). The Manager still keeps one runtime
+per cluster with the stored credential. A user's request gets a **view**
+of it: a `Runtime` with its own clients (typed, dynamic, metadata,
+metrics; `rest.Config.Impersonate` set; the raw passthrough client and
+the service browser transport are built from that config too), its own
+capability probe and access cache, sharing the runtime's background state
+(discovery and RESTMapper, the watch hub, the metrics sampler, Prometheus
+discovery, cloud detection). Views are cached per identity (user, groups,
+extra) in the runtime, at most 256 (least recently used go first), for
+5 minutes; then the next request builds the view again, re-checking the
+permission and re-probing. A role change is another identity when
+`roleGroup` is on. Views die with their runtime.
+
+Before a view is built the stored credential is asked
+(SelfSubjectAccessReview) whether it may `impersonate` the user (by name),
+the groups (one wildcard review, else each by name) and the extra values
+(`userextras/<key>`, group `authentication.k8s.io`). A refusal is cached
+for 30 s and answered `503 capability_unavailable` with
+`impersonation.not_permitted` (`cluster`, `resource`, `name`); a failed
+review with `impersonation.check_failed` (`cluster`, `user`, `detail`).
+KubeBench never falls back to the stored credential. `/api/info` reports
+the refusal as `clusterError`/`clusterErrorReason`.
+
+**Router.** After KubeBench's own gates (§3.2: session, role, read-only,
+plugin enabled), `resolveCluster`'s runtime is replaced by the caller's
+view (`call.rt`), before the plugin's Detect: a request KubeBench refuses
+never costs a review, and every handler and plugin route works on the
+view unchanged. The service browser's proxied requests use the grant
+owner's view, so the proxy subresource needs their RBAC. Plugin Detect
+results are cached per cluster, plugin and identity.
+
+**What keeps the stored credential.** Background work that serves
+everyone and is not one user's request: the capability probe of the
+runtime, discovery, the CRD watch, plugins' Detect on the runtime (the
+catalog of `/api/plugins` runs Detect on the caller's view), Prometheus
+discovery and cloud detection, the metrics-server sampler, and the watch
+hub's informers. Where their results reach a user, they are gated by
+that user's access:
+
+- **Live updates.** The hub is shared and lists with the stored
+  credential, so a view's stream filters its changes (`changeFilter`): a
+  change passes when the user may `list` the topic's resource in all
+  namespaces (cluster-scoped: at all) or in the change's namespace; a
+  change after an overflow (namespace `""` of a namespaced resource)
+  becomes one change per namespace the stream has already seen the user
+  may list (at most 256 per topic). Answers come from the view's access
+  cache.
+- **Counts** (`GET /api/count`) use the informer's cache only when the
+  user may list the resource there; otherwise they list as the user.
+- **Metrics.** Series and the overview's usage come from the sampler and
+  Prometheus: a view needs `list nodes.metrics.k8s.io` for cluster and
+  node series and the usage (else the usage is unavailable), `get
+  pods.metrics.k8s.io` in the Pod's namespace for Pod series; refusals are
+  Kubernetes 403s with the `kubernetes.forbidden_*` reasons (§3.3).
+- **Security scans** are run and kept per identity.
+- **Helm** runs with the view's config, so release Secrets are read and
+  written as the user.
+
+**Access reviews** (`kube.Runtime.Allowed`): SelfSubjectAccessReview as
+the impersonated user, cached per view for 60 s, at most 2,048 answers.
+`POST /api/access/review` (read) `{"checks":[{verb, group?, resource,
+subresource?, namespace?, name?}]}` (1–64) → `{"enforced", "user"?,
+"results":[{"allowed"}]}`; without impersonation `enforced` is false and
+every answer allowed (the credential's limits are not mirrored, §7.16).
+
+**Capabilities.** With impersonation, `/api/info`'s `capabilities` come
+from the view's probe (§7.16, run as the user: CRDs, Helm and exec
+cluster-wide, else per probed namespace; the served optional resources are
+the runtime's). `/api/info` adds `"impersonation": {"user", "groups",
+"extra"?}` (null without).
+
+**UI.** The status bar shows "As <user>" with the groups. Controls gated
+by `usePermission` keep KubeBench's role as the first gate; on an
+impersonating cluster `useAccessPermission(permission, check)`
+(`core/clusterAccess.ts`) adds the cluster's RBAC: checks are batched into
+`POST /api/access/review` (64 per request), answers cached 60 s per
+cluster and identity (at most 2,048); a denied check disables the control
+with the cluster's `kubernetes.forbidden_*` text for the user; while an
+answer is pending, or when the review fails, the control stays enabled and
+the server decides. Wired: the Pod detail (shell, delete, debug, force
+delete), workload and object operations (patch), resource editing
+(labels: patch; delete; Secret reveal: get), terminals (`create
+pods/exec` in the Pod's namespace, instead of the probe's exec capability),
+Helm release actions (update Secrets) and values (get Secrets). Only
+built-in kinds are checked; controls on custom resources are not gated
+(their resource name is not known for sure) and their refusals explain
+themselves. Refusals read as the user's own RBAC ("Your Kubernetes user
+… may not …").
+
+**Audit.** Rows of requests sent to an impersonating cluster record the
+identity (`audit_log.impersonated_user`, `impersonated_groups`,
+comma-separated, at most 512 characters; `impersonatedUser`,
+`impersonatedGroups` in `GET /api/audit`), also for requests refused
+because the view could not be built; rows of requests KubeBench refused
+before (role, read-only) have none. The Audit view shows them ("Sent as").
+
+**Permission of the stored credential.** `impersonate` on `users`
+(and `groups`, and `userextras/kubebench.io/source` with `sourceExtra`),
+best restricted by `resourceNames` to the identities KubeBench should
+act as. The chart's `rbac.impersonation` grants it to the in-cluster
+ServiceAccount (`cluster-admin` already includes it).
+
+**Mock**: the mock clusters' Edit dialog stores the settings; with them
+on, the mock admin is sent as `<userPrefix>admin` (with
+`kubebench:role:admin` when `roleGroup`), may only read in `kube-system`
+(so the gated controls show), and the `staging` cluster's audit rows are
+impersonated.
 
 ## 8. Distribution
 
