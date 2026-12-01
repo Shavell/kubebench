@@ -335,7 +335,8 @@ Which identity signs in, per cluster:
   kubeconfig added by path or seeded from `KUBECONFIG` can therefore be
   removed again in the Edit cluster dialog; clusters added before v0.9
   count as pasted unless their stored kubeconfig is exactly what the
-  current `KUBECONFIG` files contain. The identity used:
+  current `KUBECONFIG` files contain (remove and add such a cluster by
+  path again to record its origin). The identity used:
   - AWS: the SDK's default chain (`AWS_*` variables, `~/.aws` files of the
     server's user and the profile the kubeconfig names, IRSA web identity,
     EKS Pod Identity, ECS, EC2 instance profile). A `--role-arn` in the
