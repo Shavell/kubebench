@@ -81,6 +81,7 @@ func newTestEnv(t *testing.T, env map[string]string, plugins ...plugin.Plugin) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	copyMigratedDB(t, cfg.DBPath)
 	st, err := store.Open(cfg.DBPath)
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"k8s.io/client-go/tools/clientcmd"
@@ -31,8 +32,37 @@ func testConfig(t *testing.T, env map[string]string) *config.Config {
 	return cfg
 }
 
+// migratedDB is the content of a database with every migration applied,
+// made once per run: migrating costs about 10 ms per database, 160 ms
+// under the race detector. A migrated database without rows is what a
+// first start finds after migrating.
+var migratedDB = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "kubebench-main-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "kubebench.db")
+	st, err := store.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Close(); err != nil { // checkpoints the WAL into the file
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+// openStore opens cfg's database, starting from a copy of migratedDB.
 func openStore(t *testing.T, cfg *config.Config) *store.Store {
 	t.Helper()
+	content, err := migratedDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.DBPath, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	st, err := store.Open(cfg.DBPath)
 	if err != nil {
 		t.Fatal(err)
