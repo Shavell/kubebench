@@ -9,6 +9,11 @@
     "review_rate": "at most {{max}} access reviews per minute; try again in {{wait}}",
     "subject_kind": "{{field}}: must be User, Group or ServiceAccount, not \"{{kind}}\""
   },
+  "admission": {
+    "invalid_namespace": "\"{{value}}\" is not a valid namespace name",
+    "not_policy": "{{resource}}.{{group}} is not an admission policy resource",
+    "not_served": "the cluster does not serve {{resource}}.{{group}}"
+  },
   "api": {
     "audit_detail_too_long": "the request parameters are too long to be recorded in the audit log (at most {{max}} characters)",
     "audit_target_too_long": "the target is too long to be recorded in the audit log (at most {{max}} characters)",

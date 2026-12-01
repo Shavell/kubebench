@@ -9,6 +9,11 @@
     "review_rate": "Dakikada en fazla {{max}} erişim incelemesi yapılabilir; {{wait}} sonra tekrar deneyin",
     "subject_kind": "{{field}}: User, Group veya ServiceAccount olmalı, \"{{kind}}\" değil"
   },
+  "admission": {
+    "invalid_namespace": "\"{{value}}\" geçerli bir namespace adı değil",
+    "not_policy": "{{resource}}.{{group}} bir admission policy kaynağı değil",
+    "not_served": "Cluster {{resource}}.{{group}} kaynağını sunmuyor"
+  },
   "api": {
     "audit_detail_too_long": "İstek parametreleri denetim kaydına yazılamayacak kadar uzun (en fazla {{max}} karakter)",
     "audit_target_too_long": "Hedef, denetim kaydına yazılamayacak kadar uzun (en fazla {{max}} karakter)",

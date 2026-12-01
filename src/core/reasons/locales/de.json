@@ -9,6 +9,11 @@
     "review_rate": "Höchstens {{max}} Zugriffsprüfungen pro Minute; versuchen Sie es in {{wait}} erneut",
     "subject_kind": "{{field}}: muss User, Group oder ServiceAccount sein, nicht \"{{kind}}\""
   },
+  "admission": {
+    "invalid_namespace": "„{{value}}“ ist kein gültiger Namespace-Name",
+    "not_policy": "{{resource}}.{{group}} ist keine Admission-Policy-Ressource",
+    "not_served": "Der Cluster stellt {{resource}}.{{group}} nicht bereit"
+  },
   "api": {
     "audit_detail_too_long": "Die Anfrageparameter sind zu lang für das Audit-Log (höchstens {{max}} Zeichen)",
     "audit_target_too_long": "Das Ziel ist zu lang für das Audit-Log (höchstens {{max}} Zeichen)",
