@@ -104,6 +104,29 @@ users:
 	if _, err := st.ClusterByName("lab"); err == nil {
 		t.Fatal("the seed cluster came back on a later start")
 	}
+	if cluster.Origin != store.OriginEnvironment {
+		t.Fatalf("seeded origin = %q", cluster.Origin)
+	}
+
+	// A cluster stored before the origin was recorded, holding exactly the
+	// KUBECONFIG content, gets it back on a later start; others do not.
+	legacy, err := st.AddCluster(store.Cluster{Name: "legacy", Source: store.SourceKubeconfig, Kubeconfig: cluster.Kubeconfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.AddCluster(store.Cluster{Name: "other", Source: store.SourceKubeconfig, Kubeconfig: cluster.Kubeconfig + "\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bootstrap(cfg, st); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.GetCluster(legacy); c.Origin != store.OriginEnvironment {
+		t.Fatalf("legacy origin = %q", c.Origin)
+	}
+	if c, _ := st.GetCluster(other); c.Origin != store.OriginUnknown {
+		t.Fatalf("other origin = %q", c.Origin)
+	}
 }
 
 // A KUBECONFIG path list is merged the way kubectl merges it: the first

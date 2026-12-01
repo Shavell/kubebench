@@ -63,6 +63,20 @@ const (
 	SourceAddress    = "address" // bookmark only; cannot be activated
 )
 
+// Cluster origins: how a cluster was added (clusters.origin).
+const (
+	// OriginUnknown marks kubeconfigs stored before the origin was
+	// recorded; they are treated like pasted ones.
+	OriginUnknown = "unknown"
+	OriginPasted  = "pasted" // kubeconfig content sent by an admin
+	OriginPath    = "path"   // kubeconfig read from a path on the server
+	// OriginEnvironment is a kubeconfig seeded from KUBECONFIG at the
+	// first start: one of the server's own files, like OriginPath.
+	OriginEnvironment = "environment"
+	OriginInCluster   = "incluster" // the in-cluster service account
+	OriginAddress     = "address"   // an address bookmark
+)
+
 // ValidEnvironment reports whether env is a cluster environment label.
 func ValidEnvironment(env string) bool {
 	switch env {

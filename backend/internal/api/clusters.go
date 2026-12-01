@@ -44,6 +44,10 @@ type clusterView struct {
 	// identity). The credentials themselves are never returned.
 	CloudAuth        string `json:"cloudAuth,omitempty"`
 	CloudCredentials string `json:"cloudCredentials,omitempty"`
+	// Admins only: how the cluster was added (store.Origin*: pasted,
+	// path, environment = KUBECONFIG at the first start, incluster,
+	// address; unknown for kubeconfigs stored before v0.9).
+	Origin string `json:"origin,omitempty"`
 	// AllowedNamespaces is the admin's namespace list for credentials
 	// that cannot list namespaces (§7.16); [] = detected.
 	AllowedNamespaces []string `json:"allowedNamespaces"`
@@ -100,6 +104,7 @@ func (s *Server) handleListClusters(w http.ResponseWriter, _ *http.Request, c *c
 		if c.user.IsAdmin() {
 			view.CloudAuth = cloudAuthOf(cluster)
 			view.CloudCredentials = cloudauth.ProviderOf(cluster.Credentials)
+			view.Origin = cluster.Origin
 		}
 		out = append(out, view)
 	}
@@ -146,7 +151,7 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 	cluster := store.Cluster{Name: body.Name, Context: body.Context, AllowedNamespaces: store.JoinNamespaces(allowed)}
 	switch {
 	case body.Content != "":
-		cluster.Source, cluster.Kubeconfig = store.SourceKubeconfig, body.Content
+		cluster.Source, cluster.Origin, cluster.Kubeconfig = store.SourceKubeconfig, store.OriginPasted, body.Content
 	case body.Path != "":
 		if !s.cfg.AllowPathKubeconfig {
 			writeErr(w, fail(http.StatusForbidden, plugin.CodeForbidden, reasonPathDisabled, nil))
@@ -162,18 +167,18 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 			writeErr(w, badRequest(reasonReadKubeconfig, reason.Params{"path": body.Path, "detail": err.Error()}))
 			return
 		}
-		cluster.Source, cluster.Kubeconfig = store.SourceKubeconfig, string(content)
+		cluster.Source, cluster.Origin, cluster.Kubeconfig = store.SourceKubeconfig, store.OriginPath, string(content)
 	case body.Address != "":
-		cluster.Source, cluster.Address = store.SourceAddress, body.Address
+		cluster.Source, cluster.Origin, cluster.Address = store.SourceAddress, store.OriginAddress, body.Address
 	default:
 		writeErr(w, badRequest(reasonSourceRequired, nil))
 		return
 	}
-	audit := map[string]string{"source": cluster.Source}
+	audit := map[string]string{"source": cluster.Source, "origin": cluster.Origin}
 	c.setAudit("", auditJSON(audit))
 
 	if cluster.Source == store.SourceKubeconfig {
-		if err := s.checkKubeconfig(cluster.Kubeconfig, cluster.Context, body.Content != ""); err != nil {
+		if err := s.checkKubeconfig(cluster.Kubeconfig, cluster.Context, !cluster.ServerOwned()); err != nil {
 			writeErr(w, err)
 			return
 		}
@@ -188,13 +193,9 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		audit["credentials"] = cloudauth.ProviderOf(credentials) // the provider only, never the values
 		c.setAudit("", auditJSON(audit))
 	}
-	// A pasted kubeconfig may not lend itself the server's cloud identity;
-	// one added by path is the server's own file.
-	if body.Content != "" {
-		if err := s.ambientIdentityError(&cluster); err != nil {
-			writeErr(w, err)
-			return
-		}
+	if err := s.ambientIdentityError(&cluster); err != nil {
+		writeErr(w, err)
+		return
 	}
 	id, err := s.store.AddCluster(cluster)
 	if err != nil {
@@ -437,7 +438,9 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 	}
 	if update.Credentials != nil {
 		// Removing the credentials, or replacing them with an AWS profile,
-		// would sign in with the server's own identity.
+		// would sign in with the server's own identity: refused for a
+		// pasted kubeconfig (or one of unknown origin), allowed for one of
+		// the server's own files (ambientIdentityError).
 		changed := *cluster
 		changed.Credentials = *update.Credentials
 		if err := s.ambientIdentityError(&changed); err != nil {

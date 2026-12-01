@@ -330,7 +330,11 @@ Which identity signs in, per cluster:
 - Otherwise **the server's own cloud identity**, for kubeconfigs added by
   path or seeded from `KUBECONFIG`, and for pasted ones only with
   `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY=true` (chart:
-  `config.allowAmbientCloudIdentity`):
+  `config.allowAmbientCloudIdentity`). Per-cluster credentials of a
+  kubeconfig added by path or seeded from `KUBECONFIG` can therefore be
+  removed again in the Edit cluster dialog; clusters added before v0.9
+  count as pasted unless their stored kubeconfig is exactly what the
+  current `KUBECONFIG` files contain. The identity used:
   - AWS: the SDK's default chain (`AWS_*` variables, `~/.aws` files of the
     server's user and the profile the kubeconfig names, IRSA web identity,
     EKS Pod Identity, ECS, EC2 instance profile). A `--role-arn` in the

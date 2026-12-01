@@ -38,13 +38,15 @@ func (e *configError) Error() string { return e.key + ": " + e.msg }
 // bootstrap fills a new database: the first admin, then the inventory
 // seeded from the in-cluster service account and KUBECONFIG. A database
 // that already has users is left alone, so a removed seed cluster stays
-// removed.
+// removed. On later starts only the origin of kubeconfigs stored before it
+// was recorded is restored (adoptSeededKubeconfig).
 func bootstrap(cfg *config.Config, st *store.Store) error {
 	n, err := st.CountUsers()
 	if err != nil {
 		return err
 	}
 	if n > 0 {
+		adoptSeededKubeconfig(cfg, st)
 		return nil
 	}
 	// KUBEBENCH_ADMIN_PASSWORD is read for a new database only, so it is
@@ -91,7 +93,32 @@ func seedKubeconfig(st *store.Store, pathList string) {
 	if kc, err := clientcmd.Load(content); err == nil && kc.CurrentContext != "" {
 		name = kc.CurrentContext
 	}
-	seedCluster(st, store.Cluster{Name: name, Source: store.SourceKubeconfig, Kubeconfig: string(content)}, pathList)
+	seedCluster(st, store.Cluster{
+		Name: name, Source: store.SourceKubeconfig, Origin: store.OriginEnvironment, Kubeconfig: string(content),
+	}, pathList)
+}
+
+// adoptSeededKubeconfig records the KUBECONFIG files as the origin of the
+// stored kubeconfigs of unknown origin (from before v0.9) whose content is
+// exactly what seeding them would store now: such a cluster holds nothing
+// but the server's own files. Problems are logged; the clusters then stay
+// of unknown origin, which is treated like a pasted kubeconfig.
+func adoptSeededKubeconfig(cfg *config.Config, st *store.Store) {
+	if cfg.Kubeconfig == "" {
+		return
+	}
+	content, err := kube.MergeKubeconfigs(filepath.SplitList(cfg.Kubeconfig))
+	if err != nil {
+		return // reported when the inventory was seeded; nothing to compare with
+	}
+	n, err := st.AdoptEnvironmentKubeconfig(string(content))
+	if err != nil {
+		log.Printf("[inventory] recording the origin of KUBECONFIG clusters: %v", err)
+		return
+	}
+	if n > 0 {
+		log.Printf("[inventory] %d stored cluster(s) recorded as seeded from KUBECONFIG %s", n, cfg.Kubeconfig)
+	}
 }
 
 func seedCluster(st *store.Store, c store.Cluster, from string) {

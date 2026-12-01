@@ -2,6 +2,9 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -200,7 +203,7 @@ func TestClusterCredentialsAreWriteOnly(t *testing.T) {
 	if rows[0].Detail != `{"credentials":null}` || !strings.Contains(rows[1].Detail, `"credentials":"aws"`) {
 		t.Fatalf("latest audit rows = %+v / %+v", rows[0], rows[1])
 	}
-	if add := rows[len(rows)-1]; add.Action != "POST /api/clusters" || add.Detail != `{"credentials":"aws","source":"kubeconfig"}` {
+	if add := rows[len(rows)-1]; add.Action != "POST /api/clusters" || add.Detail != `{"credentials":"aws","origin":"pasted","source":"kubeconfig"}` {
 		t.Fatalf("add audit row = %+v", add)
 	}
 
@@ -209,4 +212,65 @@ func TestClusterCredentialsAreWriteOnly(t *testing.T) {
 		http.StatusBadRequest, plugin.CodeBadRequest)
 	expect(t, e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "addr", "address": "https://x:6443", "credentials": creds}),
 		http.StatusBadRequest, plugin.CodeBadRequest)
+}
+
+// A kubeconfig that is one of the server's own files (added by path or
+// seeded from KUBECONFIG) may sign in with the server's identity without
+// the opt-in, so its credentials may also be removed; one of unknown
+// origin (stored before v0.9) is refused like a pasted one.
+func TestServerOwnedKubeconfigMayDropCredentials(t *testing.T) {
+	e := newTestEnv(t, nil)
+	file := filepath.Join(t.TempDir(), "eks-config")
+	if err := os.WriteFile(file, []byte(eksKubeconfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{"provider": "aws", "accessKeyId": "AKIAEXAMPLE", "secretAccessKey": awsSecret}
+	rec := e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "eks-path", "path": file, "credentials": keys})
+	expect(t, rec, http.StatusOK, "")
+	byPath := int64(decode[map[string]any](t, rec)["id"].(float64))
+	rec = e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "eks-pasted", "content": eksKubeconfig, "credentials": keys})
+	expect(t, rec, http.StatusOK, "")
+	pasted := int64(decode[map[string]any](t, rec)["id"].(float64))
+	seeded, err := e.store.AddCluster(store.Cluster{Name: "eks-seeded", Source: store.SourceKubeconfig, Origin: store.OriginEnvironment,
+		Kubeconfig: eksKubeconfig, Credentials: `{"provider":"aws","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"x"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := e.store.AddCluster(store.Cluster{Name: "eks-legacy", Source: store.SourceKubeconfig,
+		Kubeconfig: eksKubeconfig, Credentials: `{"provider":"aws","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"x"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	origins := map[string]string{}
+	for _, v := range decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "admin", nil)) {
+		origins[v.Name] = v.Origin
+	}
+	for name, want := range map[string]string{"test": store.OriginUnknown, "eks-path": store.OriginPath,
+		"eks-pasted": store.OriginPasted, "eks-seeded": store.OriginEnvironment, "eks-legacy": store.OriginUnknown} {
+		if origins[name] != want {
+			t.Fatalf("origin of %s = %q, want %q (%v)", name, origins[name], want, origins)
+		}
+	}
+	for _, v := range decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "bob", nil)) {
+		if v.Origin != "" {
+			t.Fatalf("bob sees the origin: %+v", v)
+		}
+	}
+
+	patch := func(id int64, creds any) *httptest.ResponseRecorder {
+		return e.do(http.MethodPatch, "/api/clusters/"+strconv.FormatInt(id, 10), "admin", map[string]any{"credentials": creds})
+	}
+	profile := map[string]string{"provider": "aws", "profile": "prod"}
+	for _, id := range []int64{pasted, legacy} {
+		expect(t, patch(id, nil), http.StatusForbidden, plugin.CodeForbidden)
+		expect(t, patch(id, profile), http.StatusForbidden, plugin.CodeForbidden)
+	}
+	for _, id := range []int64{byPath, seeded} {
+		expect(t, patch(id, profile), http.StatusOK, "")
+		expect(t, patch(id, nil), http.StatusOK, "")
+		if c, _ := e.store.GetCluster(id); c.Credentials != "" {
+			t.Fatalf("cluster %d keeps its credentials: %s", id, c.Credentials)
+		}
+	}
 }
