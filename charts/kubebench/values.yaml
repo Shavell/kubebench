@@ -31,7 +31,8 @@ auth:
 config:
   # KUBEBENCH_SECURE_COOKIES: auto (Secure on TLS or trusted X-Forwarded-Proto), true, false.
   secureCookies: auto
-  # KUBEBENCH_TRUST_PROXY: honour X-Forwarded-Proto/For. null = true when ingress.enabled.
+  # KUBEBENCH_TRUST_PROXY: honour X-Forwarded-Proto/For. null = true when
+  # ingress.enabled or httpRoute.enabled (or behind an edge/reencrypt Route).
   trustProxy: null
   # KUBEBENCH_SESSION_TTL: session lifetime (Go duration).
   sessionTTL: 168h
@@ -219,6 +220,30 @@ ingress:
   #       - kubebench.example.com
   tls: []
 
+# Gateway API HTTPRoute (gateway.networking.k8s.io/v1) attached to a Gateway
+# the cluster already runs; use it instead of, or next to, the Ingress. The
+# Gateway API CRDs and a Gateway controller must be installed.
+httpRoute:
+  enabled: false
+  # The Gateway listeners to attach to (at least one), e.g.:
+  #   - name: public
+  #     namespace: gateway-system
+  #     sectionName: https
+  parentRefs: []
+  # Host names the route serves; empty = those of the parent listeners.
+  hostnames: []
+  annotations: {}
+  labels: {}
+  # HTTPRoute rules; each sends its traffic to the KubeBench Service. Empty:
+  # one rule for PathPrefix /. A rule takes matches (default PathPrefix /),
+  # filters and timeouts. Shells (WebSocket) and log streams (SSE) are
+  # long-lived: if the Gateway's request timeout is short, raise it, e.g.:
+  #   - matches:
+  #       - path: {type: PathPrefix, value: /}
+  #     timeouts:
+  #       request: "0s"
+  rules: []
+
 # OpenShift Route (route.openshift.io/v1), in OpenShift mode only (see
 # openshift.enabled); use it instead of, or next to, the Ingress.
 route:
@@ -258,7 +283,8 @@ networkPolicy:
   # below; ingress to the http port to the peers in ingressFrom.
   #
   # NetworkPolicyPeer objects allowed to reach the http port; empty: anyone.
-  # With an Ingress (config.trustProxy), allow only the ingress controller:
+  # With an Ingress or HTTPRoute (config.trustProxy), allow only the ingress
+  # controller or the Gateway's proxy pods:
   # KubeBench then trusts X-Forwarded-For, and a client that bypasses the
   # controller could forge it, e.g. to evade login throttling. For Traefik on k3s:
   #   - namespaceSelector:

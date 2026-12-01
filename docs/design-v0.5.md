@@ -2468,7 +2468,12 @@ dialog stores like the server).
 
 - **Kubernetes**: Helm chart `charts/kubebench` (OCI `ghcr.io/shavell/charts/kubebench`
   and attached to releases) and rendered manifests
-  `deploy/kubernetes/kubebench.yaml` (`kubectl apply -f`).
+  `deploy/kubernetes/kubebench.yaml` (`kubectl apply -f`). The chart
+  exposes the Service through an Ingress (`ingress.*`), a Gateway API
+  `HTTPRoute` (`httpRoute.*`, v0.9: `parentRefs` required, default rule
+  `PathPrefix /` to the Service port) and/or an OpenShift Route
+  (`route.*`, OpenShift mode only); all are off by default, and
+  `KUBEBENCH_TRUST_PROXY` follows whichever fronts the pod.
 - **VM**: `.deb` (and `.rpm`) via nfpm/GoReleaser — binary `/usr/bin/kubebench`,
   systemd unit `kubebench.service`, config `/etc/kubebench/kubebench.env`,
   data `/var/lib/kubebench`, system user `kubebench`.

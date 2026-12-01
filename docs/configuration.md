@@ -86,13 +86,13 @@ its values:
 | Value | Variable | Chart default |
 |---|---|---|
 | `config.secureCookies` | `KUBEBENCH_SECURE_COOKIES` | `auto` |
-| `config.trustProxy` | `KUBEBENCH_TRUST_PROXY` | `null` = `true` when `ingress.enabled` |
+| `config.trustProxy` | `KUBEBENCH_TRUST_PROXY` | `null` = `true` when `ingress.enabled` or `httpRoute.enabled`, or behind an edge or reencrypt Route |
 | `config.sessionTTL` | `KUBEBENCH_SESSION_TTL` | `168h` |
 | `config.auditRetentionDays` | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` |
 | `config.allowPathKubeconfig` | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `false` |
 | `config.allowAmbientCloudIdentity` | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` |
 | `config.updateMode` | `KUBEBENCH_UPDATE_MODE` | `stable` |
-| `config.proxyOrigin` | `KUBEBENCH_PROXY_ORIGIN` (set only when not empty; add its host to `ingress.hosts`) | `""` |
+| `config.proxyOrigin` | `KUBEBENCH_PROXY_ORIGIN` (set only when not empty; add its host to `ingress.hosts` or `httpRoute.hostnames`) | `""` |
 | `auth.existingSecret` / `auth.adminPassword` / generated | `KUBEBENCH_ADMIN_PASSWORD` | a random password kept across upgrades |
 | `config.publicUrl` | `KUBEBENCH_PUBLIC_URL` (set only when not empty) | `""` |
 | `identity.requireGroup` | `KUBEBENCH_AUTH_REQUIRE_GROUP` (set only when `true`) | `false` |

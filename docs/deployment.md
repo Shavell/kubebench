@@ -54,7 +54,8 @@ kubectl -n kubebench port-forward svc/kubebench 8080:80     # http://localhost:8
 ```
 
 The chart README documents every value: admin password handling, RBAC
-presets (`cluster-admin`, `read-only`, `custom`), Ingress, NetworkPolicy,
+presets (`cluster-admin`, `read-only`, `custom`), Ingress, Gateway API
+`HTTPRoute`, NetworkPolicy,
 persistence and security settings:
 [charts/kubebench/README.md](../charts/kubebench/README.md).
 
@@ -475,6 +476,10 @@ controller should reach the pod: set `networkPolicy.enabled=true` with
 `networkPolicy.ingressFrom` naming the controller's pods
 ([chart README](../charts/kubebench/README.md#networkpolicy)); otherwise any
 pod in the cluster could forge the header and evade login throttling.
+On clusters with the Gateway API, `httpRoute.enabled=true` with
+`httpRoute.parentRefs` naming an existing Gateway attaches KubeBench to it
+instead (TLS on the Gateway listener; `trustProxy` defaults to `true` the
+same way, so let only the Gateway's proxy pods reach the pod).
 
 **VM behind a reverse proxy**: bind KubeBench to loopback and trust the proxy:
 

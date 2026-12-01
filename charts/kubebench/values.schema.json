@@ -294,6 +294,51 @@
     "nodeSelector": { "$ref": "#/definitions/stringMap" },
     "tolerations": { "$ref": "#/definitions/objectList" },
     "affinity": { "type": "object" },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "parentRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "group": { "type": "string" },
+              "kind": { "type": "string" },
+              "namespace": { "type": "string" },
+              "name": { "type": "string", "minLength": 1 },
+              "sectionName": { "type": "string" },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            }
+          }
+        },
+        "hostnames": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "annotations": { "$ref": "#/definitions/stringMap" },
+        "labels": { "$ref": "#/definitions/stringMap" },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "matches": { "$ref": "#/definitions/objectList" },
+              "filters": { "$ref": "#/definitions/objectList" },
+              "timeouts": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "request": { "type": "string" },
+                  "backendRequest": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "route": {
       "type": "object",
       "additionalProperties": false,

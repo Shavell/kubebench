@@ -5,9 +5,10 @@
 # deploy/{kubernetes,openshift}/values.yaml) goes through `helm lint --strict`
 # and `helm template`; the renders plus deploy/*/kubebench.yaml are then
 # checked with `kubeconform -strict` for each Kubernetes version. kubeconform
-# has no schema for the OpenShift Route, so Routes are skipped there. A
-# NetworkPolicy without API server CIDRs, and a Route outside OpenShift mode,
-# must fail to render offline.
+# has no schema for the OpenShift Route, so Routes are skipped there; the
+# Gateway API HTTPRoute is validated against the CRD schema catalog. A
+# NetworkPolicy without API server CIDRs, a Route outside OpenShift mode and
+# an HTTPRoute without parentRefs must fail to render offline.
 #
 # Usage: scripts/lint-chart.sh
 #   KUBE_VERSIONS="1.30.0 1.35.0"  Kubernetes schema versions to validate against
@@ -54,7 +55,15 @@ if helm template kubebench "$chart" --set route.enabled=true >/dev/null 2>&1; th
   die "route.enabled rendered without OpenShift mode; it must fail"
 fi
 
-kubeconform_args=(-strict -summary -skip Route)
+# An HTTPRoute needs a Gateway to attach to.
+printf '==> helm template: httpRoute.enabled without parentRefs fails\n'
+if helm template kubebench "$chart" --set httpRoute.enabled=true >/dev/null 2>&1; then
+  die "httpRoute.enabled rendered without httpRoute.parentRefs; it must fail"
+fi
+
+# The CRD catalog has the Gateway API schemas (HTTPRoute) that kubeconform lacks.
+crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+kubeconform_args=(-strict -summary -skip Route -schema-location default -schema-location "$crd_schemas")
 if [[ -n "${KUBECONFORM_CACHE:-}" ]]; then
   mkdir -p "$KUBECONFORM_CACHE"
   kubeconform_args+=(-cache "$KUBECONFORM_CACHE")
