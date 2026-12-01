@@ -34,6 +34,7 @@ import type {
   Namespace,
   PluginCatalog,
   Pod,
+  PodListOptions,
   PodLogOptions,
   ServerInfo,
   Service,
@@ -73,7 +74,7 @@ export interface ClusterProvider {
   // objects, with `truncated` on the result when more exist.
   listNodes(options?: ListOptions): Promise<ListResult<K8sNode>>
   listNamespaces(options?: ListOptions): Promise<ListResult<Namespace>>
-  listPods(namespace?: string, options?: ListOptions): Promise<ListResult<Pod>>
+  listPods(namespace?: string, options?: PodListOptions): Promise<ListResult<Pod>>
   listDeployments(namespace?: string, options?: ListOptions): Promise<ListResult<Deployment>>
   listServices(namespace?: string, options?: ListOptions): Promise<ListResult<Service>>
   /**

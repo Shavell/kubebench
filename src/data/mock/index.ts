@@ -72,7 +72,10 @@ export function createMockProviders(): DataProviders {
     cluster: {
       listNodes: (options) => delay(limited(nodes, options)),
       listNamespaces: (options) => delay(limited(namespaces, options)),
-      listPods: (ns, options) => delay(limited(byNamespace(pods, ns), options)),
+      listPods: (ns, options) => {
+        const node = options?.node
+        return delay(limited(byNamespace(pods, ns).filter((p) => !node || p.node === node), options))
+      },
       listDeployments: (ns, options) => delay(limited(byNamespace(deployments, ns), options)),
       listServices: (ns, options) => delay(limited(byNamespace(services, ns), options)),
       countResource: (topic, ns) => delay(mockCount(topic, ns)),

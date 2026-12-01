@@ -22,7 +22,7 @@ export function createApiCluster(capabilities: LiveCapabilities): ClusterProvide
   return {
     listNodes: (options) => apiGetList('/nodes', { limit: options?.limit }),
     listNamespaces: (options) => apiGetList('/namespaces', { limit: options?.limit }),
-    listPods: (ns, options) => apiGetList('/pods', { ns, limit: options?.limit }),
+    listPods: (ns, options) => apiGetList('/pods', { ns, node: options?.node, limit: options?.limit }),
     listDeployments: (ns, options) => apiGetList('/deployments', { ns, limit: options?.limit }),
     listServices: (ns, options) => apiGetList('/services', { ns, limit: options?.limit }),
     countResource: async (topic, ns) => (await apiGet<{ count: number }>('/count', { topic, ns })).count,

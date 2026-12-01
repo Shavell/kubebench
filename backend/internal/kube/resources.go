@@ -48,10 +48,16 @@ func (r *Runtime) ListNamespaces(ctx context.Context, limit int) ([]NamespaceInf
 	return out, cut, nil
 }
 
-// ListPods lists the pods of namespace ("" = all) for a view: at most
-// limit (0 = all).
-func (r *Runtime) ListPods(ctx context.Context, namespace string, limit int) ([]PodInfo, *Truncated, error) {
-	items, cut, err := r.podItems(ctx, namespace, limit)
+// ListPods lists the pods of namespace ("" = all) for a view, only those
+// scheduled to node unless it is "" (a spec.nodeName field selector, which
+// the API server's watch cache answers from its index): at most limit
+// (0 = all).
+func (r *Runtime) ListPods(ctx context.Context, namespace, node string, limit int) ([]PodInfo, *Truncated, error) {
+	selector := ""
+	if node != "" {
+		selector = fields.OneTermEqualSelector("spec.nodeName", node).String()
+	}
+	items, cut, err := r.selectedPods(ctx, namespace, selector, limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -315,7 +321,14 @@ func (r *Runtime) namespaceItems(ctx context.Context, limit int) ([]corev1.Names
 
 // podItems lists Pods for pagedList's callers: at most limit (0 = all).
 func (r *Runtime) podItems(ctx context.Context, namespace string, limit int) ([]corev1.Pod, *Truncated, error) {
+	return r.selectedPods(ctx, namespace, "", limit)
+}
+
+// selectedPods is podItems for the Pods matching a field selector ("" =
+// all), sent with every page.
+func (r *Runtime) selectedPods(ctx context.Context, namespace, fieldSelector string, limit int) ([]corev1.Pod, *Truncated, error) {
 	return pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]corev1.Pod, metav1.ListMeta, error) {
+		opts.FieldSelector = fieldSelector
 		l, err := r.CS.CoreV1().Pods(namespace).List(ctx, opts)
 		if err != nil {
 			return nil, metav1.ListMeta{}, err

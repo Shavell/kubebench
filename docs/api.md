@@ -273,7 +273,7 @@ A list cut at its limit answers the same JSON array with the header
 |---|---|---|---|
 | GET | `/api/nodes` | `?limit=` | `K8sNode[]` (with `unschedulable` and `taints` when set) |
 | GET | `/api/namespaces` | `?limit=` | `Namespace[]` |
-| GET | `/api/pods` | `?ns=` (empty = all) `&limit=` | `Pod[]` |
+| GET | `/api/pods` | `?ns=` (empty = all) `&node=` (only the pods scheduled to that node: a `spec.nodeName` field selector) `&limit=` | `Pod[]` |
 | GET | `/api/deployments` | `?ns=&limit=` | `Deployment[]` (with `paused` when set) |
 | GET | `/api/services` | `?ns=&limit=` | `Service[]` |
 | GET | `/api/count` | `?topic=<resource>[.<group>]&ns=` | `{"count": n}`: how many objects of the resource exist (in `ns`, ignored for cluster-scoped resources). `topic` names the resource as live-update topics do (`pods`, `deployments.apps`, §7.10; `400` when invalid). Counted from the live-update informer's cache when one watches the resource, else from a metadata-only list; a resource the cluster does not serve counts 0 |

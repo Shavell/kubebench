@@ -606,6 +606,11 @@ route answers `409 no_cluster` instead. Without any usable cluster,
   (`cluster.countResource`) instead of listing every Pod, Deployment,
   Service, Node and Namespace of the cluster, and a detail page reads only
   the list of its object's kind, in its namespace.
+- **Pods of a node**. `GET /api/pods?node=` lists only the Pods scheduled
+  to that node (a `spec.nodeName` field selector on every page, answered
+  by the watch cache's index), bounded by `limit` like the other lists.
+  The node detail page reads its Pods that way (2,000 rows with the
+  truncation notice) instead of filtering every Pod of the cluster.
 
 ### 4.5 Kubernetes read passthrough (for external plugins)
 
