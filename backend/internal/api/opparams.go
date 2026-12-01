@@ -58,19 +58,25 @@ func writeOpError(w http.ResponseWriter, err error) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	switch op.Kind {
+	status, code := opErrorStatus(op.Kind)
+	plugin.WriteError(w, status, code, op)
+}
+
+// opErrorStatus is the status and §3.3 code of a refusal of kind.
+func opErrorStatus(kind kube.OpErrorKind) (int, string) {
+	switch kind {
 	case kube.OpInvalid:
-		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, op)
+		return http.StatusBadRequest, plugin.CodeBadRequest
 	case kube.OpNotFound:
-		plugin.WriteError(w, http.StatusNotFound, plugin.CodeNotFound, op)
+		return http.StatusNotFound, plugin.CodeNotFound
 	case kube.OpConflict:
-		plugin.WriteError(w, http.StatusConflict, plugin.CodeConflict, op)
+		return http.StatusConflict, plugin.CodeConflict
 	case kube.OpProtected:
-		plugin.WriteError(w, http.StatusForbidden, plugin.CodeForbidden, op)
+		return http.StatusForbidden, plugin.CodeForbidden
 	case kube.OpUnavailable:
-		plugin.WriteError(w, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable, op)
+		return http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable
 	default:
-		plugin.WriteError(w, http.StatusInternalServerError, plugin.CodeInternal, op)
+		return http.StatusInternalServerError, plugin.CodeInternal
 	}
 }
 
