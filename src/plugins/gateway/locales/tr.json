@@ -1,0 +1,162 @@
+{
+  "manifest": {
+    "name": "Gateway API",
+    "description": "Gateway API sınıfları, Gateway'ler ve route'lar: listener'lar, bağlı route'lar, parent başına kabul durumu ve backend Service'ler.",
+    "tooltip": "Gateway API",
+    "sidebarTitle": "Gateway API"
+  },
+  "commands": {
+    "openGateways": "Gateway API: Gateway'leri aç",
+    "openRoutes": "Gateway API: Route'ları aç",
+    "openClasses": "Gateway API: GatewayClass'ları aç"
+  },
+  "sidebar": {
+    "classes": "GatewayClass'lar",
+    "gateways": "Gateway'ler",
+    "routes": "Route'lar",
+    "grants": "ReferenceGrant'lar",
+    "tlsPolicies": "BackendTLSPolicy'ler"
+  },
+  "actions": {
+    "reload": "Yeniden yükle",
+    "yaml": "YAML"
+  },
+  "summary": "{{shown}} / {{total}}",
+  "noMatch": "Aramayla eşleşen bir şey yok",
+  "columns": {
+    "name": "Ad",
+    "namespace": "Namespace",
+    "age": "Yaş",
+    "kind": "Kind",
+    "controller": "Controller",
+    "accepted": "Kabul",
+    "acceptedHere": "Bu Gateway'in kabulü",
+    "gateways": "Gateway'ler",
+    "description": "Açıklama",
+    "class": "Sınıf",
+    "addresses": "Adresler",
+    "listeners": "Listener'lar",
+    "programmed": "Programlandı",
+    "routes": "Route'lar",
+    "protocol": "Protokol",
+    "hostname": "Host adı",
+    "hostnames": "Host adları",
+    "tls": "TLS",
+    "allowedRoutes": "İzin verilen route'lar",
+    "attachedRoutes": "Bağlı route'lar",
+    "backends": "Backend'ler",
+    "parents": "Parent'lar",
+    "parent": "Parent",
+    "rules": "Kurallar",
+    "resolvedRefs": "Referanslar",
+    "from": "Kaynak",
+    "to": "Hedef",
+    "targets": "Hedefler",
+    "ca": "CA sertifikaları",
+    "ancestors": "Gateway'ler"
+  },
+  "status": {
+    "accepted": {
+      "True": "Kabul edildi",
+      "False": "Reddedildi",
+      "Unknown": "Bilinmiyor",
+      "none": "Bekliyor"
+    },
+    "programmed": {
+      "True": "Programlandı",
+      "False": "Programlanmadı",
+      "Unknown": "Bilinmiyor",
+      "none": "Bekliyor"
+    },
+    "resolved": {
+      "True": "Çözümlendi",
+      "False": "Çözümlenemedi",
+      "Unknown": "Bilinmiyor",
+      "none": "Bekliyor"
+    }
+  },
+  "conditions": {
+    "title": "Koşullar",
+    "type": "Tür",
+    "status": "Durum",
+    "reason": "Neden",
+    "message": "Mesaj",
+    "none": "Henüz bir koşul bildirilmedi."
+  },
+  "classes": {
+    "title": "GatewayClass'lar",
+    "loading": "GatewayClass'lar yükleniyor…",
+    "unavailable": "GatewayClass'lar kullanılamıyor",
+    "empty": "GatewayClass yok"
+  },
+  "gateways": {
+    "title": "Gateway'ler",
+    "loading": "Gateway'ler yükleniyor…",
+    "unavailable": "Gateway'ler kullanılamıyor",
+    "empty": "Bu namespace'te Gateway yok",
+    "routes": "{{attached}} bağlı · {{total}} referans veren",
+    "routesHint": "Bağlı: controller'ın bildirdiği. Referans veren: parentRefs'inde bu Gateway'i adlandıran route'lar, kabul edilmiş olsun ya da olmasın."
+  },
+  "gateway": {
+    "title": "Gateway {{name}}",
+    "loading": "Gateway {{name}} yükleniyor…",
+    "unavailable": "Gateway {{name}} kullanılamıyor",
+    "listeners": "Listener'lar · {{count}}",
+    "routeList": "Route'lar · {{count}}",
+    "noRoutes": "Hiçbir route bu Gateway'i parent olarak adlandırmıyor."
+  },
+  "listeners": {
+    "from": {
+      "Same": "Aynı namespace",
+      "All": "Tüm namespace'ler",
+      "Selector": "Seçilen namespace'ler"
+    }
+  },
+  "routes": {
+    "title": "Route'lar",
+    "titles": {
+      "httproutes": "HTTPRoute'lar",
+      "grpcroutes": "GRPCRoute'lar",
+      "tlsroutes": "TLSRoute'lar",
+      "tcproutes": "TCPRoute'lar",
+      "udproutes": "UDPRoute'lar"
+    },
+    "loading": "Route'lar yükleniyor…",
+    "unavailable": "Route'lar kullanılamıyor",
+    "empty": "Bu namespace'te route yok",
+    "noParents": "Parent yok"
+  },
+  "route": {
+    "title": "{{kind}} {{name}}",
+    "loading": "{{name}} route'u yükleniyor…",
+    "unavailable": "{{name}} route'u kullanılamıyor",
+    "parents": "Parent'lar · {{count}}",
+    "rules": "Kurallar · {{count}}",
+    "rule": "Kural {{index}}",
+    "namedRule": "Kural {{index}} · {{name}}",
+    "matches": "Eşleşmeler",
+    "matchAll": "Her istek",
+    "filters": "Filtreler"
+  },
+  "backends": {
+    "none": "Backend yok",
+    "weight": "ağırlık {{weight}}",
+    "missing": "Bulunamadı",
+    "openService": "Service'i aç",
+    "openBrowser": "Service tarayıcısında aç",
+    "browserTab": "{{name}} · tarayıcı"
+  },
+  "grants": {
+    "title": "ReferenceGrant'lar",
+    "loading": "ReferenceGrant'lar yükleniyor…",
+    "unavailable": "ReferenceGrant'lar kullanılamıyor",
+    "empty": "Bu namespace'te ReferenceGrant yok",
+    "fromItem": "{{namespace}} içindeki {{kind}}"
+  },
+  "tlsPolicies": {
+    "title": "BackendTLSPolicy'ler",
+    "loading": "BackendTLSPolicy'ler yükleniyor…",
+    "unavailable": "BackendTLSPolicy'ler kullanılamıyor",
+    "empty": "Bu namespace'te BackendTLSPolicy yok"
+  }
+}
