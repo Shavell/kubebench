@@ -23,7 +23,7 @@ export function ResourceEditButtons({
 }) {
   const { t } = useWorkloadsTranslation()
   const target = targetOf(resource)
-  // With impersonation the cluster's RBAC decides too (design §7.17).
+  // With impersonation the cluster's RBAC decides too (design §7.20).
   const ref = target ?? { kind: '', name: '' }
   const write = useAccessPermission('write', objectCheck(ref, 'patch'))
   const remove = useAccessPermission('write', objectCheck(ref, 'delete'))

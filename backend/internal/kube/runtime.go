@@ -59,7 +59,7 @@ type Capabilities struct {
 // interfaces so tests can inject fakes (see NewRuntimeForTest).
 //
 // A Runtime either uses the stored credential (the one the Manager
-// caches) or is a user's view of it (ForUser, §7.17): a view has clients
+// caches) or is a user's view of it (ForUser, §7.20): a view has clients
 // that impersonate the user, its own capability probe and access cache,
 // and shares the cluster's background state (discovery, the watch hub,
 // the metrics sampler, Prometheus discovery, cloud detection), which
@@ -110,7 +110,7 @@ type shared struct {
 	promLogged string
 	closeOnce  sync.Once
 
-	// views are the users' impersonating views (§7.17); newClients builds
+	// views are the users' impersonating views (§7.20); newClients builds
 	// their clients (a variable for tests).
 	views      *viewCache
 	newClients func(*rest.Config) (*clients, error)
@@ -206,7 +206,7 @@ func NewRuntimeForTest(cluster store.Cluster, cs kubernetes.Interface, dyn dynam
 	return rt
 }
 
-// SetViewClientsForTest makes ForUser build users' views (§7.17) with
+// SetViewClientsForTest makes ForUser build users' views (§7.20) with
 // the clients build returns for a view's impersonating config, instead of
 // connecting to the cluster.
 func (r *Runtime) SetViewClientsForTest(build func(*rest.Config) (kubernetes.Interface, dynamic.Interface)) {

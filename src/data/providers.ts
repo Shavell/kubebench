@@ -88,7 +88,7 @@ export interface ClusterProvider {
   countResource(topic: string, namespace?: string): Promise<number>
   /**
    * Whether the impersonated user may do what each check describes
-   * (POST /api/access/review, design §7.17); not enforced (all allowed)
+   * (POST /api/access/review, design §7.20); not enforced (all allowed)
    * when the cluster does not impersonate.
    */
   reviewAccess(checks: AccessCheck[]): Promise<AccessReview>

@@ -14,7 +14,7 @@ import './SidebarErrors.css'
  */
 export function SidebarErrors({ errors }: { errors: (string | SidebarError | null | undefined)[] }) {
   const { t } = useTranslation(PLATFORM_NS)
-  // With impersonation (design §7.17) the refusals are the user's own RBAC.
+  // With impersonation (design §7.20) the refusals are the user's own RBAC.
   const { impersonation } = useDataMode()
   const { messages, forbidden } = sidebarMessages(errors)
   if (messages.length === 0 && !forbidden) return null

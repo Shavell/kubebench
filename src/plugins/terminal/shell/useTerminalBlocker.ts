@@ -15,7 +15,7 @@ export interface TerminalBlocker {
  * Why no terminal can be opened on the active cluster, or null: shells
  * need the exec permission and, in live mode, the cluster's exec
  * capability (whether KubeBench's credentials may exec at all). With
- * impersonation (design §7.17) the capability is the user's, and, given
+ * impersonation (design §7.20) the capability is the user's, and, given
  * the Pod's namespace, the cluster's RBAC must allow exec there.
  */
 export function useTerminalBlocker(namespace?: string): TerminalBlocker | null {

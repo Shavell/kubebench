@@ -22,7 +22,7 @@ import '@/shared/tabPage.css'
 
 export function PodDetail({ pod, tabId }: { pod: Pod; tabId: string }) {
   const { t } = useWorkloadsTranslation()
-  // With impersonation the cluster's RBAC decides too (design §7.17).
+  // With impersonation the cluster's RBAC decides too (design §7.20).
   const exec = useAccessPermission('exec', { verb: 'create', resource: 'pods', subresource: 'exec', namespace: pod.namespace })
   const write = useAccessPermission('write', objectCheck({ kind: 'Pod', namespace: pod.namespace, name: pod.name }, 'delete'))
   const openTab = useLayoutStore((s) => s.openTab)

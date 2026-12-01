@@ -151,7 +151,7 @@ export interface ServerInfo {
   /** Reason code and parameters of clusterError, for its translation (§3.3). */
   clusterErrorReason?: string
   clusterErrorParams?: ReasonParams
-  /** Whom requests are sent to the cluster as; null when it does not impersonate (design §7.17). */
+  /** Whom requests are sent to the cluster as; null when it does not impersonate (design §7.20). */
   impersonation?: SessionImpersonation | null
 }
 
@@ -176,7 +176,7 @@ export interface AuditEntry {
   target: string
   status: number
   detail: string
-  /** The Kubernetes user the request was sent as, when the cluster impersonates (design §7.17). */
+  /** The Kubernetes user the request was sent as, when the cluster impersonates (design §7.20). */
   impersonatedUser?: string
   /** Its groups, comma-separated. */
   impersonatedGroups?: string
@@ -271,12 +271,12 @@ export interface ClusterEntry {
    * namespaces (design §7.16); empty = detected. Not a security boundary.
    */
   allowedNamespaces?: string[]
-  /** Admins only: the impersonation settings (design §7.17). */
+  /** Admins only: the impersonation settings (design §7.20). */
   impersonation?: ClusterImpersonation
 }
 
 /**
- * Kubernetes impersonation per user (design §7.17): when enabled, every
+ * Kubernetes impersonation per user (design §7.20): when enabled, every
  * request of a user on the cluster is sent as that user.
  */
 export interface ClusterImpersonation {
@@ -293,7 +293,7 @@ export interface ClusterImpersonation {
   sourceExtra: boolean
 }
 
-/** Whom the signed-in user's requests are sent to the cluster as (design §7.17). */
+/** Whom the signed-in user's requests are sent to the cluster as (design §7.20). */
 export interface SessionImpersonation {
   user: string
   groups: string[]
@@ -326,7 +326,7 @@ export interface ClusterUpdate {
   credentials?: CloudCredentials | null
   /** Replaces the allowed namespaces; [] clears them (design §7.16). */
   allowedNamespaces?: string[]
-  /** Changes the impersonation settings; absent fields keep their value (design §7.17). */
+  /** Changes the impersonation settings; absent fields keep their value (design §7.20). */
   impersonation?: Partial<ClusterImpersonation>
 }
 

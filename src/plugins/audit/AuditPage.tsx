@@ -42,7 +42,7 @@ export function AuditPage() {
     },
     { key: 'user', header: t('columns.user'), render: (e) => e.user },
     {
-      // Whom the request was sent to the cluster as (design §7.17).
+      // Whom the request was sent to the cluster as (design §7.20).
       key: 'impersonated',
       header: t('columns.impersonated'),
       render: (e) =>

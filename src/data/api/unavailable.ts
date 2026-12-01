@@ -12,7 +12,7 @@ export type Capability = 'crds' | 'helm' | 'exec'
  * show this reason instead.
  */
 export function capabilityUnavailable(capability: Capability): ApiError {
-  // With impersonation (design §7.17) the capabilities are the user's.
+  // With impersonation (design §7.20) the capabilities are the user's.
   const user = dataMode.impersonation?.user
   return new ApiError(
     503,

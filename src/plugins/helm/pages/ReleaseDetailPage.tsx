@@ -39,7 +39,7 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
   const closeTab = useLayoutStore((s) => s.closeTab)
   // Mutations stay visible but disabled without write permission, with the reason as tooltip.
   // Upgrades, rollbacks and uninstalls rewrite the release Secrets: with
-  // impersonation the cluster's RBAC must allow that too (design §7.17).
+  // impersonation the cluster's RBAC must allow that too (design §7.20).
   const write = useAccessPermission('write', { verb: 'update', resource: 'secrets', namespace })
   const [view, setView] = useState<DetailTab>('overview')
   const [confirming, setConfirming] = useState<Confirmation | null>(null)

@@ -34,7 +34,7 @@ export function RoleBadge({ role }: { role: ClusterRole | undefined }) {
   return <Badge tone={role === 'viewer' ? 'neutral' : 'info'}>{t(`roles.${role}`)}</Badge>
 }
 
-/** The cluster sends each user's requests as that user (design §7.17). */
+/** The cluster sends each user's requests as that user (design §7.20). */
 export function ImpersonationBadge() {
   const { t } = useTranslation(CLUSTERS_NS)
   return (

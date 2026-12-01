@@ -83,7 +83,7 @@ func (s *Server) statusRuntime(user *store.User) (*kube.Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The plugin routes run on the caller's view (§7.17): report what
+	// The plugin routes run on the caller's view (§7.20): report what
 	// they would find.
 	view, _, err := s.userRuntime(user, role, rt)
 	return view, err

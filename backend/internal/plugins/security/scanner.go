@@ -18,7 +18,7 @@ var errBusy = reason.New(reasonBusy, nil)
 // scanner runs at most one scan per cluster at a time and keeps each
 // cluster's last result. A request for the scan that is running waits for
 // it and shares its result, so repeated clicks or several users cost one
-// pass over the cluster. With impersonation (§7.17) a scan reads what its
+// pass over the cluster. With impersonation (§7.20) a scan reads what its
 // user may read, so scans and results are kept per user: one user never
 // sees a report built with another's access.
 type scanner struct {

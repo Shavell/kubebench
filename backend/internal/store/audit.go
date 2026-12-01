@@ -16,7 +16,7 @@ type AuditEntry struct {
 	Status   int    // HTTP status; 0 for rows not tied to a response
 	Detail   string // short JSON or error text
 	// ImpersonatedUser and ImpersonatedGroups are the Kubernetes identity
-	// the request was sent to the cluster as (§7.17); empty when it used
+	// the request was sent to the cluster as (§7.20); empty when it used
 	// the stored credential. The groups are comma-separated.
 	ImpersonatedUser   string
 	ImpersonatedGroups string

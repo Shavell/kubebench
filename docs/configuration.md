@@ -139,7 +139,7 @@ environment:
 Per cluster, in Clusters > Edit (admins; `impersonation` of `PATCH
 /api/clusters/{id}`): when on, every request a user makes on the cluster
 is sent as that user, so the cluster's RBAC and audit log see them (design
-§7.17, [security](security.md#kubernetes-impersonation-per-user)). Off by
+§7.20, [security](security.md#kubernetes-impersonation-per-user)). Off by
 default.
 
 | Setting | Default | Effect |

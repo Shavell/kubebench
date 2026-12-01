@@ -16,7 +16,7 @@ import { RevisionSelect } from './RevisionSelect'
 export function ValuesTab({ release }: { release: HelmReleaseDetail }) {
   const { t } = useTranslation(NS)
   // The values live in the release's Secret: with impersonation the
-  // cluster's RBAC must let the user read it (design §7.17).
+  // cluster's RBAC must let the user read it (design §7.20).
   const exec = useAccessPermission('exec', { verb: 'get', resource: 'secrets', namespace: release.namespace })
   if (!exec.allowed) {
     return <Unavailable compact code={exec.code} reason={exec.reason} hint={t('release.values.execRequired')} />

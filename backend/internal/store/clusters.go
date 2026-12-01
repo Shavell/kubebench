@@ -33,11 +33,11 @@ type Cluster struct {
 	// A string keeps the struct comparable.
 	AllowedNamespaces string `json:"-"`
 	// Impersonation: whether and how requests of KubeBench users are sent
-	// to the cluster as those users (§7.17); the zero value is off.
+	// to the cluster as those users (§7.20); the zero value is off.
 	Impersonation Impersonation `json:"-"`
 }
 
-// Impersonation are a cluster's impersonation settings (§7.17). When
+// Impersonation are a cluster's impersonation settings (§7.20). When
 // Enabled, every request a user makes on the cluster carries Kubernetes
 // impersonation of that user; background work keeps the stored
 // credential. Only comparable fields, so Cluster stays comparable.
@@ -231,7 +231,7 @@ type ClusterUpdate struct {
 	Credentials *string // "" removes them
 	// AllowedNamespaces replaces the list; an empty list clears it.
 	AllowedNamespaces *[]string
-	// Impersonation replaces the impersonation settings (§7.17).
+	// Impersonation replaces the impersonation settings (§7.20).
 	Impersonation *Impersonation
 }
 

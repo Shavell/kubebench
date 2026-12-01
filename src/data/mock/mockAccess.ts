@@ -3,7 +3,7 @@ import { activeMockCluster } from './mockInventory'
 import { MOCK_USERNAME } from './mockUsers'
 
 /**
- * Kubernetes impersonation in mock mode (design §7.17). With the active
+ * Kubernetes impersonation in mock mode (design §7.20). With the active
  * mock cluster's impersonation on, the mock admin is sent as
  * `<userPrefix>admin` and the cluster's RBAC lets them only read in
  * `kube-system`, so the UI shows what the cluster would refuse.

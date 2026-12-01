@@ -60,7 +60,7 @@ type call struct {
 	token   string         // the caller's session token
 	cluster *store.Cluster // the active cluster, on read/write/exec and plugin routes
 	role    string         // the caller's effective role on cluster
-	rt      *kube.Runtime  // the runtime of cluster: the caller's view when it impersonates (§7.17)
+	rt      *kube.Runtime  // the runtime of cluster: the caller's view when it impersonates (§7.20)
 	// identity is whom requests to cluster are sent as when its
 	// impersonation is on (also when the view was refused), else nil.
 	identity *kube.Identity

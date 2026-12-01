@@ -51,7 +51,7 @@ type clusterView struct {
 	// AllowedNamespaces is the admin's namespace list for credentials
 	// that cannot list namespaces (§7.16); [] = detected.
 	AllowedNamespaces []string `json:"allowedNamespaces"`
-	// Impersonation are the cluster's impersonation settings (§7.17);
+	// Impersonation are the cluster's impersonation settings (§7.20);
 	// admins only.
 	Impersonation *store.Impersonation `json:"impersonation,omitempty"`
 }
@@ -134,7 +134,7 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		// The namespaces the UI offers when the credential cannot list
 		// them (§7.16).
 		AllowedNamespaces []string `json:"allowedNamespaces"`
-		// Impersonation settings (§7.17); off when absent.
+		// Impersonation settings (§7.20); off when absent.
 		Impersonation json.RawMessage `json:"impersonation"`
 	}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -406,7 +406,7 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 		Credentials json.RawMessage `json:"credentials"`
 		// Replaces the allowed namespaces (§7.16); [] clears them.
 		AllowedNamespaces *[]string `json:"allowedNamespaces"`
-		// Changes the impersonation settings (§7.17); absent fields keep
+		// Changes the impersonation settings (§7.20); absent fields keep
 		// their value.
 		Impersonation json.RawMessage `json:"impersonation"`
 	}

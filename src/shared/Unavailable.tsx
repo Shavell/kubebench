@@ -58,7 +58,7 @@ export function Unavailable({
   // A Kubernetes 403 reads the same everywhere (design §7.16): "no
   // permission", with what exactly is denied as the detail.
   const forbidden = isKubernetesForbidden(reasonOfFailure)
-  // With impersonation (design §7.17) the refusal is the user's own RBAC.
+  // With impersonation (design §7.20) the refusal is the user's own RBAC.
   const { impersonation } = useDataMode()
   const defaultHint =
     forbidden && impersonation

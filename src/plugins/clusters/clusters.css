@@ -82,7 +82,7 @@
   color: var(--vscode-editorWarning-foreground);
 }
 
-/* Kubernetes impersonation settings in the Edit dialog (design §7.17). */
+/* Kubernetes impersonation settings in the Edit dialog (design §7.20). */
 .clusters__impersonation {
   display: flex;
   flex-direction: column;

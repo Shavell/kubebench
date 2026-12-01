@@ -66,7 +66,7 @@ type testEnv struct {
 	// requests (the /api/k8s passthrough) go to.
 	apiServer string
 	// viewClients, when set before a runtime is built, builds the clients
-	// of users' impersonating views (§7.17).
+	// of users' impersonating views (§7.20).
 	viewClients func(*rest.Config) (kubernetes.Interface, dynamic.Interface)
 }
 

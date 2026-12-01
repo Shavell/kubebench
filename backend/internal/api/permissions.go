@@ -119,7 +119,7 @@ func (s *Server) resolveCluster(c *call) error {
 }
 
 // impersonate replaces c's runtime with the caller's view of it when the
-// cluster impersonates (§7.17). The router calls it after KubeBench's own
+// cluster impersonates (§7.20). The router calls it after KubeBench's own
 // gates, which stay the outer gate: a request they refuse never costs an
 // access review.
 func (s *Server) impersonate(c *call) error {

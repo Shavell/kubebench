@@ -144,7 +144,7 @@ included) with `403 {"code":"cluster_read_only"}` (browse stays, limited to
 GET and HEAD without WebSocket upgrades, §7.14); an admin clears the flag
 in the Clusters view. Kubernetes-side authorization is still whatever the
 stored credential allows, or, on a cluster that impersonates its users
-(§7.17), what the user's own RBAC allows.
+(§7.20), what the user's own RBAC allows.
 
 ### 3.2 Access levels in the API
 
@@ -252,7 +252,7 @@ The frontend `ApiError` exposes `status` and `code`.
 
 Table `audit_log(id INTEGER PK, ts TIMESTAMP, username TEXT, cluster TEXT,
 action TEXT, target TEXT, status INTEGER, detail TEXT, impersonated_user
-TEXT, impersonated_groups TEXT)` (the last two v0.9, §7.17: whom a request
+TEXT, impersonated_groups TEXT)` (the last two v0.9, §7.20: whom a request
 was sent to the cluster as).
 Written automatically by the router for `write`/`exec`/admin mutations:
 `action` = `"<METHOD> <route pattern>"` (e.g. `POST /api/deployments/scale`)
@@ -492,7 +492,7 @@ does every mapping change (target `mapping/<group>`).
 
 The namespace fields of `capabilities` (and `execNamespaces`,
 `helmNamespaces`) are described in §7.16.
-`impersonation` (v0.9, §7.17) is `{"user", "groups", "extra"?}` when the
+`impersonation` (v0.9, §7.20) is `{"user", "groups", "extra"?}` when the
 active cluster impersonates its users, else null; `capabilities` are then
 the user's.
 
@@ -535,7 +535,7 @@ route answers `409 no_cluster` instead. Without any usable cluster,
   (the caller's effective role on it) and `"platform"` (§7.12; admins also
   `"cloudAuth"`, `"cloudCredentials"`).
 - `GET /api/clusters` entries also carry `"allowedNamespaces"` (§7.16, `[]` when unset).
-- `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?, "impersonation"?}` (§7.12, §7.16, §7.17); `POST` takes `impersonation` too, and `GET` returns it to admins.
+- `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?, "impersonation"?}` (§7.12, §7.16, §7.20); `POST` takes `impersonation` too, and `GET` returns it to admins.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`
@@ -1652,7 +1652,7 @@ start lazily and stop when unused. Frontend: scoped invalidation
   subscriber count, for diagnostics. Lists are still served by direct API
   calls (from the API server's watch cache, §4.4), not from the informer
   caches, which hold metadata only; counts are (`GET /api/count`).
-- **Impersonation** (v0.9, §7.17): on a cluster that impersonates its
+- **Impersonation** (v0.9, §7.20): on a cluster that impersonates its
   users the hub still watches with the stored credential; each stream
   only carries the changes in namespaces its user may list.
 - **Frontend**: queries declare `scope: {topics, namespace?}`
@@ -2477,7 +2477,7 @@ resource and namespace as its detail; sidebars sum such refusals of their
 count queries up as one quiet notice (`SidebarErrors` given the queries).
 `permissions` stay KubeBench's roles: buttons are not hidden by the
 credential's RBAC, whose refusals explain themselves as above. With
-impersonation (§7.17) the probe runs as the user, and controls are
+impersonation (§7.20) the probe runs as the user, and controls are
 gated by the user's RBAC too.
 
 **Mock**: the mock credential may do everything (`listNamespaces` true,

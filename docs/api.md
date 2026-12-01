@@ -175,7 +175,7 @@ capability probe and provider detection:
 ```
 
 `impersonation` is `{"user": "kubebench:alice", "groups": ["kubebench:role:operator"], "extra"?: {…}}`
-when the active cluster impersonates its users (§7.17); `capabilities`
+when the active cluster impersonates its users (§7.20); `capabilities`
 are then the user's own, and a cluster whose credential may not
 impersonate them reports `clusterErrorReason` `impersonation.not_permitted`.
 
@@ -248,7 +248,7 @@ Cloud `credentials` (§7.12) are one of
 `{"provider":"azure","tenantId","clientId","clientSecret"}`. They are
 write-only.
 
-`impersonation` (§7.17) is `{"enabled", "userPrefix", "externalUserPrefix",
+`impersonation` (§7.20) is `{"enabled", "userPrefix", "externalUserPrefix",
 "groupPrefix", "roleGroup", "sourceExtra"}`: when `enabled`, every request
 of a user on the cluster is sent as that user (local users as
 `userPrefix` + name, default `kubebench:`; OIDC and LDAP users as
@@ -267,7 +267,7 @@ never sent with the credential.
 | GET | `/api/plugins` | authed | — | `{"plugins":[{"id","name","version","description","category","builtin","external","enabled","status":{"available","reason"?,"reasonCode"?,"reasonParams"?},"entry"}],"settings":{"<id>":{"enabled"}}}`; Detect results are cached 60 s per cluster |
 | PUT | `/api/plugins/{id}` | admin | `{"enabled": bool}`; id `^[a-z0-9][a-z0-9-]{0,39}$` | `{"ok":true}` |
 | GET | `/plugins/{id}/{file...}` | authed | — | a file of an enabled external plugin from `$KUBEBENCH_PLUGINS_DIR/<id>/` (`.js .mjs .css .json .map .svg .png` only) |
-| GET | `/api/audit` | admin | `?limit=` (default 100) `&before=<id>&user=&cluster=&action=` | `{"items":[{"id","ts","user","cluster","action","target","status","detail","impersonatedUser"?,"impersonatedGroups"?}],"nextBefore":<id>\|null}`; the last two say whom the request was sent to the cluster as (§7.17) |
+| GET | `/api/audit` | admin | `?limit=` (default 100) `&before=<id>&user=&cluster=&action=` | `{"items":[{"id","ts","user","cluster","action","target","status","detail","impersonatedUser"?,"impersonatedGroups"?}],"nextBefore":<id>\|null}`; the last two say whom the request was sent to the cluster as (§7.20) |
 | GET | `/api/updates` | authed | — | `{"mode","defaultMode","current","latest","available","prerelease","publishedAt","url","notes","checkedAt","error","errorReason"?,"errorParams"?}` (`UpdateStatus`, §7.11); checks GitHub when the 6 h cache expired |
 | PUT | `/api/settings/updates` | admin | `{"mode":"off"\|"stable"\|"prerelease"}` | the update status |
 | POST | `/api/updates/check` | admin | — | the update status; `409` while the mode is `off` |
@@ -339,7 +339,7 @@ to 60. Series answer `MetricPoint[]`.
 | GET | `/api/metrics/node` | `?node=&metric=cpu\|memory\|network\|fs&minutes=&source=` | series |
 | GET | `/api/metrics/pod` | `?ns=&pod=&metric=cpu\|memory\|network&minutes=&source=` | series |
 
-On a cluster that impersonates its users (§7.17), cluster and node
+On a cluster that impersonates its users (§7.20), cluster and node
 series need the user's `list nodes.metrics.k8s.io`, Pod series `get
 pods.metrics.k8s.io` in the Pod's namespace (else `403 kubernetes` with a
 `kubernetes.forbidden_*` reason): both sources read with KubeBench's
@@ -404,7 +404,7 @@ fields (counts, capacity, requests, limits) are always present.
 | POST | `/api/exec` | exec | `?ns=&pod=&container=&cmd=` | one-shot command (`sh -c`, 20 s, WebSocket with SPDY fallback) → `string[]` (stdout then stderr lines). A non-zero exit still answers `200` with the output (or `command terminated with exit code N`); failing to run the command answers the Kubernetes error (`404`, `403`, `502`, `504` on the time limit) |
 | GET | `/api/exec/ws` | exec | `?ns=&pod=&container=&command=<shell>` | WebSocket terminal (§7.1); audited once as `exec.session` |
 | GET | `/api/logs/stream` | read | `?ns=&pod=&container=&tail=&previous=&timestamps=&sinceSeconds=` or `?ns=&selector=<labels>` (≤ 10 pods) | Server-Sent Events |
-| GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10); with impersonation (§7.17) only changes in namespaces the user may list |
+| GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10); with impersonation (§7.20) only changes in namespaces the user may list |
 | GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}]}` |
 
 - **Terminal frames.** Client → server text frames
@@ -631,5 +631,5 @@ themselves), `target` is
 `<kind>/<namespace>/<name>`, `status` the HTTP status and `detail` a short
 JSON object or the refusal. On a cluster that impersonates its users,
 `impersonatedUser` and `impersonatedGroups` say whom the request was sent
-as (§7.17). Request bodies are never recorded. See §3.4 of
+as (§7.20). Request bodies are never recorded. See §3.4 of
 the design for the full rules.

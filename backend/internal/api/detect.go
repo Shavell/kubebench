@@ -10,7 +10,7 @@ import (
 )
 
 // Detect results are cached per cluster and plugin (§4.6), and per
-// impersonated identity (§7.17): a Detect on a user's view may depend on
+// impersonated identity (§7.20): a Detect on a user's view may depend on
 // that user's access (Helm's on their capabilities).
 const (
 	detectTTL     = time.Minute

@@ -26,7 +26,7 @@ type auditView struct {
 	Status  int    `json:"status"`
 	Detail  string `json:"detail"`
 	// ImpersonatedUser and ImpersonatedGroups: whom the request was sent
-	// to the cluster as (§7.17); "" when the stored credential was used.
+	// to the cluster as (§7.20); "" when the stored credential was used.
 	ImpersonatedUser   string `json:"impersonatedUser,omitempty"`
 	ImpersonatedGroups string `json:"impersonatedGroups,omitempty"`
 }

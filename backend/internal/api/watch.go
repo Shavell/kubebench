@@ -111,7 +111,7 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, c *call) {
 	streamChanges(ctx, sse, sub, board, s.streams.watchTimings, filter, func() error { return s.stillAllowed(c, accessRead) })
 }
 
-// changeFilter keeps the changes of a user's view (§7.17) that its user
+// changeFilter keeps the changes of a user's view (§7.20) that its user
 // may see. The hub is shared by all users and watches with the stored
 // credential, so without it a user would learn in which namespaces
 // objects they may not list change. A change passes when the user may

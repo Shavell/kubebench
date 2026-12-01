@@ -29,7 +29,7 @@ interface StoredCluster {
   cloudCredentials?: CloudCredentialProvider
   /** Namespaces offered when the credential cannot list them (design §7.16). */
   allowedNamespaces?: string[]
-  /** Kubernetes impersonation per user (design §7.17). */
+  /** Kubernetes impersonation per user (design §7.20). */
   impersonation?: ClusterImpersonation
 }
 

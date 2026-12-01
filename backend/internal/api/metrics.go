@@ -144,7 +144,7 @@ var (
 	podMetrics     = []string{"cpu", "memory", "network"}
 )
 
-// metricsAllowed checks, for a user's view (§7.17), that its user may
+// metricsAllowed checks, for a user's view (§7.20), that its user may
 // read the metrics a series shows: the sampler and Prometheus read with
 // the stored credential, so the series would otherwise show what the
 // user's RBAC hides. Node and cluster series need list on

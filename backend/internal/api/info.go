@@ -52,7 +52,7 @@ type infoView struct {
 	ClusterErrorReason string        `json:"clusterErrorReason,omitempty"`
 	ClusterErrorParams reason.Params `json:"clusterErrorParams,omitempty"`
 	// Impersonation is whom the caller's requests to the cluster are sent
-	// as (§7.17); null when the cluster does not impersonate.
+	// as (§7.20); null when the cluster does not impersonate.
 	Impersonation *impersonationView `json:"impersonation"`
 }
 
@@ -98,7 +98,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request, c *call) {
 	// The probe and cloud detection run side by side: one deadline for both.
 	wait, cancel := context.WithTimeout(r.Context(), probeWait)
 	defer cancel()
-	// With impersonation (§7.17) the capabilities are the caller's, from
+	// With impersonation (§7.20) the capabilities are the caller's, from
 	// their view's probe; a refused view makes the cluster unusable for
 	// them, with the reason.
 	view, id, err := s.userRuntime(c.user, role, rt)

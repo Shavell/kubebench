@@ -5,7 +5,7 @@ import { Icon } from '@/shared/Icon'
 
 /**
  * "As <user>" when the active cluster impersonates its users (design
- * §7.17): the cluster's RBAC and audit log see that Kubernetes user.
+ * §7.20): the cluster's RBAC and audit log see that Kubernetes user.
  */
 export function ImpersonationItem() {
   const { t } = useTranslation(PLATFORM_NS)

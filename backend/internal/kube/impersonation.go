@@ -20,7 +20,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// Kubernetes impersonation per user (docs/design-v0.5.md §7.17). On a
+// Kubernetes impersonation per user (docs/design-v0.5.md §7.20). On a
 // cluster whose impersonation settings are enabled, every request a user
 // makes is sent with Impersonate-User/-Group/-Extra headers naming that
 // user, so the cluster's RBAC decides what they may do and its audit log

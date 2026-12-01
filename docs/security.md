@@ -70,7 +70,7 @@ state before any handler or cluster call ([api.md](api.md#access-levels)).
 By default every user's requests reach a cluster as KubeBench's stored
 credential, so the cluster's RBAC and audit log see one identity. An admin
 can turn on **impersonation** for a cluster (Clusters > Edit; design
-§7.17). Every request a user makes on that cluster is then sent with
+§7.20). Every request a user makes on that cluster is then sent with
 Kubernetes impersonation headers naming them:
 
 - **Who the cluster sees.** Local users as `<userPrefix><name>` (default

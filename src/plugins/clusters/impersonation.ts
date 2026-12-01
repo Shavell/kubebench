@@ -2,7 +2,7 @@
 import { impersonationPrefixProblem } from '../../data/rules.ts'
 import type { ClusterImpersonation } from '../../data/types.ts'
 
-/** The impersonation settings form (design §7.17): validation and the PATCH body. */
+/** The impersonation settings form (design §7.20): validation and the PATCH body. */
 export type PrefixField = 'userPrefix' | 'externalUserPrefix' | 'groupPrefix'
 const PREFIX_FIELDS: readonly PrefixField[] = ['userPrefix', 'externalUserPrefix', 'groupPrefix']
 

@@ -254,7 +254,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 		failPage(http.StatusServiceUnavailable, "cluster "+cluster.Name+" is unavailable: "+err.Error())
 		return
 	}
-	// With impersonation (§7.17) the page is fetched as the user, through
+	// With impersonation (§7.20) the page is fetched as the user, through
 	// the proxy subresource their RBAC must allow.
 	if rt, _, err = s.userRuntime(user, role, rt); err != nil {
 		failPage(http.StatusServiceUnavailable, err.Error())

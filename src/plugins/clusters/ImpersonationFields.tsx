@@ -6,7 +6,7 @@ import { prefixProblems, type PrefixField } from './impersonation'
 import { CLUSTERS_NS } from './namespace'
 
 /**
- * Kubernetes impersonation per user (design §7.17): when on, every request
+ * Kubernetes impersonation per user (design §7.20): when on, every request
  * of a user on the cluster is sent as that user, so the cluster's RBAC and
  * audit log see them. The cluster's credential then needs the impersonate
  * permission.

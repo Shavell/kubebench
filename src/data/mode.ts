@@ -46,7 +46,7 @@ export interface DataMode {
   /** Reason code and parameters of clusterError, for its translation (§3.3). */
   clusterErrorReason?: string
   clusterErrorParams?: ReasonParams
-  /** Whom requests are sent to the cluster as, when it impersonates (design §7.17). */
+  /** Whom requests are sent to the cluster as, when it impersonates (design §7.20). */
   impersonation?: SessionImpersonation
 }
 

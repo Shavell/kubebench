@@ -107,7 +107,7 @@ func (r *Runtime) mayUseHubCache(ctx context.Context, topic, namespace string) b
 // one runs live (Hub.Count); otherwise the objects' metadata is listed
 // from the watch cache and counted, stopping at the first page when the
 // cluster reports the remaining count. A resource the cluster does not
-// serve counts 0, as ListGeneric lists it empty. A user's view (§7.17)
+// serve counts 0, as ListGeneric lists it empty. A user's view (§7.20)
 // uses the informer's cache, which the stored credential filled, only
 // when its user may list the resource there; otherwise it lists as the
 // user, who gets the cluster's refusal.

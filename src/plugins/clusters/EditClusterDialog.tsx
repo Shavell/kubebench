@@ -37,7 +37,7 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
   const stored = cluster.cloudCredentials
   const cloudSignIn = Boolean(cluster.cloudAuth || stored)
   const [credentials, setCredentials] = useState(() => emptyDraft(stored ? 'keep' : 'server'))
-  // Kubernetes impersonation per user (design §7.17); bookmarks have no connection.
+  // Kubernetes impersonation per user (design §7.20); bookmarks have no connection.
   const storedImpersonation = { ...DEFAULT_IMPERSONATION, ...cluster.impersonation }
   const [impersonation, setImpersonation] = useState(storedImpersonation)
   const impersonationInvalid = Object.keys(prefixProblems(impersonation)).length > 0

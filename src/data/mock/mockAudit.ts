@@ -73,7 +73,7 @@ function generate(): AuditEntry[] {
       target: template.target(pick),
       status,
       detail,
-      // The staging mock cluster impersonates its users (design §7.17).
+      // The staging mock cluster impersonates its users (design §7.20).
       ...(cluster === IMPERSONATING_CLUSTER
         ? { impersonatedUser: `kubebench:${user}`, impersonatedGroups: `kubebench:role:${user === 'bob' ? 'viewer' : 'operator'}` }
         : {}),
