@@ -526,6 +526,39 @@ Always available; every route is `read` and not audited.
 | GET | `/graph` | `?namespace=&system=true` | `{subjects, bindings, roles, edges, truncated}` (≤ 300 bindings) |
 | POST | `/review` | `{"subject":{kind,name,namespace?},"verb","group","resource","subresource","namespace","name"}` or `{subject, verb, path}` | `{allowed, denied?, reason?, evaluationError?, user, groups, grants}` (a SubjectAccessReview; 30 per user per minute) |
 
+### Gateway API — `/api/plugins/gateway` (§7.17)
+
+Available when discovery serves `gateway.networking.k8s.io` Gateways.
+Every route is `read`. Each resource is read at the most preferred
+version that serves it; a resource the cluster does not serve answers
+`503 capability_unavailable` (`gateway.not_served`). `?ns=` is optional
+(all namespaces) and must be a namespace name.
+
+| Method | Path | Parameters | Answer |
+|---|---|---|---|
+| GET | `/kinds` | — | the served resources `[{resource, kind, apiVersion, namespaced, route}]` (GatewayClass, Gateway, HTTPRoute, GRPCRoute, TLSRoute, TCPRoute, UDPRoute, ReferenceGrant, BackendTLSPolicy) |
+| GET | `/gatewayclasses` | — | `[{name, controller, description, accepted, conditions, gateways, age}]` |
+| GET | `/gateways` | `?ns=` | `[{namespace, name, class, addresses, listeners, accepted, programmed, conditions, attachedRoutes, routes, age}]`; a listener is `{name, protocol, port, hostname, tlsMode, certificateRefs, allowedRoutes, allowedKinds, attachedRoutes, programmed, conditions}`; `attachedRoutes` is the controller's count, `routes` the routes of any namespace whose parentRefs name the Gateway |
+| GET | `/gateways/{ns}/{name}` | — | the Gateway plus `routeList`: those routes, backends resolved |
+| GET | `/routes` | `?ns=&resource=` | routes of every served route kind, or of one (`resource=httproutes`; `400` for a resource that is not a route): `[{resource, kind, apiVersion, namespace, name, hostnames, parents, rules, accepted, age}]`; a parent is `{group, kind, namespace, name, sectionName, port?, controller, accepted, resolvedRefs, reason, message}`, a rule `{name?, matches, filters, backends}`, a backend `{group, kind, namespace, name, port?, weight?, service, exists}` (`exists` is `null` when the Services could not be listed) |
+| GET | `/routes/{resource}/{ns}/{name}` | — | one route |
+| GET | `/referencegrants` | `?ns=` | `[{namespace, name, from:[{group, kind, namespace}], to:[{group, kind, name}], age}]` |
+| GET | `/backendtlspolicies` | `?ns=` | `[{namespace, name, targets, hostname, caCertificateRefs, wellKnownCACertificates, ancestors, accepted, age}]` |
+
+Condition statuses (`accepted`, `programmed`, `resolvedRefs`) are `"True"`,
+`"False"`, `"Unknown"` or `""` while no controller reported; a route's
+`accepted` is `"True"` when every parent accepted it and `"False"` when any
+refused it.
+
+### Admission — `/api/plugins/admission` (§7.18)
+
+Always available; every route is `read`.
+
+| Method | Path | Parameters | Answer |
+|---|---|---|---|
+| GET | `/overview` | — | `{engines, policies, bindings, webhooks, reports}`: `engines` `[{id: vap\|map\|kyverno\|gatekeeper, served, apiVersion, error?, errorReason?, errorParams?}]` (an engine whose list failed explains why; the others are still listed); `policies` `[{engine, group, resource, kind, apiVersion, namespace, name, status: Ready\|NotReady\|Unbound\|Unknown, message, actions, rules, targets, bindings, violations, constraints, age}]` (`null` where a count does not apply); `bindings` of ValidatingAdmissionPolicies and MutatingAdmissionPolicies `[{engine, resource, kind, apiVersion, name, policy, actions, paramRef, scoped, age}]`; `webhooks` `[{resource, kind, name, webhooks, failurePolicies, targets, age}]`; `reports` (Kyverno policy reports per namespace) `[{namespace, reports, pass, fail, warn, error, skip}]` |
+| GET | `/policies/{group}/{resource}/{name}` | `?ns=` (Kyverno Policies) | the policy plus `ruleList` `[{name, type, detail, message}]`, `bindingList`, `constraintList` (a template's constraints), `violationList` `[{namespace, kind, name, message, action, rule?}]` (at most 200, `truncated`); `400` for a resource that is not a policy, `503 capability_unavailable` when not served |
+
 ### Notes — `/api/plugins/notes` (§7.13)
 
 Always available. Notes are KubeBench data, so a read-only cluster does not

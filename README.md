@@ -55,6 +55,14 @@ every user a role per cluster.
 - **Access** — RBAC explorer: "who can …", effective permissions of a
   subject with the binding path, risky roles, binding graph and
   SubjectAccessReview checks.
+- **Gateway API** — GatewayClasses, Gateways with their listeners and
+  attached routes, HTTP, gRPC, TLS, TCP and UDP routes with each parent's
+  verdict and their backends (open a Service or its web UI), ReferenceGrants
+  and BackendTLSPolicies; shown where the cluster serves the Gateway API.
+- **Admission** — ValidatingAdmissionPolicies and MutatingAdmissionPolicies
+  with their bindings, Kyverno policies with their policy report results and
+  Gatekeeper templates and constraints with their violations, next to the
+  admission webhook configurations.
 - **Topology** — namespace graph Ingress → Service → Pod ← ReplicaSet ←
   Deployment, PVC → PV and ConfigMap/Secret references, with focus on one
   object.
