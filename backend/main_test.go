@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"kubebench/internal/config"
+	"kubebench/internal/kube"
 	"kubebench/internal/store"
 )
 
@@ -104,28 +106,173 @@ users:
 	if _, err := st.ClusterByName("lab"); err == nil {
 		t.Fatal("the seed cluster came back on a later start")
 	}
-	if cluster.Origin != store.OriginEnvironment {
-		t.Fatalf("seeded origin = %q", cluster.Origin)
-	}
+}
 
-	// A cluster stored before the origin was recorded, holding exactly the
-	// KUBECONFIG content, gets it back on a later start; others do not.
-	legacy, err := st.AddCluster(store.Cluster{Name: "legacy", Source: store.SourceKubeconfig, Kubeconfig: cluster.Kubeconfig})
-	if err != nil {
-		t.Fatal(err)
-	}
-	other, err := st.AddCluster(store.Cluster{Name: "other", Source: store.SourceKubeconfig, Kubeconfig: cluster.Kubeconfig + "\n"})
-	if err != nil {
-		t.Fatal(err)
-	}
+// labKubeconfig writes a kubeconfig file of context lab.
+func labKubeconfig(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config")
+	writeTestFile(t, path, `apiVersion: v1
+kind: Config
+clusters:
+- name: lab
+  cluster: {server: "https://lab:6443"}
+contexts:
+- name: lab
+  context: {cluster: lab, user: lab}
+current-context: lab
+users:
+- name: lab
+  user: {token: abc}
+`)
+	return path
+}
+
+func TestBootstrapSeedsKUBECONFIGAsEnvironment(t *testing.T) {
+	cfg := testConfig(t, map[string]string{"KUBECONFIG": labKubeconfig(t)})
+	st := openStore(t, cfg)
+
 	if err := bootstrap(cfg, st); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := st.GetCluster(legacy); c.Origin != store.OriginEnvironment {
-		t.Fatalf("legacy origin = %q", c.Origin)
+
+	cluster, err := st.ClusterByName("lab")
+	if err != nil || cluster.Origin != store.OriginEnvironment {
+		t.Fatalf("seeded cluster = %+v, %v", cluster, err)
 	}
-	if c, _ := st.GetCluster(other); c.Origin != store.OriginUnknown {
-		t.Fatalf("other origin = %q", c.Origin)
+}
+
+// captureLog collects what the standard logger writes during the test.
+func captureLog(t *testing.T) *strings.Builder {
+	t.Helper()
+	var out strings.Builder
+	flags := log.Flags()
+	log.SetOutput(&out)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(os.Stderr); log.SetFlags(flags) })
+	return &out
+}
+
+// addLegacy stores a kubeconfig cluster of unknown origin holding content.
+func addLegacy(t *testing.T, st *store.Store, content string) store.Cluster {
+	t.Helper()
+	c := store.Cluster{Name: "legacy", Source: store.SourceKubeconfig, Kubeconfig: content}
+	id, err := st.AddCluster(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.ID, c.Origin = id, store.OriginUnknown
+	return c
+}
+
+func TestAdoptSeededKubeconfig(t *testing.T) {
+	merged := func(t *testing.T, path string) string {
+		content, err := kube.MergeKubeconfigs([]string{path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(content)
+	}
+	t.Run("a stored kubeconfig holding the KUBECONFIG content", func(t *testing.T) {
+		path := labKubeconfig(t)
+		cfg := testConfig(t, map[string]string{"KUBECONFIG": path})
+		st := openStore(t, cfg)
+		want := addLegacy(t, st, merged(t, path))
+		logged := captureLog(t)
+
+		adoptSeededKubeconfig(cfg, st)
+
+		want.Origin = store.OriginEnvironment
+		if got, err := st.GetCluster(want.ID); err != nil || *got != want {
+			t.Fatalf("cluster = %+v, %v; want %+v", got, err, want)
+		}
+		if got := logged.String(); got != "[inventory] 1 stored cluster(s) recorded as seeded from KUBECONFIG "+path+"\n" {
+			t.Fatalf("log = %q", got)
+		}
+	})
+	t.Run("a stored kubeconfig holding other content", func(t *testing.T) {
+		path := labKubeconfig(t)
+		cfg := testConfig(t, map[string]string{"KUBECONFIG": path})
+		st := openStore(t, cfg)
+		want := addLegacy(t, st, merged(t, path)+"\n")
+		logged := captureLog(t)
+
+		adoptSeededKubeconfig(cfg, st)
+
+		if got, err := st.GetCluster(want.ID); err != nil || *got != want {
+			t.Fatalf("cluster = %+v, %v; want %+v", got, err, want)
+		}
+		if got := logged.String(); got != "" {
+			t.Fatalf("log = %q", got)
+		}
+	})
+	t.Run("no KUBECONFIG", func(t *testing.T) {
+		cfg := testConfig(t, nil)
+		st := openStore(t, cfg)
+		want := addLegacy(t, st, merged(t, labKubeconfig(t)))
+		logged := captureLog(t)
+
+		adoptSeededKubeconfig(cfg, st)
+
+		if got, err := st.GetCluster(want.ID); err != nil || *got != want {
+			t.Fatalf("cluster = %+v, %v; want %+v", got, err, want)
+		}
+		if got := logged.String(); got != "" {
+			t.Fatalf("log = %q", got)
+		}
+	})
+	t.Run("a KUBECONFIG that is not a kubeconfig", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config")
+		writeTestFile(t, path, "{not yaml")
+		cfg := testConfig(t, map[string]string{"KUBECONFIG": path})
+		st := openStore(t, cfg)
+		want := addLegacy(t, st, "{not yaml")
+		logged := captureLog(t)
+
+		adoptSeededKubeconfig(cfg, st)
+
+		if got, err := st.GetCluster(want.ID); err != nil || *got != want {
+			t.Fatalf("cluster = %+v, %v; want %+v", got, err, want)
+		}
+		if got := logged.String(); got != "" {
+			t.Fatalf("log = %q", got)
+		}
+	})
+	t.Run("the store failing", func(t *testing.T) {
+		cfg := testConfig(t, map[string]string{"KUBECONFIG": labKubeconfig(t)})
+		st := openStore(t, cfg)
+		st.Close()
+		logged := captureLog(t)
+
+		adoptSeededKubeconfig(cfg, st)
+
+		if got := logged.String(); got != "[inventory] recording the origin of KUBECONFIG clusters: sql: database is closed\n" {
+			t.Fatalf("log = %q", got)
+		}
+	})
+}
+
+// A later start restores the origin of a kubeconfig stored before it was
+// recorded (adoptSeededKubeconfig).
+func TestBootstrapAdoptsOnALaterStart(t *testing.T) {
+	cfg := testConfig(t, map[string]string{"KUBECONFIG": labKubeconfig(t)})
+	st := openStore(t, cfg)
+	if err := bootstrap(cfg, st); err != nil {
+		t.Fatal(err)
+	}
+	seeded, err := st.ClusterByName("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := addLegacy(t, st, seeded.Kubeconfig)
+
+	if err := bootstrap(cfg, st); err != nil {
+		t.Fatal(err)
+	}
+
+	want.Origin = store.OriginEnvironment
+	if got, err := st.GetCluster(want.ID); err != nil || *got != want {
+		t.Fatalf("cluster = %+v, %v; want %+v", got, err, want)
 	}
 }
 
