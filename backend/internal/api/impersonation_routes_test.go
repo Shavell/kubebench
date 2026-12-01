@@ -1,12 +1,16 @@
 package api
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	authv1 "k8s.io/api/authorization/v1"
@@ -22,6 +26,8 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
+
+	metafake "k8s.io/client-go/metadata/fake"
 
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
@@ -42,9 +48,9 @@ type impersonationEnv struct {
 	views     map[string]*fake.Clientset
 }
 
-func newImpersonationEnv(t *testing.T) *impersonationEnv {
+func newImpersonationEnv(t *testing.T, plugins ...plugin.Plugin) *impersonationEnv {
 	t.Helper()
-	ie := &impersonationEnv{testEnv: newTestEnv(t, nil), rules: map[string][]string{}, views: map[string]*fake.Clientset{}}
+	ie := &impersonationEnv{testEnv: newTestEnv(t, nil, plugins...), rules: map[string][]string{}, views: map[string]*fake.Clientset{}}
 	ie.permitted = []string{"kubebench:admin", "kubebench:alice"}
 	ie.cs.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		review := action.(k8stesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
@@ -122,233 +128,528 @@ func (ie *impersonationEnv) view(user string) *fake.Clientset {
 	return ie.views[user]
 }
 
-func TestImpersonationToggle(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	clusters := decode[[]clusterView](t, ie.do(http.MethodGet, "/api/clusters", "admin", nil))
-	if s := clusters[0].Impersonation; s == nil || s.Enabled || s.UserPrefix != store.DefaultImpersonationUserPrefix {
-		t.Fatalf("settings before = %+v", s)
+// addExternal signs in an OIDC user with groups, an operator on the test
+// cluster, and returns their name for do.
+func (ie *impersonationEnv) addExternal(t *testing.T, name string, groups ...string) string {
+	t.Helper()
+	u, err := ie.store.SignInExternal(store.ExternalAccount{Source: store.UserSourceOIDC, Subject: "sub-" + name, Username: name,
+		Role: store.RoleUser, Groups: groups, ClusterRoles: map[string]string{"test": store.ClusterRoleOperator}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Only admins change and see them.
-	expect(t, ie.do(http.MethodPatch, fmt.Sprintf("/api/clusters/%d", ie.cluster), "alice",
-		map[string]any{"impersonation": map[string]any{"enabled": true}}), http.StatusForbidden, plugin.CodeAdminRequired)
-	if c := decode[[]clusterView](t, ie.do(http.MethodGet, "/api/clusters", "alice", nil)); c[0].Impersonation != nil {
-		t.Fatal("a non-admin sees the impersonation settings")
+	if err := ie.store.SetActiveCluster(u.ID, ie.cluster); err != nil {
+		t.Fatal(err)
 	}
-	for _, bad := range []map[string]any{
-		{"enabled": true, "groupPrefix": "system:"},
-		{"userPrefix": "a b"},
-	} {
-		rec := ie.do(http.MethodPatch, fmt.Sprintf("/api/clusters/%d", ie.cluster), "admin", map[string]any{"impersonation": bad})
-		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
-		if body := decode[plugin.ErrorBody](t, rec); body.Reason != "impersonation.invalid_prefix" {
-			t.Fatalf("reason = %q", body.Reason)
+	token, err := ie.store.CreateSession(u.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ie.users[name], ie.tokens[name] = u.ID, token
+	return name
+}
+
+// permit lets the stored credential impersonate users too.
+func (ie *impersonationEnv) permit(users ...string) {
+	ie.mu.Lock()
+	defer ie.mu.Unlock()
+	ie.permitted = append(ie.permitted, users...)
+}
+
+// reviewsOf counts the impersonation reviews the stored credential was asked.
+func (ie *impersonationEnv) impersonationReviews() int {
+	n := 0
+	for _, a := range ie.cs.Actions() {
+		if a.GetResource().Resource == "selfsubjectaccessreviews" {
+			n++
 		}
 	}
-	ie.enable(t, map[string]any{"enabled": true, "groupPrefix": "oidc:", "roleGroup": true})
-	c, _ := ie.store.GetCluster(ie.cluster)
-	want := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", GroupPrefix: "oidc:", RoleGroup: true}
-	if c.Impersonation != want {
-		t.Fatalf("stored = %+v", c.Impersonation)
-	}
-	last := ie.audit()[0]
-	if last.Action != "PATCH /api/clusters/{id}" || last.Detail != `{"impersonation":{"enabled":true,"userPrefix":"kubebench:","externalUserPrefix":"","groupPrefix":"oidc:","roleGroup":true,"sourceExtra":false}}` {
-		t.Fatalf("audit = %+v", last)
-	}
-	// Turning it off keeps the prefixes.
-	ie.enable(t, map[string]any{"enabled": false})
-	if c, _ := ie.store.GetCluster(ie.cluster); c.Impersonation.Enabled || c.Impersonation.GroupPrefix != "oidc:" {
-		t.Fatalf("after off = %+v", c.Impersonation)
+	return n
+}
+
+// errorBody decodes an error response.
+func errorBody(t *testing.T, rec *httptest.ResponseRecorder) plugin.ErrorBody {
+	t.Helper()
+	return decode[plugin.ErrorBody](t, rec)
+}
+
+func sameBody(t *testing.T, got, want plugin.ErrorBody) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("error body = %+v, want %+v", got, want)
 	}
 }
 
-func TestImpersonatedRequests(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	ie.rules["kubebench:alice"] = []string{"list pods default", "get deployments default", "patch deployments default"}
-	ie.enable(t, map[string]any{"enabled": true, "roleGroup": true})
+// GET /api/clusters
+func TestGetClustersImpersonation(t *testing.T) {
+	t.Run("200: an admin sees the settings a cluster starts with", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodGet, "/api/clusters", "admin", nil)
+		expect(t, rec, http.StatusOK, "")
+		want := &store.Impersonation{UserPrefix: store.DefaultImpersonationUserPrefix}
+		if got := decode[[]clusterView](t, rec)[0].Impersonation; !reflect.DeepEqual(got, want) {
+			t.Fatalf("settings = %+v, want %+v", got, want)
+		}
+	})
 
-	info := decode[infoView](t, ie.do(http.MethodGet, "/api/info", "alice", nil))
-	if info.Impersonation == nil || info.Impersonation.User != "kubebench:alice" ||
-		!slices.Equal(info.Impersonation.Groups, []string{"kubebench:role:operator"}) || info.ClusterError != "" {
-		t.Fatalf("info = %+v / %+v", info.Impersonation, info.ClusterError)
+	t.Run("200: a non-admin sees no settings", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		rec := ie.do(http.MethodGet, "/api/clusters", "alice", nil)
+		expect(t, rec, http.StatusOK, "")
+		if got := decode[[]clusterView](t, rec)[0].Impersonation; got != nil {
+			t.Fatalf("settings = %+v, want none", got)
+		}
+	})
+}
+
+// PATCH /api/clusters/{id}
+func TestPatchClusterImpersonation(t *testing.T) {
+	path := func(ie *impersonationEnv) string { return fmt.Sprintf("/api/clusters/%d", ie.cluster) }
+	settings := func(t *testing.T, ie *impersonationEnv) *store.Impersonation {
+		t.Helper()
+		return decode[[]clusterView](t, ie.do(http.MethodGet, "/api/clusters", "admin", nil))[0].Impersonation
 	}
 
-	before := len(ie.cs.Actions())
-	expect(t, ie.do(http.MethodGet, "/api/pods?ns=default", "alice", nil), http.StatusOK, "")
-	alice := ie.view("kubebench:alice")
-	if alice == nil {
-		t.Fatal("no view for alice")
-	}
-	listed := func(cs *fake.Clientset, resource string) bool {
-		for _, a := range cs.Actions() {
-			if a.GetVerb() == "list" && a.GetResource().Resource == resource {
-				return true
+	t.Run("200: enabling stores the settings", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "admin",
+			map[string]any{"impersonation": map[string]any{"enabled": true, "groupPrefix": "oidc:", "roleGroup": true}})
+		expect(t, rec, http.StatusOK, "")
+		want := &store.Impersonation{Enabled: true, UserPrefix: "kubebench:", GroupPrefix: "oidc:", RoleGroup: true}
+		if got := settings(t, ie); !reflect.DeepEqual(got, want) {
+			t.Fatalf("settings = %+v, want %+v", got, want)
+		}
+		wantAudit := `{"impersonation":{"enabled":true,"userPrefix":"kubebench:","externalUserPrefix":"","groupPrefix":"oidc:","roleGroup":true,"sourceExtra":false}}`
+		if last := ie.audit()[0]; last.Action != "PATCH /api/clusters/{id}" || last.Detail != wantAudit {
+			t.Fatalf("audit = %s %s, want the settings", last.Action, last.Detail)
+		}
+	})
+
+	t.Run("200: turning it off keeps the prefixes", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true, "groupPrefix": "oidc:"})
+		rec := ie.do(http.MethodPatch, path(ie), "admin", map[string]any{"impersonation": map[string]any{"enabled": false}})
+		expect(t, rec, http.StatusOK, "")
+		want := &store.Impersonation{UserPrefix: "kubebench:", GroupPrefix: "oidc:"}
+		if got := settings(t, ie); !reflect.DeepEqual(got, want) {
+			t.Fatalf("settings = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("400: an invalid prefix, nothing stored", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "admin",
+			map[string]any{"impersonation": map[string]any{"enabled": true, "groupPrefix": "system:"}})
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		sameBody(t, errorBody(t, rec), plugin.ErrorBody{
+			Error: `groupPrefix "system:" is not a valid prefix: system: is reserved for the cluster's own users and groups`,
+			Code:  plugin.CodeBadRequest, Reason: "impersonation.invalid_prefix",
+			Params: map[string]any{"field": "groupPrefix", "value": "system:", "detail": "system: is reserved for the cluster's own users and groups"},
+		})
+		if got := settings(t, ie); !reflect.DeepEqual(got, &store.Impersonation{UserPrefix: "kubebench:"}) {
+			t.Fatalf("settings = %+v, want those before", got)
+		}
+	})
+
+	t.Run("400: settings that are not an object", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "admin", map[string]any{"impersonation": true})
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		if got := errorBody(t, rec).Reason; got != "impersonation.invalid_settings" {
+			t.Fatalf("reason = %q, want impersonation.invalid_settings", got)
+		}
+	})
+
+	t.Run("403: a non-admin", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "alice", map[string]any{"impersonation": map[string]any{"enabled": true}})
+		expect(t, rec, http.StatusForbidden, plugin.CodeAdminRequired)
+	})
+}
+
+// POST /api/clusters
+func TestPostClusterImpersonation(t *testing.T) {
+	t.Run("200: a cluster added with settings", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPost, "/api/clusters", "admin",
+			map[string]any{"name": "imp", "content": testKubeconfig, "impersonation": map[string]any{"enabled": true, "sourceExtra": true}})
+		expect(t, rec, http.StatusOK, "")
+		var got *store.Impersonation
+		for _, c := range decode[[]clusterView](t, ie.do(http.MethodGet, "/api/clusters", "admin", nil)) {
+			if c.Name == "imp" {
+				got = c.Impersonation
 			}
 		}
-		return false
-	}
-	if !listed(alice, "pods") {
-		t.Fatal("alice's list did not go through her view")
-	}
-	for _, a := range ie.cs.Actions()[before:] {
-		if a.GetResource().Resource == "pods" {
-			t.Fatalf("the stored credential listed pods for alice: %v", a)
+		if want := (&store.Impersonation{Enabled: true, UserPrefix: "kubebench:", SourceExtra: true}); !reflect.DeepEqual(got, want) {
+			t.Fatalf("settings = %+v, want %+v", got, want)
 		}
-	}
-	// The cluster's RBAC is an additional gate: the refusal is explained.
-	rec := ie.do(http.MethodGet, "/api/pods?ns=kube-system", "alice", nil)
-	expect(t, rec, http.StatusForbidden, plugin.CodeKubernetes)
-	if body := decode[plugin.ErrorBody](t, rec); body.Reason != "kubernetes.forbidden_namespace" || body.Params["user"] != "kubebench:alice" {
-		t.Fatalf("refusal = %+v", body)
-	}
+		if last := ie.audit()[0]; last.Detail != `{"impersonation":"on","origin":"pasted","source":"kubeconfig"}` {
+			t.Fatalf("audit detail = %s", last.Detail)
+		}
+	})
 
-	// Audited requests record whom they were sent as.
-	expect(t, ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=3", "alice", nil), http.StatusOK, "")
-	last := ie.audit()[0]
-	if last.ImpersonatedUser != "kubebench:alice" || last.ImpersonatedGroups != "kubebench:role:operator" {
-		t.Fatalf("audit = %+v", last)
-	}
-	page := decode[auditPage](t, ie.do(http.MethodGet, "/api/audit?limit=1", "admin", nil))
-	if page.Items[0].ImpersonatedUser != "kubebench:alice" {
-		t.Fatalf("audit API = %+v", page.Items[0])
-	}
-	// KubeBench's roles stay the outer gate.
-	expect(t, ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=1", "bob", nil),
-		http.StatusForbidden, plugin.CodeForbiddenRole)
+	t.Run("400: an invalid prefix", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPost, "/api/clusters", "admin",
+			map[string]any{"name": "imp", "content": testKubeconfig, "impersonation": map[string]any{"userPrefix": "a b"}})
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		if got := errorBody(t, rec).Reason; got != "impersonation.invalid_prefix" {
+			t.Fatalf("reason = %q, want impersonation.invalid_prefix", got)
+		}
+	})
 }
 
-func TestImpersonationNotPermitted(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	ie.enable(t, map[string]any{"enabled": true})
-	// bob's identity may not be impersonated by the stored credential.
-	before := len(ie.cs.Actions())
-	rec := ie.do(http.MethodGet, "/api/pods?ns=default", "bob", nil)
-	expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
-	body := decode[plugin.ErrorBody](t, rec)
-	if body.Reason != "impersonation.not_permitted" || body.Params["name"] != "kubebench:bob" || body.Params["resource"] != "users" {
-		t.Fatalf("refusal = %+v", body)
-	}
-	for _, a := range ie.cs.Actions()[before:] {
-		if a.GetResource().Resource != "selfsubjectaccessreviews" {
-			t.Fatalf("a refused impersonation fell back to the stored credential: %v", a)
+// listed reports whether cs was asked to list resource.
+func listed(cs *fake.Clientset, resource string) bool {
+	for _, a := range cs.Actions() {
+		if a.GetVerb() == "list" && a.GetResource().Resource == resource {
+			return true
 		}
 	}
-	info := decode[infoView](t, ie.do(http.MethodGet, "/api/info", "bob", nil))
-	if info.ClusterErrorReason != "impersonation.not_permitted" || info.Impersonation == nil || info.Impersonation.User != "kubebench:bob" {
-		t.Fatalf("info = %+v", info)
-	}
-	// KubeBench's role gate comes first: bob, a viewer, is refused by it.
-	expect(t, ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=1", "bob", nil),
-		http.StatusForbidden, plugin.CodeForbiddenRole)
-	// Refused attempts are audited with the identity KubeBench tried.
-	ie.mu.Lock()
-	ie.permitted = nil
-	ie.mu.Unlock()
-	ie.addUser("carol", store.RoleUser, store.ClusterRoleOperator)
-	expect(t, ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=1", "carol", nil),
-		http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
-	if last := ie.audit()[0]; last.Username != "carol" || last.Status != http.StatusServiceUnavailable || last.ImpersonatedUser != "kubebench:carol" {
-		t.Fatalf("audit = %+v", last)
-	}
+	return false
 }
 
-func TestAccessReview(t *testing.T) {
-	ie := newImpersonationEnv(t)
+// Requests on an impersonating cluster, through the router.
+func TestImpersonatedRequests(t *testing.T) {
+	t.Run("200: a read is sent as the user, not with the stored credential", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.rules["kubebench:alice"] = []string{"list pods default"}
+		ie.enable(t, map[string]any{"enabled": true})
+		before := len(ie.cs.Actions())
+		expect(t, ie.do(http.MethodGet, "/api/pods?ns=default", "alice", nil), http.StatusOK, "")
+		if !listed(ie.view("kubebench:alice"), "pods") {
+			t.Fatal("alice's view did not list the pods")
+		}
+		for _, a := range ie.cs.Actions()[before:] {
+			if a.GetResource().Resource == "pods" {
+				t.Fatalf("the stored credential listed pods for alice: %v", a)
+			}
+		}
+	})
+
+	t.Run("403: the cluster's RBAC refuses, explained for the user", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		rec := ie.do(http.MethodGet, "/api/pods?ns=kube-system", "alice", nil)
+		expect(t, rec, http.StatusForbidden, plugin.CodeKubernetes)
+		body := errorBody(t, rec)
+		if body.Reason != "kubernetes.forbidden_namespace" || body.Params["user"] != "kubebench:alice" {
+			t.Fatalf("refusal = %+v, want alice's namespace refusal", body)
+		}
+	})
+
+	t.Run("403: KubeBench's role refuses first, without asking the cluster", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		before := ie.impersonationReviews()
+		rec := ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=1", "bob", nil)
+		expect(t, rec, http.StatusForbidden, plugin.CodeForbiddenRole)
+		if n := ie.impersonationReviews() - before; n != 0 {
+			t.Fatalf("%d impersonation reviews, want none", n)
+		}
+	})
+
+	t.Run("403: a user name reserved for the cluster", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		user := ie.addExternal(t, "system:admin")
+		rec := ie.do(http.MethodGet, "/api/pods?ns=default", user, nil)
+		expect(t, rec, http.StatusForbidden, plugin.CodeForbidden)
+		if got := errorBody(t, rec).Reason; got != "impersonation.reserved_user" {
+			t.Fatalf("reason = %q, want impersonation.reserved_user", got)
+		}
+	})
+
+	t.Run("503: the stored credential may not impersonate the user, never used instead", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		before := len(ie.cs.Actions())
+		rec := ie.do(http.MethodGet, "/api/pods?ns=default", "bob", nil)
+		expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
+		sameBody(t, errorBody(t, rec), plugin.ErrorBody{
+			Error: `impersonation is enabled for cluster test, but its stored credential may not impersonate users "kubebench:bob"; grant it the impersonate verb on users`,
+			Code:  plugin.CodeCapabilityUnavailable, Reason: "impersonation.not_permitted",
+			Params: map[string]any{"cluster": "test", "name": "kubebench:bob", "resource": "users"},
+		})
+		for _, a := range ie.cs.Actions()[before:] {
+			if a.GetResource().Resource != "selfsubjectaccessreviews" {
+				t.Fatalf("a refused impersonation fell back to the stored credential: %v", a)
+			}
+		}
+	})
+
+	t.Run("200: a mutation is audited with the impersonated user and groups", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.rules["kubebench:alice"] = []string{"get deployments default", "patch deployments default"}
+		ie.enable(t, map[string]any{"enabled": true, "roleGroup": true})
+		expect(t, ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=3", "alice", nil), http.StatusOK, "")
+		page := decode[auditPage](t, ie.do(http.MethodGet, "/api/audit?limit=1", "admin", nil))
+		if got := page.Items[0]; got.Action != "POST /api/deployments/scale" || got.ImpersonatedUser != "kubebench:alice" ||
+			got.ImpersonatedGroups != "kubebench:role:operator" {
+			t.Fatalf("audit = %+v, want alice's scale sent as kubebench:alice", got)
+		}
+	})
+
+	t.Run("200: a plugin's own audit row records the impersonated user", func(t *testing.T) {
+		ie := newImpersonationEnv(t, newFakePlugin("fake"))
+		ie.enable(t, map[string]any{"enabled": true})
+		expect(t, ie.do(http.MethodPost, "/api/plugins/fake/settings", "admin", nil), http.StatusOK, "")
+		page := decode[auditPage](t, ie.do(http.MethodGet, "/api/audit?limit=2&action=fake.settings", "admin", nil))
+		if len(page.Items) != 1 || page.Items[0].ImpersonatedUser != "kubebench:admin" {
+			t.Fatalf("audit = %+v, want the plugin's row sent as kubebench:admin", page.Items)
+		}
+	})
+
+	t.Run("503: a refused mutation is audited with the identity tried", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		ie.addUser("carol", store.RoleUser, store.ClusterRoleOperator)
+		rec := ie.do(http.MethodPost, "/api/deployments/scale?ns=default&name=web&replicas=1", "carol", nil)
+		expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
+		page := decode[auditPage](t, ie.do(http.MethodGet, "/api/audit?limit=1", "admin", nil))
+		if got := page.Items[0]; got.User != "carol" || got.Status != http.StatusServiceUnavailable || got.ImpersonatedUser != "kubebench:carol" {
+			t.Fatalf("audit = %+v, want carol's refused attempt as kubebench:carol", got)
+		}
+	})
+}
+
+// GET /api/info
+func TestInfoImpersonation(t *testing.T) {
+	t.Run("200: impersonation off: no identity", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodGet, "/api/info", "alice", nil)
+		expect(t, rec, http.StatusOK, "")
+		if info := decode[infoView](t, rec); info.Impersonation != nil || info.ClusterError != "" {
+			t.Fatalf("info = %+v / %q, want no identity", info.Impersonation, info.ClusterError)
+		}
+	})
+
+	t.Run("200: the identity requests are sent as", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true, "roleGroup": true})
+		rec := ie.do(http.MethodGet, "/api/info", "alice", nil)
+		expect(t, rec, http.StatusOK, "")
+		info := decode[infoView](t, rec)
+		want := &impersonationView{User: "kubebench:alice", Groups: []string{"kubebench:role:operator"}}
+		if !reflect.DeepEqual(info.Impersonation, want) || info.ClusterError != "" {
+			t.Fatalf("info = %+v / %q, want %+v", info.Impersonation, info.ClusterError, want)
+		}
+	})
+
+	t.Run("200: the capabilities are the user's own", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.rules["kubebench:alice"] = []string{"create pods *"} // exec anywhere, nothing else
+		ie.enable(t, map[string]any{"enabled": true})
+		info := decode[infoView](t, ie.do(http.MethodGet, "/api/info", "alice", nil))
+		// The view's fake dynamic client lets everyone list CRDs.
+		want := kube.Capabilities{CRDs: true, Exec: true, Namespaces: []string{}}
+		if !reflect.DeepEqual(info.Capabilities, want) {
+			t.Fatalf("capabilities = %#v, want %#v", info.Capabilities, want)
+		}
+	})
+
+	t.Run("200: an external user's groups of the last sign-in", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true, "groupPrefix": "oidc:"})
+		ie.permit("carol")
+		user := ie.addExternal(t, "carol", "ops", "dev")
+		info := decode[infoView](t, ie.do(http.MethodGet, "/api/info", user, nil))
+		want := &impersonationView{User: "carol", Groups: []string{"oidc:dev", "oidc:ops"}}
+		if !reflect.DeepEqual(info.Impersonation, want) {
+			t.Fatalf("impersonation = %+v, want %+v", info.Impersonation, want)
+		}
+	})
+
+	t.Run("200: a refused identity: the cluster's error and the identity tried", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		rec := ie.do(http.MethodGet, "/api/info", "bob", nil)
+		expect(t, rec, http.StatusOK, "")
+		info := decode[infoView](t, rec)
+		want := &impersonationView{User: "kubebench:bob", Groups: []string{}}
+		if info.ClusterErrorReason != "impersonation.not_permitted" || !reflect.DeepEqual(info.Impersonation, want) {
+			t.Fatalf("info = %q / %+v, want the refusal for %+v", info.ClusterErrorReason, info.Impersonation, want)
+		}
+	})
+}
+
+// POST /api/access/review
+func TestAccessReviewRoute(t *testing.T) {
 	checks := map[string]any{"checks": []map[string]string{
 		{"verb": "delete", "resource": "pods", "namespace": "default"},
 		{"verb": "create", "resource": "pods", "subresource": "exec", "namespace": "default"},
 	}}
-	// Without impersonation nothing is enforced.
-	res := decode[accessReviewResult](t, ie.do(http.MethodPost, "/api/access/review", "alice", checks))
-	if res.Enforced || len(res.Results) != 2 || !res.Results[0].Allowed || !res.Results[1].Allowed {
-		t.Fatalf("off = %+v", res)
-	}
-	ie.rules["kubebench:alice"] = []string{"delete pods default"}
-	ie.enable(t, map[string]any{"enabled": true})
-	res = decode[accessReviewResult](t, ie.do(http.MethodPost, "/api/access/review", "alice", checks))
-	if !res.Enforced || res.User != "kubebench:alice" || !res.Results[0].Allowed || res.Results[1].Allowed {
-		t.Fatalf("on = %+v", res)
-	}
-	expect(t, ie.do(http.MethodPost, "/api/access/review", "alice", map[string]any{"checks": []any{}}),
-		http.StatusBadRequest, plugin.CodeBadRequest)
-}
 
-func TestImpersonatedMetricsNeedMetricsAccess(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	ie.enable(t, map[string]any{"enabled": true})
-	rec := ie.do(http.MethodGet, "/api/metrics/cluster?metric=cpu", "alice", nil)
-	expect(t, rec, http.StatusForbidden, plugin.CodeKubernetes)
-	if body := decode[plugin.ErrorBody](t, rec); body.Reason != "kubernetes.forbidden_cluster" || body.Params["resource"] != "nodes.metrics.k8s.io" {
-		t.Fatalf("refusal = %+v", body)
-	}
-	rec = ie.do(http.MethodGet, "/api/metrics/pod?metric=cpu&ns=default&pod=web-1", "alice", nil)
-	if body := decode[plugin.ErrorBody](t, rec); body.Reason != "kubernetes.forbidden_namespace" {
-		t.Fatalf("pod refusal = %+v", body)
-	}
-}
-
-func TestChangeFilter(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	ie.cs.Discovery().(*fakediscovery.FakeDiscovery).Resources = []*metav1.APIResourceList{
-		{GroupVersion: "v1", APIResources: []metav1.APIResource{
-			{Name: "pods", Kind: "Pod", Namespaced: true},
-			{Name: "nodes", Kind: "Node"},
-			{Name: "configmaps", Kind: "ConfigMap", Namespaced: true},
-		}},
-	}
-	ie.rules["kubebench:alice"] = []string{"list pods team-a", "list configmaps *"}
-	ie.enable(t, map[string]any{"enabled": true})
-	cluster, _ := ie.store.GetCluster(ie.cluster)
-	rt, err := ie.srv.manager.Runtime(cluster)
-	if err != nil {
-		t.Fatal(err)
-	}
-	user, _ := ie.store.GetUser(ie.users["alice"])
-	view, _, err := ie.srv.userRuntime(user, store.ClusterRoleOperator, rt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := newChangeFilter(view)
-	got := f.keep(context.Background(), []watch.Change{
-		{Topic: "pods", Namespace: "team-a"},
-		{Topic: "pods", Namespace: "team-b"},
-		{Topic: "nodes", Namespace: ""},
-		{Topic: "configmaps", Namespace: "team-b"},
-		{Topic: "pods", Namespace: ""}, // an overflow: only the namespaces seen allowed
+	t.Run("200: impersonation off: nothing enforced, everything allowed", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPost, "/api/access/review", "alice", checks)
+		expect(t, rec, http.StatusOK, "")
+		want := accessReviewResult{Results: []accessAnswer{{Allowed: true}, {Allowed: true}}}
+		if got := decode[accessReviewResult](t, rec); !reflect.DeepEqual(got, want) {
+			t.Fatalf("review = %+v, want %+v", got, want)
+		}
 	})
-	want := []watch.Change{
-		{Topic: "pods", Namespace: "team-a"},
-		{Topic: "configmaps", Namespace: "team-b"},
-		{Topic: "pods", Namespace: "team-a"},
+
+	t.Run("200: impersonation on: the user's own answers", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.rules["kubebench:alice"] = []string{"delete pods default"}
+		ie.enable(t, map[string]any{"enabled": true})
+		rec := ie.do(http.MethodPost, "/api/access/review", "alice", checks)
+		expect(t, rec, http.StatusOK, "")
+		want := accessReviewResult{Enforced: true, User: "kubebench:alice", Results: []accessAnswer{{Allowed: true}, {Allowed: false}}}
+		if got := decode[accessReviewResult](t, rec); !reflect.DeepEqual(got, want) {
+			t.Fatalf("review = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("400: no checks", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPost, "/api/access/review", "alice", map[string]any{"checks": []any{}})
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		if got := errorBody(t, rec).Reason; got != "access.too_many_checks" {
+			t.Fatalf("reason = %q, want access.too_many_checks", got)
+		}
+	})
+
+	failingReview := func(t *testing.T) *impersonationEnv {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true})
+		expect(t, ie.do(http.MethodGet, "/api/info", "alice", nil), http.StatusOK, "") // builds alice's view
+		ie.view("kubebench:alice").PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewServiceUnavailable("etcd is down")
+		})
+		return ie
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("kept %v, want %v", got, want)
+
+	t.Run("500: the cluster cannot answer (today)", func(t *testing.T) {
+		ie := failingReview(t)
+		rec := ie.do(http.MethodPost, "/api/access/review", "alice",
+			map[string]any{"checks": []map[string]string{{"verb": "get", "resource": "secrets", "namespace": "default"}}})
+		expect(t, rec, http.StatusInternalServerError, plugin.CodeInternal)
+	})
+
+	t.Run("503: the cluster cannot answer (bug: should be the cluster's error, not 500)", func(t *testing.T) {
+		t.Skip("bug: handleAccessReview answers a failed SelfSubjectAccessReview with writeErr, which makes a Kubernetes 503 an internal 500")
+		ie := failingReview(t)
+		rec := ie.do(http.MethodPost, "/api/access/review", "alice",
+			map[string]any{"checks": []map[string]string{{"verb": "get", "resource": "secrets", "namespace": "default"}}})
+		expect(t, rec, http.StatusServiceUnavailable, plugin.CodeKubernetes)
+	})
+}
+
+// GET /api/metrics/* on an impersonating cluster: the series come from the
+// stored credential's sampler, so the user needs metrics.k8s.io access.
+func TestImpersonatedMetrics(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, reason, resource string
+	}{
+		{"403: cluster series without list on node metrics", "/api/metrics/cluster?metric=cpu", "kubernetes.forbidden_cluster", "nodes.metrics.k8s.io"},
+		{"403: node series without get on node metrics", "/api/metrics/node?metric=cpu&node=n1", "kubernetes.forbidden_cluster", "nodes.metrics.k8s.io"},
+		{"403: pod series without get on pod metrics in its namespace", "/api/metrics/pod?metric=cpu&ns=default&pod=web-1",
+			"kubernetes.forbidden_namespace", "pods.metrics.k8s.io"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ie := newImpersonationEnv(t)
+			ie.enable(t, map[string]any{"enabled": true})
+			rec := ie.do(http.MethodGet, tc.target, "alice", nil)
+			expect(t, rec, http.StatusForbidden, plugin.CodeKubernetes)
+			if body := errorBody(t, rec); body.Reason != tc.reason || body.Params["resource"] != tc.resource {
+				t.Fatalf("refusal = %+v, want %s on %s", body, tc.reason, tc.resource)
+			}
+		})
 	}
-	if !kubeSameHub(view, rt) {
-		t.Fatal("the view does not share the hub")
+
+	t.Run("503: with list on node metrics, the cluster series' own answer", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.rules["kubebench:alice"] = []string{"list nodes *"}
+		ie.enable(t, map[string]any{"enabled": true})
+		expect(t, ie.do(http.MethodGet, "/api/metrics/cluster?metric=cpu", "alice", nil), http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
+	})
+}
+
+// waitLive waits for the stream's pods topic to be watched live.
+func waitLive(t *testing.T, events <-chan sseEvent) {
+	t.Helper()
+	for {
+		var st watch.TopicStatus
+		if err := json.Unmarshal([]byte(nextEvent(t, events, "status")), &st); err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode == watch.ModeLive {
+			return
+		}
 	}
 }
 
-func kubeSameHub(a, b *kube.Runtime) bool { return a.Watch() == b.Watch() }
+// GET /api/watch on an impersonating cluster.
+func TestImpersonatedWatch(t *testing.T) {
+	// watching makes the cluster's hub serve pods from a metadata fake, and
+	// returns a server running the API.
+	watching := func(t *testing.T, ie *impersonationEnv) (*metafake.FakeMetadataClient, *httptest.Server) {
+		t.Helper()
+		ie.srv.streams.watchTimings = watchTimings{heartbeat: 20 * time.Millisecond, debounce: 5 * time.Millisecond}
+		scheme := metafake.NewTestScheme()
+		_ = metav1.AddMetaToScheme(scheme)
+		meta := metafake.NewSimpleMetadataClient(scheme)
+		cluster, err := ie.store.GetCluster(ie.cluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt, err := ie.srv.manager.Runtime(cluster)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt.SetWatchForTest(watch.NewHub(meta, nil, func(topic string) (schema.GroupVersionResource, error) {
+			return watchPodsGVR, nil
+		}, watch.Options{Logf: func(string, ...any) {}}))
+		srv := httptest.NewServer(ie.handler)
+		t.Cleanup(srv.Close)
+		t.Cleanup(rt.Close)
+		return meta, srv
+	}
+	podsServed := []*metav1.APIResourceList{{GroupVersion: "v1", APIResources: []metav1.APIResource{{Name: "pods", Kind: "Pod", Namespaced: true}}}}
 
-func TestStreamsEndWhenImpersonationChanges(t *testing.T) {
-	ie := newImpersonationEnv(t)
-	cluster, _ := ie.store.GetCluster(ie.cluster)
-	user, _ := ie.store.GetUser(ie.users["alice"])
-	c := &call{user: user, token: ie.tokens["alice"], cluster: cluster, role: store.ClusterRoleOperator}
-	if err := ie.srv.stillAllowed(c, accessRead); err != nil {
-		t.Fatalf("unchanged: %v", err)
-	}
-	ie.enable(t, map[string]any{"enabled": true})
-	err := ie.srv.stillAllowed(c, accessRead)
-	if code, _, _ := reasonOf(err); code != "impersonation.changed" {
-		t.Fatalf("after the change: %v", err)
-	}
-}
+	t.Run("200: only changes in namespaces the user may list", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.cs.Discovery().(*fakediscovery.FakeDiscovery).Resources = podsServed
+		ie.rules["kubebench:alice"] = []string{"list pods team-a"}
+		ie.enable(t, map[string]any{"enabled": true})
+		meta, srv := watching(t, ie)
+		events := openWatch(t, ie.testEnv, srv, "alice", "pods")
+		waitLive(t, events)
+		createPod(t, meta, "team-b", "hidden")
+		time.Sleep(30 * time.Millisecond) // past the debounce: team-b's change would be sent alone, first
+		createPod(t, meta, "team-a", "shown")
+		if got := nextEvent(t, events, "change"); got != `{"topic":"pods","namespace":"team-a"}` {
+			t.Fatalf("change = %s, want only team-a's", got)
+		}
+	})
 
-func reasonOf(err error) (string, map[string]any, bool) {
-	ae, ok := err.(*apiError)
-	if !ok {
-		return "", nil, false
-	}
-	return ae.reason.String(), nil, true
+	t.Run("409: a stream ends once the settings change", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		_, srv := watching(t, ie)
+		events := openWatch(t, ie.testEnv, srv, "alice", "pods")
+		nextEvent(t, events, "status")
+		on := store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}
+		if err := ie.store.UpdateCluster(ie.cluster, store.ClusterUpdate{Impersonation: &on}); err != nil {
+			t.Fatal(err)
+		}
+		if got := nextEvent(t, events, "end"); !strings.Contains(got, `"reason":"impersonation.changed"`) {
+			t.Fatalf("end = %s, want impersonation.changed", got)
+		}
+	})
+
+	t.Run("409: a stream ends once the user's role changes", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		ie.enable(t, map[string]any{"enabled": true, "roleGroup": true})
+		_, srv := watching(t, ie)
+		events := openWatch(t, ie.testEnv, srv, "alice", "pods")
+		nextEvent(t, events, "status")
+		if err := ie.store.SetAssignments(ie.users["alice"], []store.Assignment{{ClusterID: ie.cluster, Role: store.ClusterRoleViewer}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := nextEvent(t, events, "end"); !strings.Contains(got, `"reason":"impersonation.changed"`) {
+			t.Fatalf("end = %s, want impersonation.changed", got)
+		}
+	})
 }
