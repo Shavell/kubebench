@@ -61,6 +61,10 @@ func TestToBackendTLSPolicy(t *testing.T) {
 		}, nil)
 		equal(t, "targets", toBackendTLSPolicy(obj).Targets, []ParentRef{{Kind: "Service", Namespace: "shop", Name: "new"}})
 	})
+	t.Run("an ancestor in the policy's namespace", func(t *testing.T) {
+		obj := tlsPolicyObject(map[string]any{}, map[string]any{"ancestors": []any{map[string]any{"ancestorRef": map[string]any{"name": "local"}}}})
+		equal(t, "ancestors", toBackendTLSPolicy(obj).Ancestors, []Parent{{ParentRef: ParentRef{Group: Group, Kind: "Gateway", Namespace: "shop", Name: "local"}}})
+	})
 	t.Run("a policy no controller reported on", func(t *testing.T) {
 		obj := tlsPolicyObject(map[string]any{}, nil)
 		equal(t, "policy", toBackendTLSPolicy(obj), BackendTLSPolicy{

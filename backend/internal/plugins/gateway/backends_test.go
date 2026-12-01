@@ -3,6 +3,10 @@ package gateway
 import (
 	"fmt"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestBackendsOf(t *testing.T) {
@@ -103,4 +107,68 @@ func TestMarkExists(t *testing.T) {
 		markExists(routes, map[string]bool{"": true}, map[string]bool{"shop/api": true})
 		equal(t, "backends", routes[0].Rules[0].Backends, []Backend{bucket})
 	})
+}
+
+func TestResolveServices(t *testing.T) {
+	t.Run("Services of two namespaces", func(t *testing.T) {
+		c := newCluster(t, standardChannel, service("shop", "api"), service("infra", "cart"))
+		routes := []Route{backendRoute(svc("shop", "api"), svc("shop", "gone"), svc("infra", "cart"))}
+		resolveServices(t.Context(), c.ctx.Runtime, routes)
+		equal(t, "backends", routes[0].Rules[0].Backends, []Backend{
+			{Kind: "Service", Namespace: "shop", Name: "api", Service: true, Exists: ptr(true)},
+			{Kind: "Service", Namespace: "shop", Name: "gone", Service: true, Exists: ptr(false)},
+			{Kind: "Service", Namespace: "infra", Name: "cart", Service: true, Exists: ptr(true)},
+		})
+	})
+	t.Run("a namespace whose Services cannot be listed", func(t *testing.T) {
+		c := newCluster(t, standardChannel, service("shop", "api"), service("infra", "cart"))
+		c.cs.PrependReactor("list", "services", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			return a.GetNamespace() == "infra", nil, forbidden("services", "infra")
+		})
+		routes := []Route{backendRoute(svc("shop", "api"), svc("infra", "cart"))}
+		resolveServices(t.Context(), c.ctx.Runtime, routes)
+		equal(t, "backends", routes[0].Rules[0].Backends, []Backend{
+			{Kind: "Service", Namespace: "shop", Name: "api", Service: true, Exists: ptr(true)},
+			svc("infra", "cart"),
+		})
+	})
+	// One list per namespace up to maxServiceNamespaces bounds the API
+	// requests of a route list; more namespaces cost one cluster-wide list.
+	t.Run("Services of eleven namespaces are listed once, cluster-wide", func(t *testing.T) {
+		c := newCluster(t, standardChannel, service("ns-03", "api"))
+		var backends []Backend
+		for ns := range namespaces(11) {
+			backends = append(backends, svc(ns, "api"))
+		}
+		routes := []Route{backendRoute(backends...)}
+		resolveServices(t.Context(), c.ctx.Runtime, routes)
+		equal(t, "lists", serviceLists(c.cs), []string{""})
+		equal(t, "ns-03/api exists", *backendNamed(routes, "ns-03").Exists, true)
+	})
+	t.Run("routes without Service backends list no Services", func(t *testing.T) {
+		c := newCluster(t, standardChannel, service("shop", "api"))
+		routes := []Route{backendRoute(Backend{Group: "example.com", Kind: "Bucket", Namespace: "shop", Name: "api"})}
+		resolveServices(t.Context(), c.ctx.Runtime, routes)
+		equal(t, "lists", serviceLists(c.cs), []string(nil))
+	})
+}
+
+// serviceLists are the namespaces of the Service lists the clientset got.
+func serviceLists(cs *fake.Clientset) []string {
+	var out []string
+	for _, a := range cs.Actions() {
+		if a.GetVerb() == "list" && a.GetResource().Resource == "services" {
+			out = append(out, a.GetNamespace())
+		}
+	}
+	return out
+}
+
+func backendNamed(routes []Route, ns string) Backend {
+	for _, b := range routes[0].Rules[0].Backends {
+		if b.Namespace == ns {
+			return b
+		}
+	}
+	return Backend{}
 }

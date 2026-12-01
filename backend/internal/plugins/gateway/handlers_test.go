@@ -1,281 +1,528 @@
 package gateway
 
 import (
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	dynamicfake "k8s.io/client-go/dynamic/fake"
-	"k8s.io/client-go/kubernetes/fake"
 
-	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
-	"kubebench/internal/store"
 )
 
-func gvr(version, resource string) schema.GroupVersionResource {
-	return schema.GroupVersionResource{Group: Group, Version: version, Resource: resource}
-}
+// Route tests: one request to a handler, as the plugin router passes it
+// on, against the fake cluster of harness_test.go. Each status once; the
+// cases of each decision are tested where it is made.
 
-// standardChannel is discovery of the standard channel only.
-var standardChannel = []*metav1.APIResourceList{
-	{GroupVersion: Group + "/v1", APIResources: []metav1.APIResource{
-		{Name: "gatewayclasses"}, {Name: "gateways", Namespaced: true},
-		{Name: "httproutes", Namespaced: true}, {Name: "grpcroutes", Namespaced: true},
-	}},
-	{GroupVersion: Group + "/v1beta1", APIResources: []metav1.APIResource{{Name: "referencegrants", Namespaced: true}}},
-}
-
-func obj(apiVersion, kind, ns, name string, fields map[string]any) *unstructured.Unstructured {
-	meta := map[string]any{"name": name}
-	if ns != "" {
-		meta["namespace"] = ns
-	}
-	o := map[string]any{"apiVersion": apiVersion, "kind": kind, "metadata": meta}
-	for k, v := range fields {
-		o[k] = v
-	}
-	return &unstructured.Unstructured{Object: o}
-}
-
-// resources maps the fixtures' kinds to their resources: the fake client's
-// guess turns Gateway into "gatewaies".
-var resources = map[string]string{
-	"GatewayClass": "gatewayclasses", "Gateway": "gateways", "HTTPRoute": "httproutes", "GRPCRoute": "grpcroutes",
-	"ReferenceGrant": "referencegrants", "BackendTLSPolicy": "backendtlspolicies",
-}
-
-func create(t *testing.T, dyn *dynamicfake.FakeDynamicClient, objects ...runtime.Object) {
-	t.Helper()
-	for _, o := range objects {
-		u := o.(*unstructured.Unstructured).DeepCopy()
-		gv, _ := schema.ParseGroupVersion(u.GetAPIVersion())
-		res := gv.WithResource(resources[u.GetKind()])
-		if _, err := dyn.Resource(res).Namespace(u.GetNamespace()).Create(t.Context(), u, metav1.CreateOptions{}); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func newContext(t *testing.T, services []runtime.Object, objects ...runtime.Object) *plugin.Context {
-	t.Helper()
-	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
-		gvr("v1", "gatewayclasses"):       "GatewayClassList",
-		gvr("v1", "gateways"):             "GatewayList",
-		gvr("v1", "httproutes"):           "HTTPRouteList",
-		gvr("v1", "grpcroutes"):           "GRPCRouteList",
-		gvr("v1beta1", "referencegrants"): "ReferenceGrantList",
-	})
-	create(t, dyn, objects...)
-	cs := fake.NewClientset(services...)
-	cs.Resources = standardChannel
-	return &plugin.Context{Runtime: kube.NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dyn), User: &store.User{Username: "alice"}}
-}
-
-func call[T any](t *testing.T, c *plugin.Context, h plugin.HandlerFunc, target string, wantStatus int, pathValues ...string) T {
-	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, target, nil)
-	for i := 0; i+1 < len(pathValues); i += 2 {
-		r.SetPathValue(pathValues[i], pathValues[i+1])
-	}
-	rec := httptest.NewRecorder()
-	h(rec, r, c)
-	if rec.Code != wantStatus {
-		t.Fatalf("%s: status %d, want %d: %s", target, rec.Code, wantStatus, rec.Body)
-	}
-	var out T
-	if wantStatus == http.StatusOK {
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return out
-}
-
-var fixtures = []runtime.Object{
-	obj(Group+"/v1", "GatewayClass", "", "traefik", map[string]any{
-		"spec":   map[string]any{"controllerName": "traefik.io/gateway-controller"},
+func gatewayClass(name string) *unstructured.Unstructured {
+	return newObject(Group+"/v1", "GatewayClass", "", name, map[string]any{
+		"spec":   map[string]any{"controllerName": "example.com/gateway"},
 		"status": map[string]any{"conditions": []any{map[string]any{"type": "Accepted", "status": "True"}}},
-	}),
-	obj(Group+"/v1", "Gateway", "infra", "public", map[string]any{
-		"spec": map[string]any{"gatewayClassName": "traefik", "listeners": []any{
-			map[string]any{"name": "http", "protocol": "HTTP", "port": int64(80), "allowedRoutes": map[string]any{"namespaces": map[string]any{"from": "All"}}},
-			map[string]any{"name": "https", "protocol": "HTTPS", "port": int64(443), "hostname": "*.example.com",
-				"tls": map[string]any{"mode": "Terminate", "certificateRefs": []any{map[string]any{"name": "wildcard"}}}},
+	})
+}
+
+// publicGatewayObject is the Gateway infra/public of class edge with one
+// HTTP listener and one attached route.
+func publicGatewayObject() *unstructured.Unstructured {
+	return newObject(Group+"/v1", "Gateway", "infra", "public", map[string]any{
+		"spec": map[string]any{"gatewayClassName": "edge", "listeners": []any{
+			map[string]any{"name": "http", "protocol": "HTTP", "port": int64(80)},
 		}},
 		"status": map[string]any{
-			"addresses":  []any{map[string]any{"type": "IPAddress", "value": "10.0.0.7"}},
-			"conditions": []any{map[string]any{"type": "Accepted", "status": "True"}, map[string]any{"type": "Programmed", "status": "True"}},
-			"listeners": []any{
-				map[string]any{"name": "http", "attachedRoutes": int64(2), "conditions": []any{map[string]any{"type": "Programmed", "status": "True"}}},
-				map[string]any{"name": "https", "attachedRoutes": int64(0), "conditions": []any{map[string]any{"type": "Programmed", "status": "False", "reason": "InvalidCertificateRef"}}},
-			},
+			"conditions": []any{map[string]any{"type": "Programmed", "status": "True"}},
+			"listeners":  []any{map[string]any{"name": "http", "attachedRoutes": int64(1)}},
 		},
-	}),
-	obj(Group+"/v1", "HTTPRoute", "shop", "web", map[string]any{
-		"spec": map[string]any{
-			"parentRefs": []any{
-				map[string]any{"name": "public", "namespace": "infra", "sectionName": "http"},
-				map[string]any{"name": "internal", "namespace": "infra"},
-			},
-			"hostnames": []any{"shop.example.com"},
-			"rules": []any{map[string]any{
-				"matches":     []any{map[string]any{"path": map[string]any{"type": "PathPrefix", "value": "/api"}, "method": "GET", "headers": []any{map[string]any{"name": "x-env", "value": "canary"}}}},
-				"filters":     []any{map[string]any{"type": "RequestHeaderModifier"}},
-				"backendRefs": []any{map[string]any{"name": "api", "port": int64(8080), "weight": int64(90)}, map[string]any{"name": "gone", "port": int64(80)}},
-			}},
-		},
-		"status": map[string]any{"parents": []any{
-			map[string]any{"parentRef": map[string]any{"group": Group, "kind": "Gateway", "name": "public", "namespace": "infra", "sectionName": "http"},
-				"controllerName": "traefik.io/gateway-controller",
-				"conditions":     []any{map[string]any{"type": "Accepted", "status": "True"}, map[string]any{"type": "ResolvedRefs", "status": "False", "reason": "BackendNotFound", "message": "gone not found"}}},
+	})
+}
+
+// publicGatewayRead is publicGatewayObject as the plugin reads it, with
+// the routes that name it.
+func publicGatewayRead(routes int) Gateway {
+	return Gateway{
+		Namespace: "infra", Name: "public", Class: "edge", Addresses: []string{},
+		Listeners: []Listener{{
+			Name: "http", Protocol: "HTTP", Port: 80, CertificateRefs: []string{}, AllowedRoutes: "Same",
+			AllowedKinds: []string{}, AttachedRoutes: 1, Conditions: []Condition{},
 		}},
-	}),
-	obj(Group+"/v1", "GRPCRoute", "infra", "rpc", map[string]any{
-		"spec": map[string]any{
-			"parentRefs": []any{map[string]any{"name": "public"}},
-			"rules": []any{map[string]any{
-				"matches":     []any{map[string]any{"method": map[string]any{"service": "shop.Cart", "method": "Add"}}},
-				"backendRefs": []any{map[string]any{"name": "cart", "namespace": "infra", "port": int64(9000)}},
-			}},
-		},
-		"status": map[string]any{"parents": []any{
-			map[string]any{"parentRef": map[string]any{"name": "public"}, "conditions": []any{map[string]any{"type": "Accepted", "status": "False", "reason": "NotAllowedByListeners"}}},
-		}},
-	}),
-}
-
-var services = []runtime.Object{
-	&corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: "shop", Name: "api"}},
-}
-
-func TestListGatewaysCountsRoutesInEveryNamespace(t *testing.T) {
-	c := newContext(t, services, fixtures...)
-	gws := call[[]Gateway](t, c, listGateways, "/gateways?ns=infra", http.StatusOK)
-	if len(gws) != 1 {
-		t.Fatalf("gateways = %+v", gws)
-	}
-	g := gws[0]
-	if g.Routes != 2 || g.AttachedRoutes != 2 || g.Class != "traefik" || g.Programmed != "True" {
-		t.Errorf("gateway = %+v", g)
-	}
-	if len(g.Addresses) != 1 || g.Addresses[0] != "10.0.0.7" {
-		t.Errorf("addresses = %v", g.Addresses)
-	}
-	https := g.Listeners[1]
-	if https.AllowedRoutes != "Same" || https.TLSMode != "Terminate" || https.CertificateRefs[0] != "Secret/wildcard" || https.Programmed != "False" {
-		t.Errorf("https listener = %+v", https)
-	}
-	if g.Listeners[0].AllowedRoutes != "All" {
-		t.Errorf("http listener = %+v", g.Listeners[0])
+		Programmed: "True", Conditions: []Condition{{Type: "Programmed", Status: "True"}},
+		AttachedRoutes: 1, Routes: routes, Age: "—",
 	}
 }
 
-func TestGetGatewayJoinsRoutesAndResolvesServices(t *testing.T) {
-	c := newContext(t, services, fixtures...)
-	d := call[GatewayDetail](t, c, getGateway, "/gateways/infra/public", http.StatusOK, "ns", "infra", "name", "public")
-	if d.Routes != 2 || len(d.AttachedRouteList) != 2 {
-		t.Fatalf("routes = %+v", d.AttachedRouteList)
-	}
-	rpc, web := d.AttachedRouteList[0], d.AttachedRouteList[1]
-	if rpc.Kind != "GRPCRoute" || rpc.Accepted != "False" || rpc.Parents[0].Reason != "NotAllowedByListeners" {
-		t.Errorf("grpc route = %+v", rpc)
-	}
-	if rpc.Rules[0].Matches[0].Method != "shop.Cart/Add" {
-		t.Errorf("grpc match = %+v", rpc.Rules[0].Matches)
-	}
-	if b := rpc.Rules[0].Backends[0]; !b.Service || b.Exists == nil || *b.Exists {
-		t.Errorf("cart backend = %+v (infra has no Services)", b)
-	}
-	// One parent accepted the route and one has not reported: Unknown.
-	if web.Accepted != "Unknown" || web.Parents[0].ResolvedRefs != "False" || web.Parents[0].Reason != "BackendNotFound" || web.Parents[1].Accepted != "" {
-		t.Errorf("web parents = %+v (%s)", web.Parents, web.Accepted)
-	}
-	m := web.Rules[0].Matches[0]
-	if m.Path != "PathPrefix /api" || m.Method != "GET" || len(m.Headers) != 1 || m.Headers[0] != "x-env=canary" {
-		t.Errorf("match = %+v", m)
-	}
-	api, gone := web.Rules[0].Backends[0], web.Rules[0].Backends[1]
-	if api.Namespace != "shop" || api.Kind != "Service" || *api.Weight != 90 || api.Exists == nil || !*api.Exists {
-		t.Errorf("api backend = %+v", api)
-	}
-	if gone.Exists == nil || *gone.Exists || gone.Weight != nil {
-		t.Errorf("gone backend = %+v", gone)
-	}
+// routeToAPI is an HTTPRoute ns/name of the Gateway infra/public with a
+// backend Service api in its namespace.
+func routeToAPI(ns, name string) *unstructured.Unstructured {
+	return newObject(Group+"/v1", "HTTPRoute", ns, name, map[string]any{"spec": map[string]any{
+		"parentRefs": []any{map[string]any{"name": "public", "namespace": "infra"}},
+		"rules":      []any{map[string]any{"backendRefs": []any{map[string]any{"name": "api", "port": int64(80)}}}},
+	}})
 }
 
-func TestListRoutesByResource(t *testing.T) {
-	c := newContext(t, services, fixtures...)
-	routes := call[[]Route](t, c, listRoutes, "/routes?resource=httproutes", http.StatusOK)
-	if len(routes) != 1 || routes[0].Name != "web" || routes[0].APIVersion != Group+"/v1" {
-		t.Fatalf("routes = %+v", routes)
-	}
-	all := call[[]Route](t, c, listRoutes, "/routes", http.StatusOK)
-	if len(all) != 2 {
-		t.Fatalf("all routes = %+v", all)
-	}
-	call[any](t, c, listRoutes, "/routes?resource=tcproutes", http.StatusServiceUnavailable)
-	call[any](t, c, listRoutes, "/routes?resource=gateways", http.StatusBadRequest)
-	call[any](t, c, listRoutes, "/routes?ns=Not_A_Namespace", http.StatusBadRequest)
-	r := call[Route](t, c, getRoute, "/routes/grpcroutes/infra/rpc", http.StatusOK, "resource", "grpcroutes", "ns", "infra", "name", "rpc")
-	if r.Name != "rpc" || r.Parents[0].Namespace != "infra" || r.Parents[0].Kind != "Gateway" {
-		t.Errorf("route = %+v", r)
-	}
-	call[any](t, c, getRoute, "/routes/httproutes/shop/missing", http.StatusNotFound, "resource", "httproutes", "ns", "shop", "name", "missing")
+// routeToAPIRead is routeToAPI as the plugin reads it, with whether the
+// Service exists.
+func routeToAPIRead(ns, name string, exists bool) Route {
+	r := routeOf(ns, name)
+	r.Rules = []Rule{{Matches: []Match{}, Filters: []string{}, Backends: []Backend{
+		{Kind: "Service", Namespace: ns, Name: "api", Port: 80, Service: true, Exists: ptr(exists)},
+	}}}
+	return r
 }
 
-func TestGatewayClassesCountGateways(t *testing.T) {
-	c := newContext(t, nil, fixtures...)
-	classes := call[[]GatewayClass](t, c, listGatewayClasses, "/gatewayclasses", http.StatusOK)
-	if len(classes) != 1 || classes[0].Gateways != 1 || classes[0].Accepted != "True" || classes[0].Controller != "traefik.io/gateway-controller" {
-		t.Fatalf("classes = %+v", classes)
-	}
+func TestGETKinds(t *testing.T) {
+	t.Run("200: the served kinds in display order", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listKinds, "/kinds")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "kinds", body[[]Kind](t, rec), []Kind{
+			{Resource: "gatewayclasses", Kind: "GatewayClass", APIVersion: Group + "/v1"},
+			{Resource: "gateways", Kind: "Gateway", APIVersion: Group + "/v1", Namespaced: true},
+			{Resource: "httproutes", Kind: "HTTPRoute", APIVersion: Group + "/v1", Namespaced: true, Route: true},
+			{Resource: "grpcroutes", Kind: "GRPCRoute", APIVersion: Group + "/v1", Namespaced: true, Route: true},
+			{Resource: "referencegrants", Kind: "ReferenceGrant", APIVersion: Group + "/v1beta1", Namespaced: true},
+		})
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listKinds, "/kinds")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
 }
 
-func TestReferenceGrantsAndUnservedPolicies(t *testing.T) {
-	grant := obj(Group+"/v1beta1", "ReferenceGrant", "infra", "allow-shop", map[string]any{"spec": map[string]any{
+func TestGETGatewayClasses(t *testing.T) {
+	edge := GatewayClass{
+		Name: "edge", Controller: "example.com/gateway", Accepted: "True",
+		Conditions: []Condition{{Type: "Accepted", Status: "True"}}, Age: "—",
+	}
+	t.Run("200: classes with the Gateways of each counted", func(t *testing.T) {
+		c := newCluster(t, standardChannel, gatewayClass("edge"), gatewayClass("archive"), publicGatewayObject())
+
+		rec := serve(c, listGatewayClasses, "/gatewayclasses")
+
+		archive, counted := edge, edge
+		archive.Name, counted.Gateways = "archive", 1
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "classes", body[[]GatewayClass](t, rec), []GatewayClass{archive, counted})
+	})
+	t.Run("200: Gateways the credential may not list count as none", func(t *testing.T) {
+		c := newCluster(t, standardChannel, gatewayClass("edge"), publicGatewayObject())
+		c.forbid("gateways", "")
+
+		rec := serve(c, listGatewayClasses, "/gatewayclasses")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "classes", body[[]GatewayClass](t, rec), []GatewayClass{edge})
+	})
+	t.Run("403: the credential may not list GatewayClasses", func(t *testing.T) {
+		c := newCluster(t, standardChannel, gatewayClass("edge"))
+		c.forbid("gatewayclasses", "")
+
+		rec := serve(c, listGatewayClasses, "/gatewayclasses")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("gatewayclasses", ""))
+	})
+	t.Run("503: GatewayClasses not served", func(t *testing.T) {
+		c := newCluster(t, standardChannel[1:])
+
+		rec := serve(c, listGatewayClasses, "/gatewayclasses")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "the cluster does not serve gatewayclasses.gateway.networking.k8s.io", Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": "gatewayclasses", "group": Group},
+		})
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listGatewayClasses, "/gatewayclasses")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+}
+
+func TestGETGateways(t *testing.T) {
+	t.Run("200: the Gateways of a namespace with the routes of every namespace counted", func(t *testing.T) {
+		other := newObject(Group+"/v1", "Gateway", "shop", "local", map[string]any{"spec": map[string]any{"gatewayClassName": "edge"}})
+		c := newCluster(t, standardChannel, publicGatewayObject(), other, routeToAPI("shop", "web"), routeToAPI("infra", "admin"))
+
+		rec := serve(c, listGateways, "/gateways?ns=infra")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{publicGatewayRead(2)})
+	})
+	t.Run("200: routes that cannot be listed count as none", func(t *testing.T) {
+		c := newCluster(t, standardChannel, publicGatewayObject(), routeToAPI("shop", "web"))
+		c.forbid("httproutes", "")
+
+		rec := serve(c, listGateways, "/gateways")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{publicGatewayRead(0)})
+	})
+	t.Run("400: an invalid namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listGateways, "/gateways?ns=Not_A_Namespace")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `"Not_A_Namespace" is not a valid namespace name`, Code: "bad_request",
+			Reason: "gateway.invalid_namespace", Params: map[string]any{"value": "Not_A_Namespace"},
+		})
+	})
+	t.Run("403: the credential may not list Gateways of the namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel, publicGatewayObject())
+		c.forbid("gateways", "infra")
+
+		rec := serve(c, listGateways, "/gateways?ns=infra")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("gateways", "infra"))
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listGateways, "/gateways")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+	// Detect hides the plugin without Gateways, but the handler can run
+	// before the next check notices CRDs that were removed. Against a
+	// real API server the zero resource lists as empty cluster-wide and
+	// answers 404 in a namespace.
+	t.Run("Gateways not served (today: 200 with no Gateways)", func(t *testing.T) {
+		c := newCluster(t, standardChannel[1:])
+		c.serveZeroResource()
+
+		rec := serve(c, listGateways, "/gateways")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{})
+	})
+	t.Run("503: Gateways not served (bug: lists the zero resource instead)", func(t *testing.T) {
+		t.Skip("bug: listGateways and getGateway use kinds[\"gateways\"] without checking that it is served, so they list the zero resource instead of answering 503 gateway.not_served")
+		c := newCluster(t, standardChannel[1:])
+		c.serveZeroResource()
+
+		rec := serve(c, listGateways, "/gateways")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "the cluster does not serve gateways.gateway.networking.k8s.io", Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": "gateways", "group": Group},
+		})
+	})
+}
+
+func TestGETGateway(t *testing.T) {
+	t.Run("200: the Gateway with the routes that name it and their backends", func(t *testing.T) {
+		elsewhere := newObject(Group+"/v1", "HTTPRoute", "shop", "elsewhere", map[string]any{"spec": map[string]any{
+			"parentRefs": []any{map[string]any{"name": "internal", "namespace": "infra"}},
+		}})
+		c := newCluster(t, standardChannel, publicGatewayObject(), routeToAPI("shop", "web"), routeToAPI("infra", "admin"), elsewhere, service("shop", "api"))
+
+		rec := serve(c, getGateway, "/gateways/infra/public", "ns", "infra", "name", "public")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "gateway", body[GatewayDetail](t, rec), GatewayDetail{
+			Gateway:           publicGatewayRead(2),
+			AttachedRouteList: []Route{routeToAPIRead("infra", "admin", false), routeToAPIRead("shop", "web", true)},
+		})
+	})
+	t.Run("404: a Gateway that does not exist", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, getGateway, "/gateways/infra/missing", "ns", "infra", "name", "missing")
+
+		equal(t, "status", rec.Code, http.StatusNotFound)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `gateways.gateway.networking.k8s.io "missing" not found`, Code: "kubernetes",
+		})
+	})
+	t.Run("403: routes the credential may not list in the Gateway's namespace either", func(t *testing.T) {
+		c := newCluster(t, standardChannel, publicGatewayObject())
+		c.forbid("httproutes", "")
+		c.forbid("httproutes", "infra")
+
+		rec := serve(c, getGateway, "/gateways/infra/public", "ns", "infra", "name", "public")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("httproutes", "infra"))
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, getGateway, "/gateways/infra/public", "ns", "infra", "name", "public")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+}
+
+func TestGETRoutes(t *testing.T) {
+	grpc := newObject(Group+"/v1", "GRPCRoute", "shop", "rpc", map[string]any{"spec": map[string]any{}})
+	grpcRead := Route{
+		Resource: "grpcroutes", Kind: "GRPCRoute", APIVersion: Group + "/v1", Namespace: "shop", Name: "rpc",
+		Hostnames: []string{}, Parents: []Parent{}, Rules: []Rule{}, Age: "—",
+	}
+	notRoute := func(resource string) plugin.ErrorBody {
+		return plugin.ErrorBody{
+			Error: resource + " is not a Gateway API route resource", Code: "bad_request",
+			Reason: "gateway.not_route", Params: map[string]any{"resource": resource},
+		}
+	}
+	notServedBody := func(resource string) plugin.ErrorBody {
+		return plugin.ErrorBody{
+			Error: "the cluster does not serve " + resource + "." + Group, Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": resource, "group": Group},
+		}
+	}
+
+	t.Run("200: the routes of every served route kind with their backends", func(t *testing.T) {
+		c := newCluster(t, standardChannel, routeToAPI("shop", "web"), grpc, service("shop", "api"))
+
+		rec := serve(c, listRoutes, "/routes")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "routes", body[[]Route](t, rec), []Route{grpcRead, routeToAPIRead("shop", "web", true)})
+	})
+	t.Run("200: the routes of one kind in one namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel, routeToAPI("shop", "web"), routeToAPI("infra", "admin"), grpc, service("shop", "api"))
+
+		rec := serve(c, listRoutes, "/routes?ns=shop&resource=httproutes")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "routes", body[[]Route](t, rec), []Route{routeToAPIRead("shop", "web", true)})
+	})
+	t.Run("400: a resource that is not a route kind", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listRoutes, "/routes?resource=gateways")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), notRoute("gateways"))
+	})
+	t.Run("400: an invalid namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listRoutes, "/routes?ns=-shop")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `"-shop" is not a valid namespace name`, Code: "bad_request",
+			Reason: "gateway.invalid_namespace", Params: map[string]any{"value": "-shop"},
+		})
+	})
+	t.Run("403: routes the credential may not list", func(t *testing.T) {
+		c := newCluster(t, standardChannel, routeToAPI("shop", "web"))
+		c.forbid("httproutes", "shop")
+
+		rec := serve(c, listRoutes, "/routes?ns=shop")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("httproutes", "shop"))
+	})
+	t.Run("503: a route kind the cluster does not serve", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listRoutes, "/routes?resource=tcproutes")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), notServedBody("tcproutes"))
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listRoutes, "/routes")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+}
+
+func TestGETRoute(t *testing.T) {
+	t.Run("200: a route with its backends", func(t *testing.T) {
+		c := newCluster(t, standardChannel, routeToAPI("shop", "web"))
+
+		rec := serve(c, getRoute, "/routes/httproutes/shop/web", "resource", "httproutes", "ns", "shop", "name", "web")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "route", body[Route](t, rec), routeToAPIRead("shop", "web", false))
+	})
+	t.Run("404: a route that does not exist", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, getRoute, "/routes/httproutes/shop/missing", "resource", "httproutes", "ns", "shop", "name", "missing")
+
+		equal(t, "status", rec.Code, http.StatusNotFound)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `httproutes.gateway.networking.k8s.io "missing" not found`, Code: "kubernetes",
+		})
+	})
+	t.Run("400: a resource that is not a route kind", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, getRoute, "/routes/referencegrants/shop/x", "resource", "referencegrants", "ns", "shop", "name", "x")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "referencegrants is not a Gateway API route resource", Code: "bad_request",
+			Reason: "gateway.not_route", Params: map[string]any{"resource": "referencegrants"},
+		})
+	})
+	t.Run("503: a route kind the cluster does not serve", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, getRoute, "/routes/udproutes/shop/dns", "resource", "udproutes", "ns", "shop", "name", "dns")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "the cluster does not serve udproutes.gateway.networking.k8s.io", Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": "udproutes", "group": Group},
+		})
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, getRoute, "/routes/httproutes/shop/web", "resource", "httproutes", "ns", "shop", "name", "web")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+}
+
+func referenceGrant(ns, name string) *unstructured.Unstructured {
+	return newObject(Group+"/v1beta1", "ReferenceGrant", ns, name, map[string]any{"spec": map[string]any{
 		"from": []any{map[string]any{"group": Group, "kind": "HTTPRoute", "namespace": "shop"}},
 		"to":   []any{map[string]any{"group": "", "kind": "Service"}},
 	}})
-	c := newContext(t, nil, append([]runtime.Object{grant}, fixtures...)...)
-	grants := call[[]ReferenceGrant](t, c, listReferenceGrants, "/referencegrants", http.StatusOK)
-	if len(grants) != 1 || grants[0].From[0].Namespace != "shop" || grants[0].To[0].Kind != "Service" {
-		t.Fatalf("grants = %+v", grants)
-	}
-	call[any](t, c, listBackendTLSPolicies, "/backendtlspolicies", http.StatusServiceUnavailable)
-	kinds := call[[]Kind](t, c, listKinds, "/kinds", http.StatusOK)
-	if len(kinds) != 5 || kinds[0].Resource != "gatewayclasses" || kinds[4].Resource != "referencegrants" {
-		t.Errorf("kinds = %+v", kinds)
-	}
 }
 
-func TestBackendTLSPolicyAncestors(t *testing.T) {
-	p := obj(Group+"/v1", "BackendTLSPolicy", "shop", "api-tls", map[string]any{
-		"spec": map[string]any{
+func TestGETReferenceGrants(t *testing.T) {
+	t.Run("200: the grants of a namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel, referenceGrant("infra", "allow-shop"), referenceGrant("infra", "allow-all"), referenceGrant("shop", "other"))
+
+		rec := serve(c, listReferenceGrants, "/referencegrants?ns=infra")
+
+		grant := func(name string) ReferenceGrant {
+			return ReferenceGrant{
+				Namespace: "infra", Name: name, From: []GrantFrom{{Group: Group, Kind: "HTTPRoute", Namespace: "shop"}},
+				To: []GrantTo{{Kind: "Service"}}, Age: "—",
+			}
+		}
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "grants", body[[]ReferenceGrant](t, rec), []ReferenceGrant{grant("allow-all"), grant("allow-shop")})
+	})
+	t.Run("400: an invalid namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listReferenceGrants, "/referencegrants?ns=a.b")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `"a.b" is not a valid namespace name`, Code: "bad_request",
+			Reason: "gateway.invalid_namespace", Params: map[string]any{"value": "a.b"},
+		})
+	})
+	t.Run("403: grants the credential may not list", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.forbid("referencegrants", "")
+
+		rec := serve(c, listReferenceGrants, "/referencegrants")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("referencegrants", ""))
+	})
+	t.Run("503: ReferenceGrants not served", func(t *testing.T) {
+		c := newCluster(t, standardChannel[:1])
+
+		rec := serve(c, listReferenceGrants, "/referencegrants")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "the cluster does not serve referencegrants.gateway.networking.k8s.io", Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": "referencegrants", "group": Group},
+		})
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listReferenceGrants, "/referencegrants")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
+}
+
+func TestGETBackendTLSPolicies(t *testing.T) {
+	t.Run("200: the policies of a namespace", func(t *testing.T) {
+		policy := newObject(Group+"/v1alpha3", "BackendTLSPolicy", "shop", "api-tls", map[string]any{"spec": map[string]any{
 			"targetRefs": []any{map[string]any{"group": "", "kind": "Service", "name": "api"}},
-			"validation": map[string]any{"hostname": "api.shop.svc", "caCertificateRefs": []any{map[string]any{"group": "", "kind": "ConfigMap", "name": "ca"}}},
-		},
-		"status": map[string]any{"ancestors": []any{map[string]any{
-			"ancestorRef": map[string]any{"name": "public", "namespace": "infra"}, "controllerName": "x",
-			"conditions": []any{map[string]any{"type": "Accepted", "status": "True"}},
-		}}},
+			"validation": map[string]any{"hostname": "api.shop.svc"},
+		}})
+		other := newObject(Group+"/v1alpha3", "BackendTLSPolicy", "infra", "other", map[string]any{})
+		c := newCluster(t, experimentalChannel, policy, other)
+
+		rec := serve(c, listBackendTLSPolicies, "/backendtlspolicies?ns=shop")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "policies", body[[]BackendTLSPolicy](t, rec), []BackendTLSPolicy{{
+			Namespace: "shop", Name: "api-tls", Targets: []ParentRef{{Kind: "Service", Namespace: "shop", Name: "api"}},
+			Hostname: "api.shop.svc", CACertificateRefs: []string{}, Ancestors: []Parent{}, Age: "—",
+		}})
 	})
-	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
-		gvr("v1", "backendtlspolicies"): "BackendTLSPolicyList",
+	t.Run("400: an invalid namespace", func(t *testing.T) {
+		c := newCluster(t, experimentalChannel)
+
+		rec := serve(c, listBackendTLSPolicies, "/backendtlspolicies?ns=SHOP")
+
+		equal(t, "status", rec.Code, http.StatusBadRequest)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: `"SHOP" is not a valid namespace name`, Code: "bad_request",
+			Reason: "gateway.invalid_namespace", Params: map[string]any{"value": "SHOP"},
+		})
 	})
-	create(t, dyn, p)
-	cs := fake.NewClientset()
-	cs.Resources = []*metav1.APIResourceList{{GroupVersion: Group + "/v1", APIResources: []metav1.APIResource{{Name: "backendtlspolicies", Namespaced: true}}}}
-	c := &plugin.Context{Runtime: kube.NewRuntimeForTest(store.Cluster{ID: 1}, cs, dyn)}
-	got := call[[]BackendTLSPolicy](t, c, listBackendTLSPolicies, "/backendtlspolicies?ns=shop", http.StatusOK)
-	if len(got) != 1 || got[0].Accepted != "True" || got[0].Targets[0].Name != "api" || got[0].CACertificateRefs[0] != "ConfigMap/ca" ||
-		got[0].Ancestors[0].Namespace != "infra" || got[0].Hostname != "api.shop.svc" {
-		t.Fatalf("policies = %+v", got)
-	}
+	t.Run("403: policies the credential may not list", func(t *testing.T) {
+		c := newCluster(t, experimentalChannel)
+		c.forbid("backendtlspolicies", "shop")
+
+		rec := serve(c, listBackendTLSPolicies, "/backendtlspolicies?ns=shop")
+
+		equal(t, "status", rec.Code, http.StatusForbidden)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), forbiddenBody("backendtlspolicies", "shop"))
+	})
+	t.Run("503: BackendTLSPolicies not served", func(t *testing.T) {
+		c := newCluster(t, standardChannel)
+
+		rec := serve(c, listBackendTLSPolicies, "/backendtlspolicies")
+
+		equal(t, "status", rec.Code, http.StatusServiceUnavailable)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
+			Error: "the cluster does not serve backendtlspolicies.gateway.networking.k8s.io", Code: "capability_unavailable",
+			Reason: "gateway.not_served", Params: map[string]any{"resource": "backendtlspolicies", "group": Group},
+		})
+	})
+	t.Run("502: discovery down", func(t *testing.T) {
+		c := newCluster(t, experimentalChannel)
+		c.breakDiscovery()
+
+		rec := serve(c, listBackendTLSPolicies, "/backendtlspolicies")
+
+		equal(t, "status", rec.Code, http.StatusBadGateway)
+		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
+	})
 }

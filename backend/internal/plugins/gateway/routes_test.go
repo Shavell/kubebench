@@ -1,6 +1,12 @@
 package gateway
 
-import "testing"
+import (
+	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
+)
 
 func TestMatchesOf(t *testing.T) {
 	t.Run("an HTTP match with every field set", func(t *testing.T) {
@@ -143,5 +149,58 @@ func TestSortRoutes(t *testing.T) {
 		{Namespace: "shop", Name: "api", Kind: "HTTPRoute"},
 		{Namespace: "shop", Name: "web", Kind: "GRPCRoute"},
 		{Namespace: "shop", Name: "web", Kind: "HTTPRoute"},
+	})
+}
+
+// httpRoute is an HTTPRoute ns/name attached to the Gateway infra/public.
+func httpRoute(ns, name string) *unstructured.Unstructured {
+	return newObject(Group+"/v1", "HTTPRoute", ns, name, map[string]any{
+		"spec": map[string]any{"parentRefs": []any{map[string]any{"name": "public", "namespace": "infra"}}},
+	})
+}
+
+// routeOf is httpRoute as the plugin reads it.
+func routeOf(ns, name string) Route {
+	return Route{
+		Resource: "httproutes", Kind: "HTTPRoute", APIVersion: Group + "/v1", Namespace: ns, Name: name, Hostnames: []string{},
+		Parents: []Parent{{ParentRef: ParentRef{Group: Group, Kind: "Gateway", Namespace: "infra", Name: "public"}}},
+		Rules:   []Rule{}, Age: "—",
+	}
+}
+
+func TestAttachableRoutes(t *testing.T) {
+	type result struct {
+		Routes []Route
+		Err    error
+	}
+	run := func(c *testCluster, fallback string) result {
+		kinds, err := served(c.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		routes, err := attachableRoutes(t.Context(), c.ctx.Runtime, kinds, fallback)
+		return result{routes, err}
+	}
+
+	t.Run("routes of every namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel, httpRoute("shop", "web"), httpRoute("infra", "admin"))
+		equal(t, "routes", run(c, "infra"), result{Routes: []Route{routeOf("infra", "admin"), routeOf("shop", "web")}})
+	})
+	t.Run("a credential that may list routes only in the fallback namespace", func(t *testing.T) {
+		c := newCluster(t, standardChannel, httpRoute("shop", "web"), httpRoute("infra", "admin"))
+		c.forbid("httproutes", "")
+		equal(t, "routes", run(c, "infra"), result{Routes: []Route{routeOf("infra", "admin")}})
+	})
+	t.Run("a credential that may not list routes cluster-wide, without a fallback", func(t *testing.T) {
+		c := newCluster(t, standardChannel, httpRoute("shop", "web"))
+		c.forbid("httproutes", "")
+		equal(t, "routes", run(c, ""), result{Err: forbidden("httproutes", "")})
+	})
+	t.Run("a list that fails for another reason", func(t *testing.T) {
+		c := newCluster(t, standardChannel, httpRoute("shop", "web"))
+		c.dyn.PrependReactor("list", "httproutes", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, errDiscovery
+		})
+		equal(t, "routes", run(c, "infra"), result{Err: errDiscovery})
 	})
 }
