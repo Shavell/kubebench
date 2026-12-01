@@ -76,9 +76,9 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
     openYamlTab({ apiVersion: `${crd.group}/${crd.versions[0]}`, kind: crd.kind, namespace: r.namespace, name: r.name })
   }
 
-  // Scale (write) for kinds whose listed version has a scale subresource, like the workloads' Scale….
-  // POST /api/workloads/scale takes namespaced objects only (ns is required).
-  const canScale = !!crd?.scale && crd.scope === 'Namespaced' && write.allowed
+  // Scale (write) for kinds whose listed version has a scale subresource, like the workloads' Scale…;
+  // a cluster-scoped kind is scaled without a namespace.
+  const canScale = !!crd?.scale && write.allowed
 
   // YAML, copy name/YAML, Scale and the actions other plugins contribute for this kind (design §6.4).
   const rowMenu = (r: CustomResource, e: React.MouseEvent) => {
@@ -123,7 +123,7 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
         <ScaleDialog
           kind={crd.kind}
           apiVersion={`${crd.group}/${crd.versions[0]}`}
-          target={{ namespace: scaling.namespace ?? '', name: scaling.name }}
+          target={{ namespace: crd.scope === 'Namespaced' ? (scaling.namespace ?? '') : '', name: scaling.name }}
           replicas={scaling.replicas ?? null}
           onClose={() => setScaling(null)}
         />

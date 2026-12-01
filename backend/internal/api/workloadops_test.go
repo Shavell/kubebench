@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,9 +150,20 @@ func TestRestartAndScaleThroughTheAPI(t *testing.T) {
 		expect(t, e.do(http.MethodPost, target, "alice", nil), http.StatusBadRequest, plugin.CodeBadRequest)
 	}
 	// With an apiVersion the kind is resolved through discovery.
-	e.cs.Fake.Resources = kubetest.Resources(kubetest.Kinds)
+	e.cs.Fake.Resources = kubetest.Resources(append(slices.Clone(kubetest.Kinds),
+		kubetest.Kind{GVK: schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "StatefulSet"}, Resource: "statefulsets", Namespaced: true}))
+	for _, list := range e.cs.Fake.Resources {
+		if list.GroupVersion == "apps/v1" {
+			list.APIResources = append(list.APIResources, metav1.APIResource{Name: "statefulsets/scale", Kind: "Scale", Namespaced: true})
+		}
+	}
 	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=example.com/v1&kind=Gadget&ns=default&name=g&replicas=1", "alice", nil),
 		http.StatusNotFound, plugin.CodeNotFound)
+	// A namespaced kind named by apiVersion still needs its namespace.
+	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=apps/v1&kind=StatefulSet&name=db&replicas=1", "alice", nil),
+		http.StatusBadRequest, plugin.CodeBadRequest)
+	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=apps/v1&kind=StatefulSet&ns=default&replicas=1", "alice", nil),
+		http.StatusBadRequest, plugin.CodeBadRequest)
 }
 
 func TestCronJobsThroughTheAPI(t *testing.T) {

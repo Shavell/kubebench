@@ -251,7 +251,9 @@ export interface WorkloadOpsProvider {
    * Scales through the scale subresource. Without apiVersion kind is a
    * ScalableKind (apps/v1); with it, any kind whose API has a `scale`
    * subresource, e.g. a custom resource (`bad_request` with reason
-   * `workload.scale_kind` otherwise, `not_found` for a kind not served).
+   * `workload.scale_kind` otherwise, `not_found` for a kind not served),
+   * also a cluster-scoped one: namespace "" (a namespaced kind without one
+   * is `bad_request`, reason `resource.namespaced_kind`).
    */
   scaleWorkload(kind: string, namespace: string, name: string, replicas: number, apiVersion?: string): Promise<void>
   /** Deletes at once (grace period 0), without waiting for the containers to stop. */

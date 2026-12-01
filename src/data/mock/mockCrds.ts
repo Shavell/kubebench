@@ -55,6 +55,18 @@ export const crds: CrdDefinition[] = [
     ],
     scale: { specReplicasPath: '.spec.replicas', statusReplicasPath: '.status.replicas', labelSelectorPath: '.status.selector' },
   },
+  {
+    // Cluster-scoped and scalable: Scale… sends no namespace.
+    name: 'runnerpools.ci.example.com',
+    group: 'ci.example.com',
+    kind: 'RunnerPool',
+    versions: ['v1'],
+    scope: 'Cluster',
+    shortNames: ['rp'],
+    age: '21d',
+    printerColumns: [{ name: 'Desired', type: 'integer', priority: 0 }, { name: 'Current', type: 'integer', priority: 0 }],
+    scale: { specReplicasPath: '.spec.replicas', statusReplicasPath: '.status.replicas' },
+  },
 ]
 
 export const customResources: CustomResource[] = [
@@ -70,21 +82,24 @@ export const customResources: CustomResource[] = [
   { name: 'grafana-route', namespace: 'monitoring', crdName: 'ingressroutes.traefik.io', status: 'Active', age: '58d', extra: { EntryPoints: 'websecure', Host: 'grafana.example.com' } },
   { name: 'shop-checkout', namespace: 'shop', crdName: 'rollouts.argoproj.io', status: 'Healthy', age: '40d', extra: { Desired: '3', Current: '3' }, replicas: 3 },
   { name: 'shop-search', namespace: 'shop', crdName: 'rollouts.argoproj.io', status: 'Paused', age: '12d', extra: { Desired: '2', Current: '2' }, replicas: 2 },
+  { name: 'build-runners', crdName: 'runnerpools.ci.example.com', status: 'Ready', age: '21d', extra: { Desired: '4', Current: '4' }, replicas: 4 },
 ]
 
 /** How scaleMockCustomResource ended; the mock provider turns failures into the backend's errors. */
-export type MockCrScaleResult = 'scaled' | 'not_served' | 'no_scale' | 'not_found'
+export type MockCrScaleResult = 'scaled' | 'not_served' | 'no_scale' | 'no_namespace' | 'not_found'
 
 /**
  * The mock of POST /api/workloads/scale with apiVersion for custom
  * resources: the CRD serving `kind` at `apiVersion` must have a scale
- * subresource; the object's desired replicas (and its Desired/Current
+ * subresource, and a namespaced kind a namespace (a cluster-scoped one
+ * ignores it); the object's desired replicas (and its Desired/Current
  * printer columns, which the mock keeps in step at once) become `replicas`.
  */
 export function scaleMockCustomResource(apiVersion: string, kind: string, namespace: string, name: string, replicas: number): MockCrScaleResult {
   const crd = crds.find((c) => c.kind === kind && c.versions.some((v) => `${c.group}/${v}` === apiVersion))
   if (!crd) return 'not_served'
   if (!crd.scale) return 'no_scale'
+  if (crd.scope === 'Namespaced' && !namespace) return 'no_namespace'
   const cr = customResources.find(
     (r) => r.crdName === crd.name && r.name === name && (crd.scope === 'Cluster' || r.namespace === namespace),
   )

@@ -1146,7 +1146,9 @@ All write unless noted; audited.
 - `POST /api/workloads/restart?kind=Deployment|StatefulSet|DaemonSet&ns=&name=`;
   `POST /api/workloads/scale?kind=Deployment|StatefulSet|ReplicaSet&ns=&name=&replicas=`,
   or with `apiVersion=` any kind whose API has a `scale` subresource
-  (discovery; e.g. an Argo Rollout or another custom resource).
+  (discovery; e.g. an Argo Rollout or another custom resource), also a
+  cluster-scoped one, for which `ns` may be empty (and is ignored); a
+  namespaced kind without `ns` is `400` (reason `resource.namespaced_kind`).
 - Pods: `DELETE /api/pods?…&force=true` (grace 0); `POST /api/pods/bulk-delete`
   `{"items":[{"namespace","name"}],"force":bool}`; `POST /api/pods/debug?ns=&pod=&image=&target=` (exec)
   → ephemeral container name (attach via 7.1 with `container=`).
@@ -1204,8 +1206,10 @@ Details settled by the implementation:
   (`spec.versions[].subresources.scale`; v1beta1: `spec.subresources.scale`),
   omitted otherwise; `GET /api/crds/instances` entries of such a CRD carry
   `replicas`, the integer at `specReplicasPath` (omitted without one). The
-  CRD plugin offers Scale (`write`) only for these and scales through
-  `POST /api/workloads/scale` with `apiVersion=<group>/<listed version>`.
+  CRD plugin offers Scale (`write`) only for these, namespaced or
+  cluster-scoped, and scales through `POST /api/workloads/scale` with
+  `apiVersion=<group>/<listed version>` (no namespace for a cluster-scoped
+  kind).
 - `DELETE /api/pods?force=true` deletes with grace period 0. Bulk delete
   takes 1–200 items (mock mode too; the list's Delete button is disabled
   beyond 200 selected Pods, with the reason as tooltip) and answers `{"results":[{"namespace","name","error"?}]}`

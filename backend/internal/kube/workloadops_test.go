@@ -149,3 +149,37 @@ func TestScaleWorkloadDiscoversTheScaleSubresource(t *testing.T) {
 		t.Fatal("a refused scale reached the cluster")
 	}
 }
+
+// A cluster-scoped kind with a scale subresource scales without a
+// namespace; a namespaced one is refused without one.
+func TestScaleWorkloadClusterScoped(t *testing.T) {
+	pools := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "v09.example.com", Version: "v1", Kind: "Pool"}, Resource: "pools"}
+	rollouts := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "argoproj.io", Version: "v1alpha1", Kind: "Rollout"}, Resource: "rollouts", Namespaced: true}
+	kinds := []kubetest.Kind{pools, rollouts}
+	resources := kubetest.Resources(kinds)
+	for _, list := range resources {
+		name := list.APIResources[0].Name
+		list.APIResources = append(list.APIResources, metav1.APIResource{Name: name + "/scale", Kind: "Scale", Namespaced: list.APIResources[0].Namespaced, Verbs: metav1.Verbs{"get", "patch", "update"}})
+	}
+	cs := fake.NewClientset()
+	cs.Fake.Resources = resources
+	spec := map[string]any{"spec": map[string]any{"replicas": int64(1)}}
+	dyn := kubetest.NewDynamic(kinds,
+		kubetest.Object("v09.example.com/v1", "Pool", "", "edge", spec),
+		kubetest.Object("argoproj.io/v1alpha1", "Rollout", "shop", "canary", spec))
+	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dyn)
+	ctx := context.Background()
+
+	if err := rt.ScaleWorkload(ctx, "v09.example.com/v1", "Pool", "", "edge", 3); err != nil {
+		t.Fatal(err)
+	}
+	obj, err := dyn.Resource(pools.GVR()).Get(ctx, "edge", metav1.GetOptions{})
+	if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 3 {
+		t.Fatalf("replicas = %d, %v", n, err)
+	}
+	before := len(dyn.Actions())
+	expectOpError(t, rt.ScaleWorkload(ctx, "argoproj.io/v1alpha1", "Rollout", "", "canary", 2), OpInvalid)
+	if len(dyn.Actions()) != before {
+		t.Fatal("a scale without a namespace reached the cluster")
+	}
+}

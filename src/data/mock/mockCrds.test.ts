@@ -26,3 +26,12 @@ test('scaling fails like the backend for unserved kinds, kinds without scale and
   assert.equal(scaleMockCustomResource('argoproj.io/v1alpha1', 'Rollout', 'default', 'shop-checkout', 1), 'not_found')
   assert.equal(checkout().replicas, 3)
 })
+
+test('a cluster-scoped custom resource scales without a namespace; a namespaced one needs it', () => {
+  const pool = () => customResources.find((r) => r.name === 'build-runners')!
+  assert.equal(scaleMockCustomResource('ci.example.com/v1', 'RunnerPool', '', 'build-runners', 6), 'scaled')
+  assert.equal(pool().replicas, 6)
+  assert.equal(scaleMockCustomResource('argoproj.io/v1alpha1', 'Rollout', '', 'shop-checkout', 1), 'no_namespace')
+  assert.equal(checkout().replicas, 3)
+  assert.equal(scaleMockCustomResource('ci.example.com/v1', 'RunnerPool', '', 'build-runners', 4), 'scaled')
+})
