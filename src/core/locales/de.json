@@ -105,7 +105,8 @@
       },
       "kubernetesForbidden": {
         "title": "Keine Berechtigung",
-        "hint": "Die Zugangsdaten, die KubeBench für diesen Cluster verwendet, dürfen das nicht. Wählen Sie in der Statusleiste einen Namespace, den sie verwenden dürfen, oder bitten Sie einen Administrator, ihr Kubernetes-RBAC zu erweitern."
+        "hint": "Die Zugangsdaten, die KubeBench für diesen Cluster verwendet, dürfen das nicht. Wählen Sie in der Statusleiste einen Namespace, den sie verwenden dürfen, oder bitten Sie einen Administrator, ihr Kubernetes-RBAC zu erweitern.",
+        "hintImpersonated": "Ihr Kubernetes-Benutzer {{user}} darf das nicht: Das RBAC des Clusters entscheidet. Wählen Sie in der Statusleiste einen Namespace, den Sie verwenden dürfen, oder bitten Sie die Administratoren des Clusters um Zugriff."
       }
     },
     "copy": {
@@ -113,6 +114,7 @@
       "yaml": "YAML kopieren"
     },
     "sidebarForbidden": "Einige Zahlen sind ausgeblendet: Die Zugangsdaten von KubeBench für diesen Cluster dürfen sie hier nicht auflisten.",
+    "sidebarForbiddenImpersonated": "Einige Zahlen sind ausgeblendet: Ihr Kubernetes-Benutzer {{user}} darf sie hier nicht auflisten.",
     "scale": {
       "title": "{{kind}} {{name}} skalieren",
       "replicas": "Replikate",
@@ -306,6 +308,11 @@
       "crds": "Die Anmeldeinformationen von KubeBench dürfen auf diesem Cluster keine CustomResourceDefinitions auflisten.",
       "helm": "Die Anmeldeinformationen von KubeBench dürfen auf diesem Cluster keine Helm-Releases lesen.",
       "exec": "Die Anmeldeinformationen von KubeBench dürfen auf diesem Cluster keine Befehle in Containern ausführen."
+    },
+    "capabilityImpersonated": {
+      "crds": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine CustomResourceDefinitions auflisten.",
+      "helm": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine Helm-Releases lesen.",
+      "exec": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine Befehle in Containern ausführen."
     }
   },
   "workbench": {

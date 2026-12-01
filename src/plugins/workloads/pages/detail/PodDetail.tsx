@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { usePermission } from '@/core/permissions'
+import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
 import { ResourceActionButtons } from '@/core/plugin/ResourceActionButtons'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { useSettingsStore } from '@/core/store/settingsStore'
@@ -22,8 +22,9 @@ import '@/shared/tabPage.css'
 
 export function PodDetail({ pod, tabId }: { pod: Pod; tabId: string }) {
   const { t } = useWorkloadsTranslation()
-  const exec = usePermission('exec')
-  const write = usePermission('write')
+  // With impersonation the cluster's RBAC decides too (design §7.17).
+  const exec = useAccessPermission('exec', { verb: 'create', resource: 'pods', subresource: 'exec', namespace: pod.namespace })
+  const write = useAccessPermission('write', objectCheck({ kind: 'Pod', namespace: pod.namespace, name: pod.name }, 'delete'))
   const openTab = useLayoutStore((s) => s.openTab)
   const closeTab = useLayoutStore((s) => s.closeTab)
   const [deleting, setDeleting] = useState(false)

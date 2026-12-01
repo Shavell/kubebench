@@ -105,7 +105,8 @@
       },
       "kubernetesForbidden": {
         "title": "No permission",
-        "hint": "The credential KubeBench uses for this cluster may not do this. Choose a namespace it may use in the status bar, or ask an administrator to extend its Kubernetes RBAC."
+        "hint": "The credential KubeBench uses for this cluster may not do this. Choose a namespace it may use in the status bar, or ask an administrator to extend its Kubernetes RBAC.",
+        "hintImpersonated": "Your Kubernetes user {{user}} may not do this: the cluster's RBAC decides. Choose a namespace you may use in the status bar, or ask the cluster's administrators for access."
       }
     },
     "copy": {
@@ -113,6 +114,7 @@
       "yaml": "Copy YAML"
     },
     "sidebarForbidden": "Some counts are hidden: KubeBench's credential for this cluster may not list them here.",
+    "sidebarForbiddenImpersonated": "Some counts are hidden: your Kubernetes user {{user}} may not list them here.",
     "scale": {
       "title": "Scale {{kind}} {{name}}",
       "replicas": "Replicas",
@@ -306,6 +308,11 @@
       "crds": "KubeBench's credentials cannot list CustomResourceDefinitions on this cluster.",
       "helm": "KubeBench's credentials cannot read Helm releases on this cluster.",
       "exec": "KubeBench's credentials cannot run commands in containers on this cluster."
+    },
+    "capabilityImpersonated": {
+      "crds": "Your Kubernetes user {{user}} may not list CustomResourceDefinitions on this cluster.",
+      "helm": "Your Kubernetes user {{user}} may not read Helm releases on this cluster.",
+      "exec": "Your Kubernetes user {{user}} may not run commands in containers on this cluster."
     }
   },
   "workbench": {

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
 import { useAccessPermission } from '@/core/clusterAccess'
+import { reasonText } from '@/core/reasons'
 import type { ApiErrorCode } from '@/data/apiClient'
 import { useDataMode } from '@/data/mode'
 
@@ -27,11 +28,24 @@ export function useTerminalBlocker(namespace?: string): TerminalBlocker | null {
   if (!exec.allowed) {
     return { code: exec.code, reason: exec.reason }
   }
+  // A refused impersonation explains itself better than the missing
+  // capabilities it leaves behind.
+  if (mode.clusterErrorReason?.startsWith('impersonation.')) {
+    return {
+      code: 'capability_unavailable',
+      reason: reasonText(mode.clusterErrorReason, mode.clusterErrorParams, mode.clusterError ?? ''),
+    }
+  }
   // An impersonated user's probe covers only some namespaces; given the
   // Pod's, the access review above has the exact answer.
   const reviewed = mode.impersonation !== undefined && namespace !== undefined
   if (mode.mode === 'live' && mode.capabilities && !mode.capabilities.exec && !reviewed) {
-    return { code: 'capability_unavailable', reason: t('errors.capability.exec') }
+    return {
+      code: 'capability_unavailable',
+      reason: mode.impersonation
+        ? t('errors.capabilityImpersonated.exec', { user: mode.impersonation.user })
+        : t('errors.capability.exec'),
+    }
   }
   return null
 }
