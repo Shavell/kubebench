@@ -16,6 +16,66 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- Kubernetes impersonation per user (opt-in per cluster, Clusters >
+  Edit): requests are sent as the KubeBench user (local users prefixed
+  `kubebench:`, single sign-on users with their groups, optionally the
+  KubeBench role as a group and the account source), so the cluster's
+  RBAC and audit log see the real user. KubeBench's roles stay the first
+  gate; when the cluster's credential may not impersonate a user, their
+  requests are refused with the reason instead of being sent with the
+  credential.
+- On impersonating clusters, buttons the cluster would refuse (delete,
+  edit, shell, debug, Helm actions, Secret reveal) are disabled with the
+  cluster's reason, the status bar shows whom requests are sent as, live
+  updates, counts and metrics only show what the user may read, and the
+  audit log records the impersonated user and groups.
+- Gateway API views: GatewayClasses, Gateways with their listeners,
+  attached and referencing routes and conditions, HTTP, gRPC, TLS, TCP and
+  UDP routes with each parent's verdict, rules and backends (open a
+  Service's page or its web UI in the service browser), ReferenceGrants
+  and BackendTLSPolicies. Shown only where the cluster serves the Gateway
+  API.
+- Admission view: ValidatingAdmissionPolicies and
+  MutatingAdmissionPolicies with their bindings, Kyverno ClusterPolicies
+  and Policies with their policy report results, and Gatekeeper
+  ConstraintTemplates and constraints with their violations, next to the
+  admission webhook configurations. Read-only; policies open in the YAML
+  editor. The webhook configuration lists gain an "Admission policies"
+  action.
+- Dynamic Resources (DeviceClasses, ResourceClaims,
+  ResourceClaimTemplates, ResourceSlices), VolumeAttributesClasses and
+  MutatingAdmissionPolicies with their bindings, read at the newest API
+  version the cluster serves; a cluster that serves none shows why the
+  list is unavailable.
+- Custom resources: Scale… also for cluster-scoped kinds with a scale
+  subresource.
+- Helm chart: optional Gateway API `HTTPRoute` (`httpRoute.enabled`,
+  `parentRefs`, `hostnames`, `annotations`, `labels`, `rules`), next to
+  the Ingress and the OpenShift Route; by default it sends `PathPrefix /`
+  to the KubeBench Service, and `config.trustProxy` follows it like an
+  Ingress.
+- Helm chart: `rbac.impersonation` grants the ServiceAccount the
+  impersonate permission (optionally restricted to named users and
+  groups).
+- The server records how each cluster was added (pasted, path,
+  `KUBECONFIG`, in-cluster, address bookmark); admins see it as `origin`
+  in `GET /api/clusters`.
+
+### Changed
+
+- Node details list only that node's pods (`GET /api/pods?node=`),
+  bounded like the other lists, instead of reading every pod of the
+  cluster.
+- The per-cluster cloud credentials of a kubeconfig added by path or
+  seeded from `KUBECONFIG` can be removed (or replaced with an AWS
+  profile) without `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`, as such a
+  kubeconfig is one of the server's own files. Clusters added before this
+  version count as pasted unless their stored kubeconfig equals the
+  current `KUBECONFIG` files; add such a cluster by path again to record
+  its origin.
+
 ## [0.8.4] - 2026-11-26
 
 Contains everything listed under 0.8.3, which was tagged but not
