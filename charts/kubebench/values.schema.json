@@ -178,7 +178,17 @@
             "extraApiGroups": { "type": "array", "items": { "type": "string" } }
           }
         },
-        "rules": { "$ref": "#/definitions/objectList" }
+        "rules": { "$ref": "#/definitions/objectList" },
+        "impersonation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "users": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "groups": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "userExtras": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
+        }
       }
     },
     "persistence": {

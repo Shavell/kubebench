@@ -1,0 +1,9 @@
+# Read-only RBAC plus the impersonate permission for per-user
+# impersonation, restricted to named users and allowing the source extra.
+rbac:
+  preset: read-only
+  impersonation:
+    enabled: true
+    users: ["kubebench:alice", "kubebench:bob"]
+    groups: []
+    userExtras: [kubebench.io/source]
