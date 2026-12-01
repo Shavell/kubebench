@@ -19,6 +19,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateV7,
 	migrateV8,
 	migrateV9,
+	migrateV10,
 }
 
 func (s *Store) migrate() error {
@@ -267,6 +268,19 @@ ALTER TABLE clusters ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'
   CHECK (origin IN ('unknown', 'pasted', 'path', 'environment', 'incluster', 'address'));
 UPDATE clusters SET origin = 'incluster' WHERE source = 'incluster';
 UPDATE clusters SET origin = 'address' WHERE source = 'address';`)
+	return err
+}
+
+// migrateV10 adds Kubernetes impersonation (docs/design-v0.5.md §7.20,
+// v0.9): a cluster's impersonation settings (JSON, empty when off) and,
+// in the audit log, whom a request was sent to the cluster as.
+func migrateV10(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+ALTER TABLE clusters ADD COLUMN impersonation TEXT NOT NULL DEFAULT '';
+-- The Kubernetes user and groups an impersonated request was sent as;
+-- empty for requests made with the stored credential.
+ALTER TABLE audit_log ADD COLUMN impersonated_user TEXT NOT NULL DEFAULT '';
+ALTER TABLE audit_log ADD COLUMN impersonated_groups TEXT NOT NULL DEFAULT '';`)
 	return err
 }
 
