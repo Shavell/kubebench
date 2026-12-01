@@ -19,7 +19,8 @@
     "network": "Network",
     "storage": "Storage",
     "accessControl": "Access Control",
-    "openshift": "OpenShift"
+    "openshift": "OpenShift",
+    "dynamicResources": "Dynamic Resources"
   },
   "resources": {
     "pods": "Pods",
@@ -65,7 +66,14 @@
     "buildconfigs": "BuildConfigs",
     "builds": "Builds",
     "imagestreams": "ImageStreams",
-    "imagestreamtags": "ImageStreamTags"
+    "imagestreamtags": "ImageStreamTags",
+    "mutatingadmissionpolicies": "Mutating Admission Policies",
+    "mutatingadmissionpolicybindings": "Mutating Admission Policy Bindings",
+    "volumeattributesclasses": "Volume Attributes Classes",
+    "deviceclasses": "Device Classes",
+    "resourceclaims": "Resource Claims",
+    "resourceclaimtemplates": "Resource Claim Templates",
+    "resourceslices": "Resource Slices"
   },
   "columns": {
     "name": "Name",
@@ -146,7 +154,25 @@
     "grantedTo": "Users and groups",
     "users": "Users",
     "groups": "Groups",
-    "volumes": "Volumes"
+    "volumes": "Volumes",
+    "mutations": "Mutations",
+    "failurePolicy": "Failure Policy",
+    "paramKind": "Param Kind",
+    "reinvocationPolicy": "Reinvocation Policy",
+    "policy": "Policy",
+    "paramRef": "Param",
+    "driver": "Driver",
+    "parameters": "Parameters",
+    "selectors": "Selectors",
+    "configs": "Configs",
+    "extendedResource": "Extended Resource",
+    "state": "State",
+    "deviceClasses": "Device Classes",
+    "allocatedDevices": "Allocated",
+    "reservedFor": "Reserved For",
+    "devices": "Devices",
+    "requests": "Requests",
+    "pool": "Pool"
   },
   "values": {
     "addresses_one": "{{count}} address",
@@ -455,5 +481,15 @@
       "s": "{{s}}s"
     },
     "conditions": "Conditions"
+  },
+  "versioned": {
+    "allNodes": "All nodes",
+    "nodeSelector": "Node selector",
+    "claimState": {
+      "pending": "Pending",
+      "allocated": "Allocated",
+      "reserved": "In use",
+      "deleted": "Deleting"
+    }
   }
 }

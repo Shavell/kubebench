@@ -32,6 +32,8 @@ var Catalog = map[string]ResourceType{
 	"leases":                          {"leases", "Lease", gvr("coordination.k8s.io", "v1", "leases"), true},
 	"mutatingwebhookconfigurations":   {"mutatingwebhookconfigurations", "MutatingWebhookConfiguration", gvr("admissionregistration.k8s.io", "v1", "mutatingwebhookconfigurations"), false},
 	"validatingwebhookconfigurations": {"validatingwebhookconfigurations", "ValidatingWebhookConfiguration", gvr("admissionregistration.k8s.io", "v1", "validatingwebhookconfigurations"), false},
+	"mutatingadmissionpolicies":       {"mutatingadmissionpolicies", "MutatingAdmissionPolicy", gvr("admissionregistration.k8s.io", "v1", "mutatingadmissionpolicies"), false},
+	"mutatingadmissionpolicybindings": {"mutatingadmissionpolicybindings", "MutatingAdmissionPolicyBinding", gvr("admissionregistration.k8s.io", "v1", "mutatingadmissionpolicybindings"), false},
 	// Workloads (beyond deployments)
 	"statefulsets":           {"statefulsets", "StatefulSet", gvr("apps", "v1", "statefulsets"), true},
 	"daemonsets":             {"daemonsets", "DaemonSet", gvr("apps", "v1", "daemonsets"), true},
@@ -46,9 +48,15 @@ var Catalog = map[string]ResourceType{
 	"endpointslices":  {"endpointslices", "EndpointSlice", gvr("discovery.k8s.io", "v1", "endpointslices"), true},
 	"networkpolicies": {"networkpolicies", "NetworkPolicy", gvr("networking.k8s.io", "v1", "networkpolicies"), true},
 	// Storage
-	"persistentvolumeclaims": {"persistentvolumeclaims", "PersistentVolumeClaim", gvr("", "v1", "persistentvolumeclaims"), true},
-	"persistentvolumes":      {"persistentvolumes", "PersistentVolume", gvr("", "v1", "persistentvolumes"), false},
-	"storageclasses":         {"storageclasses", "StorageClass", gvr("storage.k8s.io", "v1", "storageclasses"), false},
+	"persistentvolumeclaims":  {"persistentvolumeclaims", "PersistentVolumeClaim", gvr("", "v1", "persistentvolumeclaims"), true},
+	"persistentvolumes":       {"persistentvolumes", "PersistentVolume", gvr("", "v1", "persistentvolumes"), false},
+	"storageclasses":          {"storageclasses", "StorageClass", gvr("storage.k8s.io", "v1", "storageclasses"), false},
+	"volumeattributesclasses": {"volumeattributesclasses", "VolumeAttributesClass", gvr("storage.k8s.io", "v1", "volumeattributesclasses"), false},
+	// Dynamic resource allocation
+	"deviceclasses":          {"deviceclasses", "DeviceClass", gvr("resource.k8s.io", "v1", "deviceclasses"), false},
+	"resourceclaims":         {"resourceclaims", "ResourceClaim", gvr("resource.k8s.io", "v1", "resourceclaims"), true},
+	"resourceclaimtemplates": {"resourceclaimtemplates", "ResourceClaimTemplate", gvr("resource.k8s.io", "v1", "resourceclaimtemplates"), true},
+	"resourceslices":         {"resourceslices", "ResourceSlice", gvr("resource.k8s.io", "v1", "resourceslices"), false},
 	// Access control
 	"serviceaccounts":     {"serviceaccounts", "ServiceAccount", gvr("", "v1", "serviceaccounts"), true},
 	"roles":               {"roles", "Role", gvr("rbac.authorization.k8s.io", "v1", "roles"), true},
@@ -66,6 +74,26 @@ var Catalog = map[string]ResourceType{
 	"builds":                     {"builds", "Build", gvr("build.openshift.io", "v1", "builds"), true},
 	"imagestreams":               {"imagestreams", "ImageStream", gvr("image.openshift.io", "v1", "imagestreams"), true},
 	"imagestreamtags":            {"imagestreamtags", "ImageStreamTag", gvr("image.openshift.io", "v1", "imagestreamtags"), true},
+}
+
+// draVersions are the versions of resource.k8s.io whose objects the
+// catalog lists (v1 since Kubernetes 1.34, v1beta2 since 1.33, v1beta1
+// since 1.32), newest first.
+var draVersions = []string{"v1", "v1beta2", "v1beta1"}
+
+// catalogVersions are the catalog types whose API version depends on the
+// Kubernetes release, with the versions they are read at, newest first:
+// the first one the cluster serves is used (CatalogResource). Their
+// Catalog entry names the newest. A cluster that serves none of them
+// answers lists with capability_unavailable rather than an empty list.
+var catalogVersions = map[string][]string{
+	"mutatingadmissionpolicies":       {"v1", "v1beta1", "v1alpha1"},
+	"mutatingadmissionpolicybindings": {"v1", "v1beta1", "v1alpha1"},
+	"volumeattributesclasses":         {"v1", "v1beta1", "v1alpha1"},
+	"deviceclasses":                   draVersions,
+	"resourceclaims":                  draVersions,
+	"resourceclaimtemplates":          draVersions,
+	"resourceslices":                  draVersions,
 }
 
 // catalogByKind resolves a Kind (used by /api/yaml) to its ResourceType.

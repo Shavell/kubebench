@@ -613,6 +613,11 @@ route answers `409 no_cluster` instead. Without any usable cluster,
   (`cluster.countResource`) instead of listing every Pod, Deployment,
   Service, Node and Namespace of the cluster, and a detail page reads only
   the list of its object's kind, in its namespace.
+- **Pods of a node**. `GET /api/pods?node=` lists only the Pods scheduled
+  to that node (a `spec.nodeName` field selector on every page, answered
+  by the watch cache's index), bounded by `limit` like the other lists.
+  The node detail page reads its Pods that way (2,000 rows with the
+  truncation notice) instead of filtering every Pod of the cluster.
 
 ### 4.5 Kubernetes read passthrough (for external plugins)
 
@@ -1148,7 +1153,9 @@ All write unless noted; audited.
 - `POST /api/workloads/restart?kind=Deployment|StatefulSet|DaemonSet&ns=&name=`;
   `POST /api/workloads/scale?kind=Deployment|StatefulSet|ReplicaSet&ns=&name=&replicas=`,
   or with `apiVersion=` any kind whose API has a `scale` subresource
-  (discovery; e.g. an Argo Rollout or another custom resource).
+  (discovery; e.g. an Argo Rollout or another custom resource), also a
+  cluster-scoped one, for which `ns` may be empty (and is ignored); a
+  namespaced kind without `ns` is `400` (reason `resource.namespaced_kind`).
 - Pods: `DELETE /api/pods?…&force=true` (grace 0); `POST /api/pods/bulk-delete`
   `{"items":[{"namespace","name"}],"force":bool}`; `POST /api/pods/debug?ns=&pod=&image=&target=` (exec)
   → ephemeral container name (attach via 7.1 with `container=`).
@@ -1206,8 +1213,10 @@ Details settled by the implementation:
   (`spec.versions[].subresources.scale`; v1beta1: `spec.subresources.scale`),
   omitted otherwise; `GET /api/crds/instances` entries of such a CRD carry
   `replicas`, the integer at `specReplicasPath` (omitted without one). The
-  CRD plugin offers Scale (`write`) only for these and scales through
-  `POST /api/workloads/scale` with `apiVersion=<group>/<listed version>`.
+  CRD plugin offers Scale (`write`) only for these, namespaced or
+  cluster-scoped, and scales through `POST /api/workloads/scale` with
+  `apiVersion=<group>/<listed version>` (no namespace for a cluster-scoped
+  kind).
 - `DELETE /api/pods?force=true` deletes with grace period 0. Bulk delete
   takes 1–200 items (mock mode too; the list's Delete button is disabled
   beyond 200 selected Pods, with the reason as tooltip) and answers `{"results":[{"namespace","name","error"?}]}`
@@ -2463,6 +2472,54 @@ credential's RBAC, whose refusals explain themselves as above.
 **Mock**: the mock credential may do everything (`listNamespaces` true,
 `namespaces` = the mock cluster's allowed namespaces, which its Edit
 dialog stores like the server).
+
+### 7.17 Kinds of newer Kubernetes releases (v0.9)
+
+Built-in kinds (not CRDs, so the CRD browser does not list them) whose
+API version depends on the Kubernetes release are part of the generic
+catalog (`kube.Catalog`, workloads `versionedCatalog.tsx`):
+
+| Key | Kind | Group, versions (newest first) | Scope | Sidebar group |
+|---|---|---|---|---|
+| `mutatingadmissionpolicies` | MutatingAdmissionPolicy | admissionregistration.k8s.io v1, v1beta1, v1alpha1 | cluster | Config (after the webhooks) |
+| `mutatingadmissionpolicybindings` | MutatingAdmissionPolicyBinding | as above | cluster | Config |
+| `volumeattributesclasses` | VolumeAttributesClass | storage.k8s.io v1, v1beta1, v1alpha1 | cluster | Storage (after StorageClasses) |
+| `deviceclasses` | DeviceClass | resource.k8s.io v1, v1beta2, v1beta1 | cluster | Dynamic Resources |
+| `resourceclaims` | ResourceClaim | as above | namespaced | Dynamic Resources |
+| `resourceclaimtemplates` | ResourceClaimTemplate | as above | namespaced | Dynamic Resources |
+| `resourceslices` | ResourceSlice | as above | cluster | Dynamic Resources |
+
+- **Served version** (`kube.catalogVersions`, `Runtime.CatalogResource`):
+  every read (`/api/resource`, `/api/resource/get`, `/api/yaml`, and the
+  `key=` form of the editing routes) uses the first of the listed
+  versions the cluster serves, from the cached RESTMapper (refreshed on a
+  miss as §7.2's lookups are). The catalog entry names the newest. A
+  cluster that serves none of them answers `503 capability_unavailable`
+  with reason `resource.not_served` (`{kind, group, versions}`), and the
+  list shows `<Unavailable>` with that reason instead of an empty list
+  (e.g. MutatingAdmissionPolicy, beta and off by default before 1.36).
+  Other catalog types keep listing as empty where they are not served.
+  The sidebar always shows these entries; live updates use the
+  group-qualified topics (`resourceclaims.resource.k8s.io`, …), which a
+  cluster that does not serve them reports as not served (§7.10).
+- **Columns** read fields the listed versions share (or both spellings):
+  MutatingAdmissionPolicy mutations (count), failure policy, param kind,
+  detail reinvocation policy; binding policy, param; VolumeAttributesClass
+  driver, parameters (count); DeviceClass selectors and configs (counts),
+  detail extended resource; ResourceClaim state (Pending, Allocated, In use
+  when `status.reservedFor` is set, Deleting), requested device classes
+  (`exactly`/`firstAvailable` of v1/v1beta2, `deviceClassName` of
+  v1beta1), allocated devices (count), reserved for (`resource/name`),
+  detail the allocated devices (`driver/pool/device`);
+  ResourceClaimTemplate device classes, requests (count); ResourceSlice
+  driver, node (`nodeName`, All nodes, or Node selector), pool, devices
+  (count). The palette knows them by plural and kind (`vac` for
+  VolumeAttributesClass).
+- **Mock**: the mock clusters serve them by their platform's minor version
+  as default feature gates do (DRA and VolumeAttributesClass from 1.34,
+  MutatingAdmissionPolicy from 1.36; unknown versions serve all), so the
+  demo shows both the lists and the unavailable state
+  (`data/mock/mockVersioned.ts`).
 
 ## 8. Distribution
 

@@ -5,7 +5,10 @@ import type { K8sNode } from '@/data/types'
 import { formatNumber } from '@/i18n/format'
 import { Badge } from '@/shared/Badge'
 import { EventsTable } from '@/shared/EventsTable'
+import { useListLimit } from '@/shared/listLimit'
+import { ListTruncatedNotice } from '@/shared/ListTruncatedNotice'
 import { Toolbar } from '@/shared/Toolbar'
+import { Unavailable } from '@/shared/Unavailable'
 import { MetricChart } from '@/shared/charts/MetricChart'
 import { chartColor } from '@/shared/charts/chartTheme'
 import { ResourceEditButtons } from '../../editing/ResourceEditButtons'
@@ -28,8 +31,14 @@ export function NodeDetail({ node, onDeleted }: { node: K8sNode; onDeleted: () =
     (p) => p.metrics.nodeSeries(node.name, 'memory', windowMinutes),
     [node.name, windowMinutes],
   )
-  const { data: pods } = useProviderQuery((p) => p.cluster.listPods(), [], { topics: ['pods'] })
-  const nodePods = (pods ?? []).filter((p) => p.node === node.name)
+  // Only this node's Pods (a spec.nodeName field selector), bounded like the lists.
+  const { limit, loadMore } = useListLimit(`node-pods/${node.name}`)
+  const podsQuery = useProviderQuery(
+    (p) => p.cluster.listPods(undefined, { node: node.name, limit }),
+    [node.name, limit],
+    { topics: ['pods'] },
+  )
+  const nodePods = podsQuery.data ?? []
 
   const resource = { kind: 'Node', apiVersion: 'v1', name: node.name }
 
@@ -81,6 +90,11 @@ export function NodeDetail({ node, onDeleted }: { node: K8sNode; onDeleted: () =
         </div>
 
         <DetailSection title={t('detail.podsOnNode', { total: nodePods.length })} />
+        {podsQuery.error ? (
+          <Unavailable compact code={podsQuery.errorCode} reasonCode={podsQuery.errorReason} reason={podsQuery.error} />
+        ) : (
+          <ListTruncatedNotice truncated={podsQuery.data?.truncated} loaded={nodePods.length} onLoadMore={loadMore} />
+        )}
         <table className="kb-table detail__env">
           <thead>
             <tr>

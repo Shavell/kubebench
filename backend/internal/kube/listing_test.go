@@ -2,11 +2,18 @@ package kube
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
+
+	"kubebench/internal/store"
 )
 
 // fakePages serves total items in pages as an API server does: Limit and
@@ -137,5 +144,29 @@ func TestCountPaged(t *testing.T) {
 				t.Errorf("%d calls, want %d", len(f.calls), tc.wantCalls)
 			}
 		})
+	}
+}
+
+// A node filter is a spec.nodeName field selector on every page, read
+// from the watch cache like the unfiltered list.
+func TestListPodsOnNode(t *testing.T) {
+	cs := fake.NewClientset()
+	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+	ctx := context.Background()
+	if _, _, err := rt.ListPods(ctx, "", "worker-1", 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := rt.ListPods(ctx, "shop", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	var selectors []string
+	for _, a := range cs.Actions() {
+		if l, ok := a.(k8stesting.ListAction); ok && l.GetResource().Resource == "pods" {
+			restrictions := l.GetListRestrictions()
+			selectors = append(selectors, restrictions.Fields.String())
+		}
+	}
+	if want := []string{"spec.nodeName=worker-1", ""}; !slices.Equal(selectors, want) {
+		t.Fatalf("field selectors = %q, want %q", selectors, want)
 	}
 }

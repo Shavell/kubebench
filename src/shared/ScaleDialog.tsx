@@ -23,9 +23,10 @@ function validReplicas(n: number | null): n is number {
  * Sets an object's replicas through the scale subresource
  * (workloadOps.scaleWorkload), for the workloads plugin's kinds and, with
  * `apiVersion`, any kind with a scale subresource such as a custom
- * resource. `replicas` is the current desired count (null when unknown);
- * `managedBy` names the owner (e.g. "Deployment/web") that would undo the
- * change, so the dialog can say so. On success it toasts, refreshes the
+ * resource (`target.namespace` "" for a cluster-scoped one). `replicas`
+ * is the current desired count (null when unknown); `managedBy` names the
+ * owner (e.g. "Deployment/web") that would undo the change, so the dialog
+ * can say so. On success it toasts, refreshes the
  * data and closes; failures show their localized reason in the dialog.
  */
 export function ScaleDialog({

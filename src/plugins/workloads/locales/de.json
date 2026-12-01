@@ -19,7 +19,8 @@
     "network": "Netzwerk",
     "storage": "Speicher",
     "accessControl": "Zugriffssteuerung",
-    "openshift": "OpenShift"
+    "openshift": "OpenShift",
+    "dynamicResources": "Dynamische Ressourcen"
   },
   "resources": {
     "pods": "Pods",
@@ -65,7 +66,14 @@
     "buildconfigs": "BuildConfigs",
     "builds": "Builds",
     "imagestreams": "ImageStreams",
-    "imagestreamtags": "ImageStreamTags"
+    "imagestreamtags": "ImageStreamTags",
+    "mutatingadmissionpolicies": "MutatingAdmissionPolicies",
+    "mutatingadmissionpolicybindings": "MutatingAdmissionPolicyBindings",
+    "volumeattributesclasses": "VolumeAttributesClasses",
+    "deviceclasses": "DeviceClasses",
+    "resourceclaims": "ResourceClaims",
+    "resourceclaimtemplates": "ResourceClaimTemplates",
+    "resourceslices": "ResourceSlices"
   },
   "columns": {
     "name": "Name",
@@ -146,7 +154,25 @@
     "grantedTo": "Benutzer und Gruppen",
     "users": "Benutzer",
     "groups": "Gruppen",
-    "volumes": "Volumes"
+    "volumes": "Volumes",
+    "mutations": "Mutationen",
+    "failurePolicy": "Fehlerrichtlinie",
+    "paramKind": "Parameter-Kind",
+    "reinvocationPolicy": "Wiederaufrufrichtlinie",
+    "policy": "Richtlinie",
+    "paramRef": "Parameter",
+    "driver": "Treiber",
+    "parameters": "Parameter",
+    "selectors": "Selektoren",
+    "configs": "Konfigurationen",
+    "extendedResource": "Erweiterte Ressource",
+    "state": "Zustand",
+    "deviceClasses": "DeviceClasses",
+    "allocatedDevices": "Zugeteilt",
+    "reservedFor": "Reserviert für",
+    "devices": "Geräte",
+    "requests": "Anforderungen",
+    "pool": "Pool"
   },
   "values": {
     "addresses_one": "{{count}} Adresse",
@@ -455,5 +481,15 @@
       "s": "{{s}} s"
     },
     "conditions": "Bedingungen"
+  },
+  "versioned": {
+    "allNodes": "Alle Nodes",
+    "nodeSelector": "Node-Selektor",
+    "claimState": {
+      "pending": "Ausstehend",
+      "allocated": "Zugeteilt",
+      "reserved": "In Gebrauch",
+      "deleted": "Wird gelöscht"
+    }
   }
 }

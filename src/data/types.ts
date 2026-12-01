@@ -829,6 +829,12 @@ export interface ListOptions {
   limit?: number
 }
 
+/** The options of a Pod list. */
+export interface PodListOptions extends ListOptions {
+  /** Only the Pods scheduled to this node (`spec.nodeName`); absent = every node. */
+  node?: string
+}
+
 /** How a list read with a limit was cut. */
 export interface ListTruncation {
   /** How many objects were left out; null when the cluster did not say. */

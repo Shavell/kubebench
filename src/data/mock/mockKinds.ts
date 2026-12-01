@@ -60,6 +60,14 @@ const KINDS: MockKind[] = [
   generic('rbac.authorization.k8s.io/v1', 'ClusterRole', 'clusterroles', false),
   generic('rbac.authorization.k8s.io/v1', 'ClusterRoleBinding', 'clusterrolebindings', false),
   generic('v1', 'Event', 'events'),
+  // Kinds of newer releases, at their newest version (served by version: mockVersioned).
+  generic('admissionregistration.k8s.io/v1', 'MutatingAdmissionPolicy', 'mutatingadmissionpolicies', false),
+  generic('admissionregistration.k8s.io/v1', 'MutatingAdmissionPolicyBinding', 'mutatingadmissionpolicybindings', false),
+  generic('storage.k8s.io/v1', 'VolumeAttributesClass', 'volumeattributesclasses', false),
+  generic('resource.k8s.io/v1', 'DeviceClass', 'deviceclasses', false),
+  generic('resource.k8s.io/v1', 'ResourceClaim', 'resourceclaims'),
+  generic('resource.k8s.io/v1', 'ResourceClaimTemplate', 'resourceclaimtemplates'),
+  generic('resource.k8s.io/v1', 'ResourceSlice', 'resourceslices', false),
   // OpenShift (design §7.15).
   generic('route.openshift.io/v1', 'Route', 'routes'),
   generic('project.openshift.io/v1', 'Project', 'projects', false),

@@ -351,7 +351,8 @@
     "trailing_data": "Ungültiger JSON-Inhalt: unerwartete Daten nach dem Objekt"
   },
   "resource": {
-    "namespaced_kind": "{{kind}} ist ein Namespace-gebundener Kind: nennen Sie seinen Namespace"
+    "namespaced_kind": "{{kind}} ist ein Namespace-gebundener Kind: nennen Sie seinen Namespace",
+    "not_served": "Der Cluster stellt {{kind}} nicht bereit ({{group}}, Versionen {{versions}}): Dafür ist eine neuere Kubernetes-Version nötig oder die API muss auf dem API-Server aktiviert sein"
   },
   "resources": {
     "key_and_kind": "Nennen Sie die Ressource über key oder über apiVersion und kind, nicht beides",

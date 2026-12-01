@@ -351,7 +351,8 @@
     "trailing_data": "invalid JSON body: unexpected data after the object"
   },
   "resource": {
-    "namespaced_kind": "{{kind}} is a namespaced kind: name its namespace"
+    "namespaced_kind": "{{kind}} is a namespaced kind: name its namespace",
+    "not_served": "the cluster does not serve {{kind}} ({{group}}, versions {{versions}}): it needs a newer Kubernetes version, or the API enabled on its API server"
   },
   "resources": {
     "key_and_kind": "name the resource by key or by apiVersion and kind, not both",

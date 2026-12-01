@@ -67,6 +67,8 @@ func writeOpError(w http.ResponseWriter, err error) {
 		plugin.WriteError(w, http.StatusConflict, plugin.CodeConflict, op)
 	case kube.OpProtected:
 		plugin.WriteError(w, http.StatusForbidden, plugin.CodeForbidden, op)
+	case kube.OpUnavailable:
+		plugin.WriteError(w, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable, op)
 	default:
 		plugin.WriteError(w, http.StatusInternalServerError, plugin.CodeInternal, op)
 	}

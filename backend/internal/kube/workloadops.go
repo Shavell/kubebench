@@ -50,9 +50,10 @@ func (r *Runtime) RestartWorkload(ctx context.Context, kind, namespace, name str
 // subresource, like kubectl scale. Without apiVersion kind is a
 // Deployment, StatefulSet or ReplicaSet (apps/v1); with it, any kind the
 // cluster serves with a scale subresource (discovered: e.g. an Argo
-// Rollout or another custom resource whose CRD enables it). Only the scale
-// subresource is patched, so update permission on <resource>/scale is
-// enough.
+// Rollout or another custom resource whose CRD enables it), also a
+// cluster-scoped one, whose namespace is ignored; a namespaced kind needs
+// one. Only the scale subresource is patched, so update permission on
+// <resource>/scale is enough.
 func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace, name string, replicas int32) error {
 	if replicas < 0 {
 		return opError(OpInvalid, reasonReplicasNegative, nil)
@@ -62,8 +63,11 @@ func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace
 		return err
 	}
 	client := r.Dyn.Resource(resource)
-	if !namespaced {
+	switch {
+	case !namespaced:
 		namespace = ""
+	case namespace == "":
+		return opError(OpInvalid, reasonNamespacedKind, reason.Params{"kind": kind})
 	}
 	patch := []byte(fmt.Sprintf(`{"spec":{"replicas":%d}}`, replicas))
 	_, err = client.Namespace(namespace).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{FieldManager: FieldManager}, "scale")

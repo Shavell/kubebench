@@ -145,6 +145,8 @@ export function createMockWorkloadOps(): WorkloadOpsProvider {
               throw new ApiError(404, 'not_found', `no matches for kind "${kind}" in version "${apiVersion}"`)
             case 'no_scale':
               throw reasonError(400, 'bad_request', 'workload.scale_kind', { kind })
+            case 'no_namespace':
+              throw reasonError(400, 'bad_request', 'resource.namespaced_kind', { kind })
             case 'not_found':
               throw notFound(kind.toLowerCase(), name)
           }

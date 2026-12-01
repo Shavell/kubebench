@@ -25,7 +25,8 @@ var (
 		return c.rt.ListNamespaces(r.Context(), limit)
 	})
 	handlePods = listHandler(func(r *http.Request, c *call, limit int) ([]kube.PodInfo, *kube.Truncated, error) {
-		return c.rt.ListPods(r.Context(), r.URL.Query().Get("ns"), limit)
+		q := r.URL.Query()
+		return c.rt.ListPods(r.Context(), q.Get("ns"), q.Get("node"), limit)
 	})
 	handleDeployments = listHandler(func(r *http.Request, c *call, limit int) ([]kube.DeploymentInfo, *kube.Truncated, error) {
 		return c.rt.ListDeployments(r.Context(), r.URL.Query().Get("ns"), limit)
@@ -183,7 +184,7 @@ func (s *Server) handleResourceGet(w http.ResponseWriter, r *http.Request, c *ca
 		return
 	}
 	out, err := c.rt.GetGeneric(r.Context(), q.Get("key"), q.Get("ns"), q.Get("name"))
-	writeResult(w, out, err)
+	writeOpResult(w, out, err)
 }
 
 func catalogKey(key string) error {

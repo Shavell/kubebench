@@ -351,7 +351,8 @@
     "trailing_data": "Geçersiz JSON gövdesi: nesneden sonra beklenmeyen veri"
   },
   "resource": {
-    "namespaced_kind": "{{kind}} namespace'e bağlı bir kind: namespace'ini belirtin"
+    "namespaced_kind": "{{kind}} namespace'e bağlı bir kind: namespace'ini belirtin",
+    "not_served": "Cluster {{kind}} kaynağını sunmuyor ({{group}}, sürümler {{versions}}): daha yeni bir Kubernetes sürümü ya da API sunucusunda bu API'nin etkinleştirilmesi gerekir"
   },
   "resources": {
     "key_and_kind": "Kaynağı ya key ile ya da apiVersion ve kind ile belirtin, ikisiyle birden değil",
