@@ -93,6 +93,9 @@ export function useQuery<T>(query: () => Promise<T>, deps: DependencyList, scope
 
   useEffect(() => {
     let cancelled = false
+    // Marking the query as loading when it starts is the point of this
+    // effect; it is one update per run, not a cascade.
+    // oxlint-disable-next-line react/set-state-in-effect
     setState((s) => ({
       deps,
       value: sameDeps(s.deps, deps) ? { ...s.value, loading: true, error: null, errorCode: null, errorReason: null } : LOADING,
