@@ -56,7 +56,7 @@ requests finish.
 | `internal/config` | Reads and validates every `PORT`/`KUBEBENCH_*` variable once; reports all problems together |
 | `internal/store` | SQLite (modernc, no cgo), file mode `0600`, `foreign_keys` on. Users, sessions, clusters (kubeconfig and how it was added, flags, cloud credentials), per-cluster assignments, audit log, plugin settings and plugin KV, app settings. Schema migrations by `PRAGMA user_version`; a newer schema is refused |
 | `internal/password` | The password policy (8 characters to 72 bytes) and bcrypt |
-| `internal/kube` | `Manager` caches one `Runtime` per cluster and rebuilds it when the stored record changes (an edit closes it at once, a deleted cluster's id never gets one again; runtimes are closed in the background, outside the manager's lock). A `Runtime` holds the typed, dynamic and metrics clients (redirects never followed), a cached RESTMapper (`ResolveKind`, `ResolveResource`; discovery is forgotten on every CRD add, change or delete, seen by a metadata watch on CustomResourceDefinitions, and on lookup misses), the capability probe, the metrics-server sampler (which reports why the metrics API has no data), Prometheus discovery (a Service through the API server proxy, or OpenShift monitoring's Thanos Querier queried with the cluster token), provider detection, the watch hub, and the operations: lists, YAML (with Secret redaction and "neat"), server-side apply and merge-patch edits (field manager `kubebench`), deletes, node/workload/pod/CronJob/namespace operations, drain, debug containers, terminals and log streams |
+| `internal/kube` | `Manager` caches one `Runtime` per cluster (on a cluster that impersonates its users, §7.17, each user gets a bounded, cached view of it: impersonating clients, their own capability probe and access reviews, sharing the runtime's background state) and rebuilds it when the stored record changes (an edit closes it at once, a deleted cluster's id never gets one again; runtimes are closed in the background, outside the manager's lock). A `Runtime` holds the typed, dynamic and metrics clients (redirects never followed), a cached RESTMapper (`ResolveKind`, `ResolveResource`; discovery is forgotten on every CRD add, change or delete, seen by a metadata watch on CustomResourceDefinitions, and on lookup misses), the capability probe, the metrics-server sampler (which reports why the metrics API has no data), Prometheus discovery (a Service through the API server proxy, or OpenShift monitoring's Thanos Querier queried with the cluster token), provider detection, the watch hub, and the operations: lists, YAML (with Secret redaction and "neat"), server-side apply and merge-patch edits (field manager `kubebench`), deletes, node/workload/pod/CronJob/namespace operations, drain, debug containers, terminals and log streams |
 | `internal/watch` | The live-update hub of one Runtime: metadata informers per resource (object metadata only, so e.g. Secret values are never listed; whole objects, stripped, only for APIs that cannot serve metadata), started on the first subscriber and stopped 5 min after the last, with per-cluster and per-user limits (§7.10) |
 | `internal/api` | The HTTP layer: route table, router, auth, handlers, SSE and WebSocket helpers, Origin check, login rate limit, audit writer, external plugin files, the `/api/k8s` passthrough |
 | `internal/plugin` | The backend plugin contract (`Plugin`, `Router`, `Context`, `KV`, access levels, `Starter`) and shared response helpers |
@@ -83,7 +83,10 @@ fixed order, before any handler or cluster call:
 4. the caller's **active cluster** (per user) and its Runtime → `no_cluster`;
 5. `cluster_read_only` for write/exec (admins included);
 6. the caller's role on that cluster (`viewer`, `operator`, admin) → `forbidden_role`;
-7. the plugin's cached `Detect` → `plugin_unavailable`.
+7. on a cluster that impersonates its users (§7.17), the caller's
+   impersonating view replaces the Runtime → `capability_unavailable` when
+   the stored credential may not impersonate them;
+8. the plugin's cached `Detect` → `plugin_unavailable`.
 
 Handlers receive the result as a `call` (`call.rt` is the Runtime). Write,
 exec and admin mutations are audited by the router: action, target (from
@@ -97,8 +100,9 @@ streams, watch streams) are re-authorized at every heartbeat.
 
 `GET /api/watch` subscribes to topics (`pods`, `deployments`,
 `applications.argoproj.io`, …) in the active cluster's hub. The hub runs
-one shared informer per resource for all users, keeps only object
-metadata, batches change notifications for 500 ms and reports per topic
+one shared informer per resource for all users (with the stored
+credential; with impersonation each stream only carries the changes in
+namespaces its user may list), keeps only object metadata, batches change notifications for 500 ms and reports per topic
 whether it is `live` or `polling` (and why). Lists are still read from the
 API server; the stream only says what to re-read.
 

@@ -169,9 +169,15 @@ capability probe and provider detection:
   "capabilities": {"crds": true, "helm": true, "exec": true, "optionalResources": [],
                    "listNamespaces": true, "namespaces": [], "defaultNamespace": ""},
   "features": {"pathKubeconfig": true, "externalPlugins": true, "ambientCloudIdentity": false},
-  "clusterError": ""
+  "clusterError": "",
+  "impersonation": null
 }
 ```
+
+`impersonation` is `{"user": "kubebench:alice", "groups": ["kubebench:role:operator"], "extra"?: {…}}`
+when the active cluster impersonates its users (§7.17); `capabilities`
+are then the user's own, and a cluster whose credential may not
+impersonate them reports `clusterErrorReason` `impersonation.not_permitted`.
 
 Without a usable cluster, `cluster` is `null` and `clusterError` says why.
 
@@ -230,10 +236,10 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
-| GET | `/api/clusters` | authed | — | `ClusterEntry[]`: `{"id","name","source","active","context"?,"server"?,"address"?,"error"?,"readOnly","environment","role","platform","allowedNamespaces"}`; admins also get `kubeconfigPath`, `cloudAuth`, `cloudCredentials` (the provider only, never the secrets) and `origin`: how the cluster was added (`pasted`, `path`, `environment` = seeded from `KUBECONFIG`, `incluster`, `address`, or `unknown` for kubeconfigs stored before v0.9). Listing never connects to a cluster |
+| GET | `/api/clusters` | authed | — | `ClusterEntry[]`: `{"id","name","source","active","context"?,"server"?,"address"?,"error"?,"readOnly","environment","role","platform","allowedNamespaces"}`; admins also get `kubeconfigPath`, `cloudAuth`, `cloudCredentials` (the provider only, never the secrets), `impersonation` (the settings below) and `origin`: how the cluster was added (`pasted`, `path`, `environment` = seeded from `KUBECONFIG`, `incluster`, `address`, or `unknown` for kubeconfigs stored before v0.9). Listing never connects to a cluster |
 | POST | `/api/clusters/activate` | authed | `?name=` | `{"ok":true}`; `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
-| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names]}` (the v0.4 query form `?name=&path=&address=&context=` still works) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
-| PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names]}` | `{"ok":true}`; `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
+| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` (the v0.4 query form `?name=&path=&address=&context=` still works) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
+| PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names], "impersonation"?: object}` | `{"ok":true}`; `impersonation` changes only the fields given; `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
 | DELETE | `/api/clusters` | admin | `?name=` | `{"ok":true}`; sessions' active cluster and assignments go with it |
 
 Cloud `credentials` (§7.12) are one of
@@ -242,6 +248,18 @@ Cloud `credentials` (§7.12) are one of
 `{"provider":"azure","tenantId","clientId","clientSecret"}`. They are
 write-only.
 
+`impersonation` (§7.17) is `{"enabled", "userPrefix", "externalUserPrefix",
+"groupPrefix", "roleGroup", "sourceExtra"}`: when `enabled`, every request
+of a user on the cluster is sent as that user (local users as
+`userPrefix` + name, default `kubebench:`; OIDC and LDAP users as
+`externalUserPrefix` + name with `groupPrefix` + each group; `roleGroup`
+adds `kubebench:role:<role>`, `sourceExtra` the extra field
+`kubebench.io/source`). Prefixes: at most 64 bytes, no white space, not
+starting with `system:` (`400`, `impersonation.invalid_prefix`). When the
+stored credential may not impersonate a user, that user's requests answer
+`503 capability_unavailable` (`impersonation.not_permitted`); they are
+never sent with the credential.
+
 ## Plugins, audit, updates
 
 | Method | Path | Level | Parameters | Answer |
@@ -249,7 +267,7 @@ write-only.
 | GET | `/api/plugins` | authed | — | `{"plugins":[{"id","name","version","description","category","builtin","external","enabled","status":{"available","reason"?,"reasonCode"?,"reasonParams"?},"entry"}],"settings":{"<id>":{"enabled"}}}`; Detect results are cached 60 s per cluster |
 | PUT | `/api/plugins/{id}` | admin | `{"enabled": bool}`; id `^[a-z0-9][a-z0-9-]{0,39}$` | `{"ok":true}` |
 | GET | `/plugins/{id}/{file...}` | authed | — | a file of an enabled external plugin from `$KUBEBENCH_PLUGINS_DIR/<id>/` (`.js .mjs .css .json .map .svg .png` only) |
-| GET | `/api/audit` | admin | `?limit=` (default 100) `&before=<id>&user=&cluster=&action=` | `{"items":[{"id","ts","user","cluster","action","target","status","detail"}],"nextBefore":<id>\|null}` |
+| GET | `/api/audit` | admin | `?limit=` (default 100) `&before=<id>&user=&cluster=&action=` | `{"items":[{"id","ts","user","cluster","action","target","status","detail","impersonatedUser"?,"impersonatedGroups"?}],"nextBefore":<id>\|null}`; the last two say whom the request was sent to the cluster as (§7.17) |
 | GET | `/api/updates` | authed | — | `{"mode","defaultMode","current","latest","available","prerelease","publishedAt","url","notes","checkedAt","error","errorReason"?,"errorParams"?}` (`UpdateStatus`, §7.11); checks GitHub when the 6 h cache expired |
 | PUT | `/api/settings/updates` | admin | `{"mode":"off"\|"stable"\|"prerelease"}` | the update status |
 | POST | `/api/updates/check` | admin | — | the update status; `409` while the mode is `off` |
@@ -276,7 +294,8 @@ A list cut at its limit answers the same JSON array with the header
 | GET | `/api/pods` | `?ns=` (empty = all) `&node=` (only the pods scheduled to that node: a `spec.nodeName` field selector) `&limit=` | `Pod[]` |
 | GET | `/api/deployments` | `?ns=&limit=` | `Deployment[]` (with `paused` when set) |
 | GET | `/api/services` | `?ns=&limit=` | `Service[]` |
-| GET | `/api/count` | `?topic=<resource>[.<group>]&ns=` | `{"count": n}`: how many objects of the resource exist (in `ns`, ignored for cluster-scoped resources). `topic` names the resource as live-update topics do (`pods`, `deployments.apps`, §7.10; `400` when invalid). Counted from the live-update informer's cache when one watches the resource, else from a metadata-only list; a resource the cluster does not serve counts 0 |
+| GET | `/api/count` | `?topic=<resource>[.<group>]&ns=` | `{"count": n}`: how many objects of the resource exist (in `ns`, ignored for cluster-scoped resources). `topic` names the resource as live-update topics do (`pods`, `deployments.apps`, §7.10; `400` when invalid). Counted from the live-update informer's cache when one watches the resource (with impersonation, §7.20, only where the user may list it), else from a metadata-only list; a resource the cluster does not serve counts 0 |
+| POST | `/api/access/review` | `{"checks":[{"verb","group"?,"resource","subresource"?,"namespace"?,"name"?}]}` (1–64) | `{"enforced","user"?,"results":[{"allowed"}]}`: whether the impersonated user may do each (SelfSubjectAccessReview as them, cached 60 s; §7.20). Without impersonation `enforced` is false and every answer is allowed |
 | GET | `/api/resource` | `?key=<catalog key>&ns=&limit=` | generic list of a built-in kind (`configmaps`, `secrets`, `statefulsets`, `ingresses`, `persistentvolumeclaims`, `clusterroles`, …; see `backend/internal/kube/catalog.go`); OpenShift's `routes`, `projects`, `securitycontextconstraints`, `deploymentconfigs`, `buildconfigs`, `builds`, `imagestreams`, `imagestreamtags` (§7.15) list as empty on clusters that do not serve them. The kinds whose API version depends on the Kubernetes release are read at the newest version the cluster serves — `deviceclasses`, `resourceclaims`, `resourceclaimtemplates`, `resourceslices` (`resource.k8s.io` `v1`, `v1beta2`, `v1beta1`), `volumeattributesclasses` (`storage.k8s.io` `v1`, `v1beta1`, `v1alpha1`), `mutatingadmissionpolicies`, `mutatingadmissionpolicybindings` (`admissionregistration.k8s.io` `v1`, `v1beta1`, `v1alpha1`) — and a cluster that serves none of these versions answers `503 capability_unavailable` (reason `resource.not_served`) |
 | GET | `/api/resource/get` | `?key=&ns=&name=` | one object of that kind (`503 capability_unavailable` as for the list) |
 | GET | `/api/yaml` | `?apiVersion=&kind=&ns=&name=&neat=true` | `{"yaml","resourceVersion"}`; without `apiVersion` only the kinds v0.4 knew; `neat` strips server-maintained fields (`resourceVersion` is still returned beside the YAML) |
@@ -319,6 +338,12 @@ to 60. Series answer `MetricPoint[]`.
 | GET | `/api/metrics/cluster` | `?metric=cpu\|memory\|network\|fs&minutes=&source=` | series |
 | GET | `/api/metrics/node` | `?node=&metric=cpu\|memory\|network\|fs&minutes=&source=` | series |
 | GET | `/api/metrics/pod` | `?ns=&pod=&metric=cpu\|memory\|network&minutes=&source=` | series |
+
+On a cluster that impersonates its users (§7.17), cluster and node
+series need the user's `list nodes.metrics.k8s.io`, Pod series `get
+pods.metrics.k8s.io` in the Pod's namespace (else `403 kubernetes` with a
+`kubernetes.forbidden_*` reason): both sources read with KubeBench's
+credential.
 
 A failing Prometheus query is reported as `503 capability_unavailable`;
 only `source=auto` falls back to metrics-server, for CPU and memory. Network
@@ -379,7 +404,7 @@ fields (counts, capacity, requests, limits) are always present.
 | POST | `/api/exec` | exec | `?ns=&pod=&container=&cmd=` | one-shot command (`sh -c`, 20 s, WebSocket with SPDY fallback) → `string[]` (stdout then stderr lines). A non-zero exit still answers `200` with the output (or `command terminated with exit code N`); failing to run the command answers the Kubernetes error (`404`, `403`, `502`, `504` on the time limit) |
 | GET | `/api/exec/ws` | exec | `?ns=&pod=&container=&command=<shell>` | WebSocket terminal (§7.1); audited once as `exec.session` |
 | GET | `/api/logs/stream` | read | `?ns=&pod=&container=&tail=&previous=&timestamps=&sinceSeconds=` or `?ns=&selector=<labels>` (≤ 10 pods) | Server-Sent Events |
-| GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10) |
+| GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10); with impersonation (§7.17) only changes in namespaces the user may list |
 | GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}]}` |
 
 - **Terminal frames.** Client → server text frames
@@ -604,5 +629,7 @@ sign-ins are `auth.signin` rows with `{"source"}` or
 `{"source","reason":"<failure class>"}`, written by the sign-in routes
 themselves), `target` is
 `<kind>/<namespace>/<name>`, `status` the HTTP status and `detail` a short
-JSON object or the refusal. Request bodies are never recorded. See §3.4 of
+JSON object or the refusal. On a cluster that impersonates its users,
+`impersonatedUser` and `impersonatedGroups` say whom the request was sent
+as (§7.17). Request bodies are never recorded. See §3.4 of
 the design for the full rules.

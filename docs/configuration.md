@@ -131,7 +131,50 @@ environment:
   `KUBEBENCH_UPDATE_MODE` once set);
 - which plugins are enabled (Extensions, admins);
 - users, roles, cluster assignments, the cluster inventory with its
-  read-only flag, environment and cloud credentials.
+  read-only flag, environment, cloud credentials and
+  [impersonation settings](#kubernetes-impersonation).
+
+### Kubernetes impersonation
+
+Per cluster, in Clusters > Edit (admins; `impersonation` of `PATCH
+/api/clusters/{id}`): when on, every request a user makes on the cluster
+is sent as that user, so the cluster's RBAC and audit log see them (design
+§7.17, [security](security.md#kubernetes-impersonation-per-user)). Off by
+default.
+
+| Setting | Default | Effect |
+|---|---|---|
+| Send requests as the KubeBench user | off | impersonate every user of the cluster |
+| Prefix for local users (`userPrefix`) | `kubebench:` | local user `alice` is sent as `kubebench:alice` |
+| Prefix for single sign-on users (`externalUserPrefix`) | empty | OIDC and LDAP users are sent under their own name |
+| Prefix for groups (`groupPrefix`) | empty | put before the OIDC and LDAP groups of the user's last sign-in |
+| Send the KubeBench role as a group (`roleGroup`) | off | adds `kubebench:role:viewer`, `…:operator` or `…:admin` |
+| Send the account source (`sourceExtra`) | off | adds the extra field `kubebench.io/source` (`local`, `oidc`, `ldap`) |
+
+Prefixes are at most 64 bytes without spaces and may not start with
+`system:`. The cluster's credential needs the `impersonate` verb on
+`users` and `groups` (and on `userextras/kubebench.io/source` in
+`authentication.k8s.io` with the source), for example:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: kubebench-impersonate}
+rules:
+  - apiGroups: [""]
+    resources: [users]
+    verbs: [impersonate]
+    resourceNames: ["kubebench:alice", "kubebench:bob"]   # or leave out for any user
+  - apiGroups: [""]
+    resources: [groups]
+    verbs: [impersonate]
+```
+
+The Helm chart adds such a role for its ServiceAccount with
+`rbac.impersonation.enabled=true` (`rbac.impersonation.users`, `.groups`
+and `.userExtras` restrict it). Without the permission, users' requests to
+the cluster are refused with "may not impersonate" rather than sent with
+the credential.
 
 Per-user preferences (theme, language, metrics window, auto refresh, live
 updates, keyboard shortcuts, interface scale, editor and terminal fonts,
