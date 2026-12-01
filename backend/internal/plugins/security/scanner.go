@@ -18,12 +18,25 @@ var errBusy = reason.New(reasonBusy, nil)
 // scanner runs at most one scan per cluster at a time and keeps each
 // cluster's last result. A request for the scan that is running waits for
 // it and shares its result, so repeated clicks or several users cost one
-// pass over the cluster.
+// pass over the cluster. With impersonation (§7.17) a scan reads what its
+// user may read, so scans and results are kept per user: one user never
+// sees a report built with another's access.
 type scanner struct {
 	now     func() time.Time
 	mu      sync.Mutex
-	results map[int64]*result
-	running map[int64]*flight
+	results map[scanKey]*result
+	running map[scanKey]*flight
+}
+
+// scanKey is whose scan of which cluster: the runtime's IdentityKey, ""
+// for the stored credential.
+type scanKey struct {
+	cluster  int64
+	identity string
+}
+
+func keyOf(rt *kube.Runtime) scanKey {
+	return scanKey{cluster: rt.Cluster.ID, identity: rt.IdentityKey()}
 }
 
 // flight is a running scan.
@@ -35,20 +48,20 @@ type flight struct {
 }
 
 func newScanner(now func() time.Time) *scanner {
-	return &scanner{now: now, results: map[int64]*result{}, running: map[int64]*flight{}}
+	return &scanner{now: now, results: map[scanKey]*result{}, running: map[scanKey]*flight{}}
 }
 
-// last is the cluster's last scan result, or nil.
-func (s *scanner) last(clusterID int64) *result {
+// last is the last scan result of rt's cluster with rt's access, or nil.
+func (s *scanner) last(rt *kube.Runtime) *result {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.results[clusterID]
+	return s.results[keyOf(rt)]
 }
 
 // run scans rt's cluster with opts, or joins the scan with the same options
 // already running there.
 func (s *scanner) run(ctx context.Context, rt *kube.Runtime, opts ScanOptions) (*result, error) {
-	id := rt.Cluster.ID
+	id := keyOf(rt)
 	s.mu.Lock()
 	if f := s.running[id]; f != nil {
 		s.mu.Unlock()

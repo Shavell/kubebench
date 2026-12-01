@@ -47,7 +47,7 @@ func (p *Plugin) scan(w http.ResponseWriter, r *http.Request, c *plugin.Context)
 // report answers the last report, or null before the cluster's first scan
 // (a state the UI shows, not an error).
 func (p *Plugin) report(w http.ResponseWriter, _ *http.Request, c *plugin.Context) {
-	res := p.scans.last(c.Runtime.Cluster.ID)
+	res := p.scans.last(c.Runtime)
 	if res == nil {
 		plugin.WriteJSON(w, nil)
 		return
@@ -83,7 +83,7 @@ func (p *Plugin) export(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 			reason.New(reason.FieldOneOf, reason.Params{"field": "format", "values": "md, csv"}))
 		return
 	}
-	res := p.scans.last(c.Runtime.Cluster.ID)
+	res := p.scans.last(c.Runtime)
 	if res == nil {
 		plugin.WriteError(w, http.StatusNotFound, plugin.CodeNotFound, errNoReport)
 		return

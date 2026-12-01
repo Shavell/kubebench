@@ -57,6 +57,13 @@ type Capabilities struct {
 // construction and not changed afterwards: the Manager replaces the whole
 // Runtime when the stored cluster record changes. The clients are
 // interfaces so tests can inject fakes (see NewRuntimeForTest).
+//
+// A Runtime either uses the stored credential (the one the Manager
+// caches) or is a user's view of it (ForUser, §7.17): a view has clients
+// that impersonate the user, its own capability probe and access cache,
+// and shares the cluster's background state (discovery, the watch hub,
+// the metrics sampler, Prometheus discovery, cloud detection), which
+// keeps working with the stored credential.
 type Runtime struct {
 	Cluster store.Cluster
 	Config  *rest.Config
@@ -65,21 +72,15 @@ type Runtime struct {
 	Metrics metricsv.Interface
 	Sampler *Sampler
 
-	opts      Options
-	meta      metadata.Interface // object metadata only (live updates)
-	watch     *watch.Hub         // live updates (§7.10); see Watch
-	discovery discovery.CachedDiscoveryInterface
-	mapper    *restmapper.DeferredDiscoveryRESTMapper
-	resetMu   sync.Mutex    // guards lastReset
-	lastReset time.Time     // when retryOnNoMatch last refreshed discovery
-	probed    chan struct{} // closed once the capability probe finished
-	promDone  chan struct{} // closed once Prometheus discovery finished
-	promOnce  sync.Once     // closes promDone
-	stop      chan struct{} // closed by Close; ends Prometheus rediscovery
-	// promLogged is the last "no Prometheus" outcome findProm logged; only
-	// findProm (one goroutine) uses it.
-	promLogged string
-	closeOnce  sync.Once
+	*shared // the cluster's background state, common to all views
+
+	meta     metadata.Interface // object metadata only (counts; the hub's informers use the stored credential's)
+	identity *Identity          // the impersonated user of a view; nil with the stored credential
+	access   *accessCache       // a view's cached access reviews
+
+	capsMu sync.RWMutex
+	caps   Capabilities
+	probed chan struct{} // closed once the capability probe finished
 
 	rawOnce   sync.Once // builds rawClient for RawGet on first use
 	rawClient *http.Client
@@ -89,11 +90,35 @@ type Runtime struct {
 	proxyRT   http.RoundTripper
 	proxyBase *url.URL
 	proxyErr  error
+}
+
+// shared is the state of a cluster connection that does not depend on who
+// uses it: it is built with the stored credential and shared by the
+// runtime and every user's view of it.
+type shared struct {
+	opts      Options
+	watch     *watch.Hub // live updates (§7.10); see Watch
+	discovery discovery.CachedDiscoveryInterface
+	mapper    *restmapper.DeferredDiscoveryRESTMapper
+	resetMu   sync.Mutex    // guards lastReset
+	lastReset time.Time     // when retryOnNoMatch last refreshed discovery
+	promDone  chan struct{} // closed once Prometheus discovery finished
+	promOnce  sync.Once     // closes promDone
+	stop      chan struct{} // closed by Close; ends Prometheus rediscovery
+	// promLogged is the last "no Prometheus" outcome findProm logged; only
+	// findProm (one goroutine) uses it.
+	promLogged string
+	closeOnce  sync.Once
+
+	// views are the users' impersonating views (§7.17); newClients builds
+	// their clients (a variable for tests).
+	views      *viewCache
+	newClients func(*rest.Config) (*clients, error)
+	owner      *Runtime // the runtime with the stored credential
 
 	mu       sync.RWMutex
 	prom     *PromSource
-	promErr  error // why OpenShift monitoring is unusable, when prom is nil
-	caps     Capabilities
+	promErr  error      // why OpenShift monitoring is unusable, when prom is nil
 	platform cloudState // see Cloud
 }
 
@@ -121,6 +146,7 @@ func newRuntime(cluster store.Cluster, opts Options) (*Runtime, error) {
 	}
 	rt := assemble(cluster, config, c.cs, c.dyn, c.meta, c.metrics)
 	rt.opts = opts
+	rt.newClients = clientsFor
 	rt.Sampler.start()
 	go rt.watchProm(rt.stop)
 	go rt.watchCRDs(rt.stop, c.meta)
@@ -180,6 +206,16 @@ func NewRuntimeForTest(cluster store.Cluster, cs kubernetes.Interface, dyn dynam
 	return rt
 }
 
+// SetViewClientsForTest makes ForUser build users' views (§7.17) with
+// the clients build returns for a view's impersonating config, instead of
+// connecting to the cluster.
+func (r *Runtime) SetViewClientsForTest(build func(*rest.Config) (kubernetes.Interface, dynamic.Interface)) {
+	r.newClients = func(config *rest.Config) (*clients, error) {
+		cs, dyn := build(config)
+		return &clients{cs: cs, dyn: dyn, meta: metadata.NewForConfigOrDie(config)}, nil
+	}
+}
+
 // DetectCloudForTest runs cloud detection against the runtime's clients
 // now, as a fresh runtime does in the background.
 func (r *Runtime) DetectCloudForTest() { r.refreshCloud() }
@@ -189,14 +225,12 @@ func (r *Runtime) DetectCloudForTest() { r.refreshCloud() }
 // returns the function that finishes it with caps. Call it before the
 // runtime is used.
 func (r *Runtime) ProbeForTest() (finish func(Capabilities)) {
-	r.mu.Lock()
+	r.capsMu.Lock()
 	r.caps = Capabilities{}
-	r.mu.Unlock()
+	r.capsMu.Unlock()
 	r.probed = make(chan struct{})
 	return func(caps Capabilities) {
-		r.mu.Lock()
-		r.caps = caps
-		r.mu.Unlock()
+		r.setCaps(caps)
 		close(r.probed)
 	}
 }
@@ -225,19 +259,23 @@ func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interfac
 	dyn dynamic.Interface, meta metadata.Interface, metrics metricsv.Interface) *Runtime {
 	cached := memory.NewMemCacheClient(cs.Discovery())
 	rt := &Runtime{
-		Cluster:   cluster,
-		Config:    config,
-		CS:        cs,
-		Dyn:       dyn,
-		meta:      meta,
-		Metrics:   metrics,
-		discovery: cached,
-		mapper:    restmapper.NewDeferredDiscoveryRESTMapper(cached),
-		probed:    make(chan struct{}),
-		promDone:  make(chan struct{}),
-		stop:      make(chan struct{}),
-		platform:  cloudState{done: make(chan struct{})},
+		Cluster: cluster,
+		Config:  config,
+		CS:      cs,
+		Dyn:     dyn,
+		meta:    meta,
+		Metrics: metrics,
+		probed:  make(chan struct{}),
+		shared: &shared{
+			discovery: cached,
+			mapper:    restmapper.NewDeferredDiscoveryRESTMapper(cached),
+			promDone:  make(chan struct{}),
+			stop:      make(chan struct{}),
+			platform:  cloudState{done: make(chan struct{})},
+			views:     newViewCache(),
+		},
 	}
+	rt.owner = rt
 	rt.Sampler = newSampler(rt)
 	rt.watch = watch.NewHub(meta, dyn, rt.resolveTopic, watch.Options{Cluster: cluster.Name})
 	return rt
@@ -245,8 +283,12 @@ func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interfac
 
 // Close stops the runtime's background work and ends its live-update
 // subscriptions. It is safe to call more than once; the clients keep
-// working for requests still holding the runtime.
+// working for requests still holding the runtime. Closing a user's view
+// does nothing: the background work belongs to the runtime.
 func (r *Runtime) Close() {
+	if r.identity != nil {
+		return
+	}
 	r.closeOnce.Do(func() {
 		close(r.stop)
 		r.Sampler.Stop()
@@ -273,9 +315,15 @@ func (r *Runtime) PromProblem() error {
 
 // Caps returns the probed capabilities; all false until WaitProbed returns.
 func (r *Runtime) Caps() Capabilities {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+	r.capsMu.RLock()
+	defer r.capsMu.RUnlock()
 	return r.caps
+}
+
+func (r *Runtime) setCaps(caps Capabilities) {
+	r.capsMu.Lock()
+	r.caps = caps
+	r.capsMu.Unlock()
 }
 
 // WaitProbed blocks until the capability probe finished, or returns ctx's
@@ -368,11 +416,20 @@ func (r *Runtime) probeCapabilities() {
 		LabelSelector: "owner=helm", Limit: 1,
 	})
 	probeNamespaces(ctx, r.CS, &r.Cluster, helmErr == nil, &caps)
+	if r.identity != nil {
+		// A view reports what its user may do; what the cluster serves
+		// is the runtime's finding.
+		log.Printf("[capabilities] cluster=%s user=%s crds=%v helm=%v%v exec=%v%v namespaces=%v",
+			r.Cluster.Name, r.identity.User, caps.CRDs, caps.Helm, caps.HelmNamespaces, caps.Exec, caps.ExecNamespaces,
+			caps.ListNamespaces)
+		if wait(ctx, r.owner.probed) == nil {
+			caps.OptionalResources = r.owner.Caps().OptionalResources
+		}
+		r.setCaps(caps)
+		return
+	}
 	caps.OptionalResources = servedOptional(r.CS.Discovery())
-
-	r.mu.Lock()
-	r.caps = caps
-	r.mu.Unlock()
+	r.setCaps(caps)
 	log.Printf("[capabilities] cluster=%s crds=%v helm=%v%v exec=%v%v namespaces=%v optional=%v",
 		r.Cluster.Name, caps.CRDs, caps.Helm, caps.HelmNamespaces, caps.Exec, caps.ExecNamespaces,
 		caps.ListNamespaces, caps.OptionalResources)
