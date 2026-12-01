@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 
@@ -62,13 +63,7 @@ func servedKinds(d discovery.DiscoveryInterface) (map[string]Kind, error) {
 		if g.Name != Group {
 			continue
 		}
-		versions := []string{g.PreferredVersion.GroupVersion}
-		for _, v := range g.Versions {
-			if v.GroupVersion != g.PreferredVersion.GroupVersion {
-				versions = append(versions, v.GroupVersion)
-			}
-		}
-		for _, gv := range versions {
+		for _, gv := range versionsOf(g) {
 			list, err := d.ServerResourcesForGroupVersion(gv)
 			if apierrors.IsNotFound(err) {
 				continue
@@ -89,6 +84,18 @@ func servedKinds(d discovery.DiscoveryInterface) (map[string]Kind, error) {
 		}
 	}
 	return out, nil
+}
+
+// versionsOf is the order in which a group's versions are read: the
+// preferred version first, then the others as discovery lists them.
+func versionsOf(g metav1.APIGroup) []string {
+	versions := []string{g.PreferredVersion.GroupVersion}
+	for _, v := range g.Versions {
+		if v.GroupVersion != g.PreferredVersion.GroupVersion {
+			versions = append(versions, v.GroupVersion)
+		}
+	}
+	return versions
 }
 
 // ordered returns kinds in the display order of known.
