@@ -2,10 +2,12 @@ package kube
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -147,26 +149,75 @@ func TestCountPaged(t *testing.T) {
 	}
 }
 
-// A node filter is a spec.nodeName field selector on every page, read
-// from the watch cache like the unfiltered list.
-func TestListPodsOnNode(t *testing.T) {
-	cs := fake.NewClientset()
-	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
-	ctx := context.Background()
-	if _, _, err := rt.ListPods(ctx, "", "worker-1", 10); err != nil {
-		t.Fatal(err)
+func TestNodeFieldSelector(t *testing.T) {
+	for _, tc := range []struct{ name, node, want string }{
+		{"no node", "", ""},
+		{"a node", "worker-1", "spec.nodeName=worker-1"},
+		{"a name with selector syntax", "a,b=c", `spec.nodeName=a\,b\=c`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nodeFieldSelector(tc.node); got != tc.want {
+				t.Fatalf("nodeFieldSelector(%q) = %q, want %q", tc.node, got, tc.want)
+			}
+		})
 	}
-	if _, _, err := rt.ListPods(ctx, "shop", "", 0); err != nil {
-		t.Fatal(err)
-	}
-	var selectors []string
-	for _, a := range cs.Actions() {
-		if l, ok := a.(k8stesting.ListAction); ok && l.GetResource().Resource == "pods" {
-			restrictions := l.GetListRestrictions()
-			selectors = append(selectors, restrictions.Fields.String())
+}
+
+// podPages makes pod lists answer in two pages, a then b, and records the
+// options of each list request.
+func podPages(cs *fake.Clientset, a, b corev1.Pod) *[]metav1.ListOptions {
+	var calls []metav1.ListOptions
+	cs.PrependReactor("list", "pods", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		opts := action.(k8stesting.ListActionImpl).ListOptions
+		calls = append(calls, opts)
+		if opts.Continue == "" {
+			return true, &corev1.PodList{ListMeta: metav1.ListMeta{Continue: "page-2"}, Items: []corev1.Pod{a}}, nil
 		}
-	}
-	if want := []string{"spec.nodeName=worker-1", ""}; !slices.Equal(selectors, want) {
-		t.Fatalf("field selectors = %q, want %q", selectors, want)
+		return true, &corev1.PodList{Items: []corev1.Pod{b}}, nil
+	})
+	return &calls
+}
+
+func TestListPods(t *testing.T) {
+	a := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "shop"}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
+	b := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "shop"}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
+	for _, tc := range []struct {
+		name, namespace, node, selector string
+	}{
+		{"every pod", "", "", ""},
+		{"the pods on one node", "", "worker-1", "spec.nodeName=worker-1"},
+		{"the pods of one namespace on one node", "shop", "worker-1", "spec.nodeName=worker-1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := fake.NewClientset()
+			calls := podPages(cs, a, b)
+			rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+
+			pods, cut, err := rt.ListPods(context.Background(), tc.namespace, tc.node, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []PodInfo{MapPod(&a), MapPod(&b)}; !reflect.DeepEqual(pods, want) {
+				t.Fatalf("pods = %+v, want %+v", pods, want)
+			}
+			if cut != nil {
+				t.Fatalf("cut = %+v", cut)
+			}
+			// The selector goes with every page, from the watch cache.
+			want := []metav1.ListOptions{
+				{FieldSelector: tc.selector, ResourceVersion: "0", Limit: listChunk},
+				{FieldSelector: tc.selector, Continue: "page-2", Limit: listChunk},
+			}
+			if !reflect.DeepEqual(*calls, want) {
+				t.Fatalf("list requests = %+v, want %+v", *calls, want)
+			}
+			var namespaces []string
+			for _, action := range cs.Actions() {
+				namespaces = append(namespaces, action.GetNamespace())
+			}
+			if want := []string{tc.namespace, tc.namespace}; !slices.Equal(namespaces, want) {
+				t.Fatalf("namespaces = %q, want %q", namespaces, want)
+			}
+		})
 	}
 }

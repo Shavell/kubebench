@@ -127,3 +127,18 @@ func TestCatalogTypeNotServedIsUnavailable(t *testing.T) {
 		}
 	}
 }
+
+func TestPodList(t *testing.T) {
+	t.Run("200: the pods on one node", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		e.podsOnNodes()
+		e.add(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "agent", Namespace: "default"}, Spec: corev1.PodSpec{NodeName: "worker-1"}})
+
+		rec := e.do(http.MethodGet, "/api/pods?node=worker-1", "bob", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		if got, want := rec.Body.String(), `[{"name":"agent","namespace":"default","status":"","readyContainers":0,"totalContainers":0,"restarts":0,"age":"—","node":"worker-1","podIP":"","labels":{},"containers":[]}]`+"\n"; got != want {
+			t.Fatalf("body = %s, want %s", got, want)
+		}
+	})
+}

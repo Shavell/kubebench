@@ -53,11 +53,7 @@ func (r *Runtime) ListNamespaces(ctx context.Context, limit int) ([]NamespaceInf
 // the API server's watch cache answers from its index): at most limit
 // (0 = all).
 func (r *Runtime) ListPods(ctx context.Context, namespace, node string, limit int) ([]PodInfo, *Truncated, error) {
-	selector := ""
-	if node != "" {
-		selector = fields.OneTermEqualSelector("spec.nodeName", node).String()
-	}
-	items, cut, err := r.selectedPods(ctx, namespace, selector, limit)
+	items, cut, err := r.selectedPods(ctx, namespace, nodeFieldSelector(node), limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -66,6 +62,16 @@ func (r *Runtime) ListPods(ctx context.Context, namespace, node string, limit in
 		out = append(out, MapPod(&items[i]))
 	}
 	return out, cut, nil
+}
+
+// nodeFieldSelector is the field selector of the pods scheduled to node,
+// "" (all pods) when node is "".
+func nodeFieldSelector(node string) string {
+	selector := ""
+	if node != "" {
+		selector = fields.OneTermEqualSelector("spec.nodeName", node).String()
+	}
+	return selector
 }
 
 // ListDeployments lists the Deployments of namespace ("" = all) for a
