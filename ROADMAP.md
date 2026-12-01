@@ -104,6 +104,37 @@ service browser (a frontend plugin on new core proxy routes).
 - A cluster without a working metrics API shows why metrics are
   unavailable instead of zeros, on every metrics view.
 
+## v0.9 (in progress)
+
+### Identity towards the cluster
+
+- **Kubernetes impersonation per user** (opt-in per cluster): requests are
+  made as the signed-in KubeBench user and their groups, so the cluster's
+  own RBAC and audit log see the real user; KubeBench roles stay the outer
+  gate.
+- **RBAC-aware actions**: with impersonation on, buttons follow what the
+  cluster allows the user (exec, changes, Helm) and say why when it does
+  not.
+
+### Networking and policy views
+
+- **Gateway API**: GatewayClasses, Gateways and their routes (HTTP, GRPC
+  and, when served, TLS, TCP and UDP) with per-parent status and links to
+  backend Services.
+- **Admission policies**: ValidatingAdmissionPolicy and
+  MutatingAdmissionPolicy with bindings, Kyverno and Gatekeeper policies
+  with their reports and violations, next to the webhook lists.
+
+### Smaller items
+
+- Built-in kinds of Kubernetes 1.34 and later: Dynamic Resource Allocation
+  (`resource.k8s.io`) and VolumeAttributesClass.
+- Node details read only the node's pods.
+- Cluster-scoped custom resources with a scale subresource can be scaled.
+- An optional Gateway API `HTTPRoute` in the Helm chart.
+- KubeBench records how a kubeconfig was added, so credentials of
+  clusters added by path can be removed.
+
 ## Next (candidates)
 
 Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
@@ -119,8 +150,9 @@ and the limitations documented in [docs/security.md](docs/security.md).
 | Cluster compare | A/B diff of two clusters or namespaces on neat YAML, to find drift between environments | L |
 | Manifest Composer | Form wizards for common resources beyond storage, with templates | L |
 | Several active clusters per user | Side-by-side views instead of switching the one active cluster | L |
-| Gateway API views | First-class Gateway and route pages instead of the generic CRD browser | M |
-| Admission policy views | ValidatingAdmissionPolicy, Kyverno and Gatekeeper policies next to the webhook lists | M |
+| Node shell | Open a shell on a node (a privileged debug pod), admin only and audited like exec | M |
+| Base path | Serve KubeBench under a path prefix (for example `/kubebench`) instead of a host of its own | M |
+| Actions follow the credential's RBAC without impersonation | Disable buttons the stored credential may not use, not only by KubeBench role | M |
 
 ### GitOps
 
@@ -133,7 +165,6 @@ and the limitations documented in [docs/security.md](docs/security.md).
 | Item | Value | Size |
 |---|---|---|
 | Background directory sync | Disable or demote external users between sign-ins when the IdP or directory changes (today roles update at the next sign-in) | M |
-| Kubernetes impersonation per user | Let the cluster's own RBAC and audit see the real KubeBench user | L |
 | NSA/CISA mapping and PDF export | Map the posture checks to the NSA/CISA guide and export a printable report | M |
 | Narrower ambient cloud identity | Limit `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` instead of all or nothing | M |
 | Real-cloud validation of EKS, AKS and GKE sign-in | The in-process token providers are tested against fakes only; confirm them on real clusters | M |
@@ -143,7 +174,6 @@ and the limitations documented in [docs/security.md](docs/security.md).
 
 | Item | Value | Size |
 |---|---|---|
-| Record how a kubeconfig was added | Allow removing credentials of clusters added by path, which is refused today | S |
 | Context-aware discovery | Bound discovery calls so that closing a runtime of an unreachable cluster ends promptly | M |
 | Update checks for private repositories | Accept a token for the GitHub release check, for forks and private mirrors | S |
 | KubeVirt plugin | Manage virtual machines next to containers on clusters running KubeVirt (detected like Argo CD): VirtualMachines and their instances, start, stop, restart, pause and live migration, serial and VNC consoles in a tab, and DataVolumes and disk imports with CDI. Operators and admins only for power and console actions, audited like exec | L |
