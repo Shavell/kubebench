@@ -47,15 +47,24 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	return &u, nil
 }
 
+// passwordCost is bcrypt's work factor for new password hashes.
+var passwordCost = bcrypt.DefaultCost
+
+// UseFastPasswordHashingForTests lowers the bcrypt work factor to its
+// minimum. Tests call it from TestMain: hashing at the default cost
+// dominates the run time of tests that create many users, above all
+// under the race detector. Never call it outside tests.
+func UseFastPasswordHashingForTests() { passwordCost = bcrypt.MinCost }
+
 func hashPassword(password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
 	return string(hash), err
 }
 
 // dummyHash is compared against when a username does not exist, so a
 // failed login takes the same time either way (no user enumeration).
 var dummyHash = sync.OnceValue(func() []byte {
-	hash, _ := bcrypt.GenerateFromPassword([]byte("kubebench-timing-equalizer"), bcrypt.DefaultCost)
+	hash, _ := bcrypt.GenerateFromPassword([]byte("kubebench-timing-equalizer"), passwordCost)
 	return hash
 })
 
