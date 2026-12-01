@@ -60,8 +60,11 @@ type call struct {
 	token   string         // the caller's session token
 	cluster *store.Cluster // the active cluster, on read/write/exec and plugin routes
 	role    string         // the caller's effective role on cluster
-	rt      *kube.Runtime  // the runtime of cluster
-	audit   *auditWriter   // set when the request is audited
+	rt      *kube.Runtime  // the runtime of cluster: the caller's view when it impersonates (§7.17)
+	// identity is whom requests to cluster are sent as when its
+	// impersonation is on (also when the view was refused), else nil.
+	identity *kube.Identity
+	audit    *auditWriter // set when the request is audited
 }
 
 // setAudit refines the audit row of an audited request, e.g. with a target
@@ -238,6 +241,9 @@ func (s *Server) authorize(c *call, level access, p plugin.Plugin) error {
 		if err := browseDenied(c.role, c.cluster); err != nil {
 			return err
 		}
+	}
+	if err := s.impersonate(c); err != nil {
+		return err
 	}
 	if p != nil {
 		if st := s.detect.status(p, c.rt); !st.Available {

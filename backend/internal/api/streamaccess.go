@@ -57,6 +57,11 @@ func (s *Server) stillAllowed(c *call, level access) error {
 	if role == "" {
 		return fail(http.StatusForbidden, plugin.CodeForbidden, reasonAccessLost, reason.Params{"cluster": cluster.Name})
 	}
+	// A stream keeps the identity it was opened as (§7.17): once that is
+	// no longer whom the user's requests would be sent as, it ends.
+	if cluster.Impersonation != c.cluster.Impersonation || (cluster.Impersonation.Enabled && role != c.role) {
+		return fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
+	}
 	if level == accessWrite || level == accessExec {
 		return mutationDenied(role, cluster)
 	}

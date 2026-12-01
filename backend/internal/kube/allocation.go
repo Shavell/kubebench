@@ -69,6 +69,11 @@ type measured struct {
 func (r *Runtime) measureUsage(ctx context.Context, capacity usage) (measured, error) {
 	ctx, cancel := context.WithTimeout(ctx, usageWait)
 	defer cancel()
+	// Both sources read with the stored credential: a user's view (§7.17)
+	// shows the use only to a user who may read node metrics.
+	if err := r.Require(ctx, AccessCheck{Verb: "list", Group: "metrics.k8s.io", Resource: "nodes"}); err != nil {
+		return measured{}, err
+	}
 	used, caps, samplerErr := r.Sampler.latest(ctx)
 	if samplerErr == nil {
 		cpu, _ := pct(used.cpu, caps.cpu)

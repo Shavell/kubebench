@@ -276,7 +276,11 @@ func (r *Runtime) buildView(id *Identity) (*Runtime, error) {
 // permission answers for all groups or values at once).
 func (r *Runtime) mayImpersonate(ctx context.Context, id *Identity) error {
 	check := func(resource, subresource, name string) (bool, error) {
-		return review(ctx, r.CS, authv1.ResourceAttributes{Verb: "impersonate", Resource: resource, Subresource: subresource, Name: name}, "")
+		group := "" // users and groups are core resources
+		if resource == "userextras" {
+			group = "authentication.k8s.io"
+		}
+		return review(ctx, r.CS, authv1.ResourceAttributes{Verb: "impersonate", Group: group, Resource: resource, Subresource: subresource, Name: name}, "")
 	}
 	denied := func(resource, name string) error {
 		return reason.New(reasonImpersonationDenied, reason.Params{"cluster": r.Cluster.Name, "name": name, "resource": resource})

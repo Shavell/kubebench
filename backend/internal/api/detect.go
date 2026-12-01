@@ -9,7 +9,9 @@ import (
 	"kubebench/internal/plugin"
 )
 
-// Detect results are cached per cluster and plugin (§4.6).
+// Detect results are cached per cluster and plugin (§4.6), and per
+// impersonated identity (§7.17): a Detect on a user's view may depend on
+// that user's access (Helm's on their capabilities).
 const (
 	detectTTL     = time.Minute
 	detectTimeout = 10 * time.Second
@@ -18,7 +20,11 @@ const (
 type detectKey struct {
 	clusterID int64
 	pluginID  string
+	identity  string // kube.Runtime.IdentityKey
 }
+
+// maxDetectEntries bounds the cache; beyond it expired entries go.
+const maxDetectEntries = 4096
 
 type detectEntry struct {
 	status  plugin.Status
@@ -43,7 +49,7 @@ func newDetectCache(now func() time.Time) *detectCache {
 // each get the cache's timeout; a result obtained after either ran out is
 // returned but not cached, since it may only reflect a slow cluster.
 func (d *detectCache) status(p plugin.Plugin, rt *kube.Runtime) plugin.Status {
-	key := detectKey{clusterID: rt.Cluster.ID, pluginID: p.Manifest().ID}
+	key := detectKey{clusterID: rt.Cluster.ID, pluginID: p.Manifest().ID, identity: rt.IdentityKey()}
 	d.mu.Lock()
 	entry, ok := d.entries[key]
 	d.mu.Unlock()
@@ -56,6 +62,13 @@ func (d *detectCache) status(p plugin.Plugin, rt *kube.Runtime) plugin.Status {
 	st := p.Detect(ctx, rt)
 	if probed && ctx.Err() == nil {
 		d.mu.Lock()
+		if len(d.entries) >= maxDetectEntries {
+			for k, e := range d.entries {
+				if !d.now().Before(e.expires) {
+					delete(d.entries, k)
+				}
+			}
+		}
 		d.entries[key] = detectEntry{status: st, expires: d.now().Add(detectTTL)}
 		d.mu.Unlock()
 	}

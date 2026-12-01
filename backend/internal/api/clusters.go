@@ -51,6 +51,9 @@ type clusterView struct {
 	// AllowedNamespaces is the admin's namespace list for credentials
 	// that cannot list namespaces (§7.16); [] = detected.
 	AllowedNamespaces []string `json:"allowedNamespaces"`
+	// Impersonation are the cluster's impersonation settings (§7.17);
+	// admins only.
+	Impersonation *store.Impersonation `json:"impersonation,omitempty"`
 }
 
 func describeCluster(uc *store.UserCluster, activeID *int64) clusterView {
@@ -105,6 +108,11 @@ func (s *Server) handleListClusters(w http.ResponseWriter, _ *http.Request, c *c
 			view.CloudAuth = cloudAuthOf(cluster)
 			view.CloudCredentials = cloudauth.ProviderOf(cluster.Credentials)
 			view.Origin = cluster.Origin
+			settings := cluster.Impersonation
+			if settings == (store.Impersonation{}) {
+				settings.UserPrefix = store.DefaultImpersonationUserPrefix // what enabling it starts with
+			}
+			view.Impersonation = &settings
 		}
 		out = append(out, view)
 	}
@@ -126,6 +134,8 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		// The namespaces the UI offers when the credential cannot list
 		// them (§7.16).
 		AllowedNamespaces []string `json:"allowedNamespaces"`
+		// Impersonation settings (§7.17); off when absent.
+		Impersonation json.RawMessage `json:"impersonation"`
 	}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		if err := decodeJSON(w, r, &body); err != nil {
@@ -149,6 +159,17 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		return
 	}
 	cluster := store.Cluster{Name: body.Name, Context: body.Context, AllowedNamespaces: store.JoinNamespaces(allowed)}
+	settings, err := decodeImpersonation(body.Impersonation)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if settings != nil {
+		if cluster.Impersonation, err = settings.apply(store.Impersonation{}); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
 	switch {
 	case body.Content != "":
 		cluster.Source, cluster.Origin, cluster.Kubeconfig = store.SourceKubeconfig, store.OriginPasted, body.Content
@@ -175,6 +196,9 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		return
 	}
 	audit := map[string]string{"source": cluster.Source, "origin": cluster.Origin}
+	if cluster.Impersonation.Enabled {
+		audit["impersonation"] = "on"
+	}
 	c.setAudit("", auditJSON(audit))
 
 	if cluster.Source == store.SourceKubeconfig {
@@ -382,6 +406,9 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 		Credentials json.RawMessage `json:"credentials"`
 		// Replaces the allowed namespaces (§7.16); [] clears them.
 		AllowedNamespaces *[]string `json:"allowedNamespaces"`
+		// Changes the impersonation settings (§7.17); absent fields keep
+		// their value.
+		Impersonation json.RawMessage `json:"impersonation"`
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, err)
@@ -404,6 +431,15 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 		allowed, err := normalizeNamespaces(*body.AllowedNamespaces)
 		update.AllowedNamespaces, changes["allowedNamespaces"], namespacesErr = &allowed, allowed, err
 	}
+	var impersonationErr error
+	if settings, err := decodeImpersonation(body.Impersonation); err != nil {
+		impersonationErr = err
+		changes["impersonation"] = "invalid"
+	} else if settings != nil {
+		next, err := settings.apply(cluster.Impersonation)
+		update.Impersonation, impersonationErr = &next, err
+		changes["impersonation"] = next // settings only, no secrets
+	}
 	credentials, removeCredentials, credErr := decodeCredentials(body.Credentials, cluster)
 	switch {
 	case credentials != "":
@@ -424,6 +460,10 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 	}
 	if namespacesErr != nil {
 		writeErr(w, namespacesErr)
+		return
+	}
+	if impersonationErr != nil {
+		writeErr(w, impersonationErr)
 		return
 	}
 	if update.Name != nil {

@@ -65,9 +65,11 @@ var pluginLevels = map[plugin.Access]access{
 // auditFunc is plugin.Context.Audit: extra rows, not tied to a response.
 func (s *Server) auditFunc(c *call) func(action, target, detail string) {
 	return func(action, target, detail string) {
-		s.writeAudit(store.AuditEntry{
+		e := store.AuditEntry{
 			Username: c.user.Username, Cluster: c.clusterName(),
 			Action: action, Target: target, Detail: detail,
-		})
+		}
+		c.auditIdentity(&e)
+		s.writeAudit(e)
 	}
 }

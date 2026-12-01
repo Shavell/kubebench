@@ -7,7 +7,8 @@
     "path_slash": "{{field}}: muss mit / beginnen",
     "resource_required": "{{field}}: ist erforderlich (oder path, für eine Nicht-Ressourcen-URL)",
     "review_rate": "Höchstens {{max}} Zugriffsprüfungen pro Minute; versuchen Sie es in {{wait}} erneut",
-    "subject_kind": "{{field}}: muss User, Group oder ServiceAccount sein, nicht \"{{kind}}\""
+    "subject_kind": "{{field}}: muss User, Group oder ServiceAccount sein, nicht \"{{kind}}\"",
+    "too_many_checks": "Eine Zugriffsprüfung umfasst 1 bis {{max}} Prüfungen"
   },
   "admission": {
     "invalid_namespace": "„{{value}}“ ist kein gültiger Namespace-Name",
@@ -214,6 +215,14 @@
     "upload_invalid": "Ungültiges Chart: {{detail}}",
     "upload_not_found": "Der Upload {{id}} existiert nicht oder ist abgelaufen; laden Sie das Chart erneut hoch",
     "upload_version": "Ein hochgeladenes Chart hat seine eigene Version; chart.version muss leer sein"
+  },
+  "impersonation": {
+    "changed": "Die Impersonation-Einstellungen von Cluster {{cluster}} oder Ihre Rolle darauf haben sich geändert",
+    "check_failed": "Es lässt sich nicht prüfen, ob die gespeicherte Anmeldung von Cluster {{cluster}} {{user}} imitieren darf: {{detail}}",
+    "invalid_prefix": "{{field}} \"{{value}}\" ist kein gültiges Präfix: {{detail}}",
+    "invalid_settings": "Ungültige Impersonation-Einstellungen: {{detail}}",
+    "not_permitted": "Für Cluster {{cluster}} ist Impersonation aktiviert, aber seine gespeicherte Anmeldung darf {{resource}} \"{{name}}\" nicht imitieren; erteilen Sie ihr das Verb impersonate auf {{resource}}",
+    "reserved_user": "KubeBench imitiert den Kubernetes-Benutzer \"{{user}}\" nicht: Namen, die mit system: beginnen, gehören dem Cluster selbst"
   },
   "kubernetes": {
     "forbidden": "{{detail}}",

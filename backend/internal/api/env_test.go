@@ -16,7 +16,9 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
@@ -63,6 +65,9 @@ type testEnv struct {
 	// apiServer, when set before a runtime is built, is the URL raw
 	// requests (the /api/k8s passthrough) go to.
 	apiServer string
+	// viewClients, when set before a runtime is built, builds the clients
+	// of users' impersonating views (§7.17).
+	viewClients func(*rest.Config) (kubernetes.Interface, dynamic.Interface)
 }
 
 func newTestEnv(t *testing.T, env map[string]string, plugins ...plugin.Plugin) *testEnv {
@@ -105,6 +110,9 @@ func newTestEnv(t *testing.T, env map[string]string, plugins ...plugin.Plugin) *
 		rt := kube.NewRuntimeForTest(c, cs, dyn)
 		if e.apiServer != "" {
 			rt.Config = &rest.Config{Host: e.apiServer}
+		}
+		if e.viewClients != nil {
+			rt.SetViewClientsForTest(e.viewClients)
 		}
 		return rt, nil
 	})

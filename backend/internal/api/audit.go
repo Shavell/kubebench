@@ -142,14 +142,16 @@ func (a *auditWriter) finish() {
 			}
 		}
 		for _, d := range append([]string{detail}, a.more...) {
-			a.s.writeAudit(store.AuditEntry{
+			e := store.AuditEntry{
 				Username: a.c.user.Username,
 				Cluster:  a.c.clusterName(),
 				Action:   a.action,
 				Target:   a.target,
 				Status:   status,
 				Detail:   d,
-			})
+			}
+			a.c.auditIdentity(&e)
+			a.s.writeAudit(e)
 		}
 	})
 }
