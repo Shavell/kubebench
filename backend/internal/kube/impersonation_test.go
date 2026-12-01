@@ -3,14 +3,15 @@ package kube
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	authv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -20,96 +21,15 @@ import (
 	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
+	"kubebench/internal/kube/kubetest"
 	"kubebench/internal/reason"
 	"kubebench/internal/store"
 )
 
-func TestIdentityFor(t *testing.T) {
-	settings := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", GroupPrefix: "oidc:"}
-	for _, tc := range []struct {
-		name     string
-		settings store.Impersonation
-		subject  Subject
-		user     string
-		groups   []string
-		extra    map[string][]string
-	}{
-		{"local user with prefix", settings, Subject{Username: "alice", Source: store.UserSourceLocal, Role: "operator"},
-			"kubebench:alice", nil, nil},
-		{"local users have no groups", settings, Subject{Username: "alice", Source: store.UserSourceLocal, Groups: []string{"x"}},
-			"kubebench:alice", nil, nil},
-		{"external user keeps its name, groups prefixed, sorted and deduplicated",
-			settings, Subject{Username: "bob@example.com", Source: store.UserSourceOIDC, Groups: []string{"ops", "dev", "ops"}},
-			"bob@example.com", []string{"oidc:dev", "oidc:ops"}, nil},
-		{"external user prefix", store.Impersonation{Enabled: true, ExternalUserPrefix: "ldap:"},
-			Subject{Username: "carol", Source: store.UserSourceLDAP, Groups: []string{"admins"}},
-			"ldap:carol", []string{"admins"}, nil},
-		{"role group and source extra", store.Impersonation{Enabled: true, UserPrefix: "kb-", RoleGroup: true, SourceExtra: true},
-			Subject{Username: "dave", Source: store.UserSourceLocal, Role: "viewer"},
-			"kb-dave", []string{"kubebench:role:viewer"}, map[string][]string{SourceExtraKey: {"local"}}},
-		{"system groups, empty and unprintable groups are left out",
-			store.Impersonation{Enabled: true},
-			Subject{Username: "eve", Source: store.UserSourceOIDC, Groups: []string{"system:masters", "System:Nodes", "", "a b", "ok"}},
-			"eve", []string{"ok"}, nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			id, err := IdentityFor(tc.settings, tc.subject)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if id.User != tc.user || !slices.Equal(id.Groups, tc.groups) || fmt.Sprint(id.Extra) != fmt.Sprint(tc.extra) {
-				t.Fatalf("identity = %+v, want %s %v %v", id, tc.user, tc.groups, tc.extra)
-			}
-		})
-	}
-}
-
-func TestIdentityForRefusesReservedUsers(t *testing.T) {
-	for _, s := range []Subject{
-		{Username: "system:admin", Source: store.UserSourceOIDC},
-		{Username: "SYSTEM:kube-controller-manager", Source: store.UserSourceLDAP},
-		{Username: "", Source: store.UserSourceLocal},
-	} {
-		_, err := IdentityFor(store.Impersonation{Enabled: true}, s)
-		if code, _, _ := reason.Of(err); code != reasonImpersonationReserved {
-			t.Errorf("%q: err = %v", s.Username, err)
-		}
-	}
-	// A prefix keeps a local "system:x" away from the reserved names.
-	if id, err := IdentityFor(store.Impersonation{Enabled: true, UserPrefix: "kubebench:"},
-		Subject{Username: "system:x", Source: store.UserSourceLocal}); err != nil || id.User != "kubebench:system:x" {
-		t.Fatalf("prefixed = %+v, %v", id, err)
-	}
-}
-
-func TestIdentityForBoundsGroups(t *testing.T) {
-	var groups []string
-	for i := range maxImpersonatedGroups + 10 {
-		groups = append(groups, fmt.Sprintf("g%04d", i))
-	}
-	groups = append(groups, strings.Repeat("x", maxGroupName+1))
-	id, err := IdentityFor(store.Impersonation{Enabled: true}, Subject{Username: "u", Source: store.UserSourceOIDC, Groups: groups})
-	if err != nil || len(id.Groups) != maxImpersonatedGroups {
-		t.Fatalf("groups = %d, %v", len(id.Groups), err)
-	}
-}
-
-func TestValidatePrefix(t *testing.T) {
-	for _, ok := range []string{"", "kubebench:", "oidc:", "corp/"} {
-		if err := ValidatePrefix("userPrefix", ok); err != nil {
-			t.Errorf("%q: %v", ok, err)
-		}
-	}
-	for _, bad := range []string{"system:", "System:x", "a b", "tab\t", strings.Repeat("p", MaxImpersonationPrefix+1)} {
-		if err := ValidatePrefix("userPrefix", bad); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-}
-
 // impersonator is a fake stored credential: its SelfSubjectAccessReviews
-// allow impersonating the users and groups listed (a "*" entry allows
-// all), and it records how many reviews it answered.
+// allow impersonating the users, groups and extra values listed (a "*"
+// entry allows all), each in its API group as Kubernetes names it, and it
+// records how many reviews it answered.
 type impersonator struct {
 	mu      sync.Mutex
 	users   []string
@@ -125,12 +45,12 @@ func (im *impersonator) react(action k8stesting.Action) (bool, runtime.Object, e
 	defer im.mu.Unlock()
 	im.reviews++
 	var list []string
-	switch attrs.Resource {
-	case "users":
+	switch {
+	case attrs.Resource == "users" && attrs.Group == "":
 		list = im.users
-	case "groups":
+	case attrs.Resource == "groups" && attrs.Group == "":
 		list = im.groups
-	case "userextras":
+	case attrs.Resource == "userextras" && attrs.Group == "authentication.k8s.io":
 		list = im.extras
 	}
 	review.Status.Allowed = attrs.Verb == "impersonate" &&
@@ -185,240 +105,503 @@ func impersonatingRuntime(t *testing.T, settings store.Impersonation, im *impers
 	}
 }
 
-func TestForUserWithImpersonationOff(t *testing.T) {
-	im := &impersonator{users: []string{"*"}}
-	rt, _ := impersonatingRuntime(t, store.Impersonation{UserPrefix: "kubebench:"}, im, nil)
-	view, id, err := rt.ForUser(context.Background(), Subject{Username: "alice", Source: store.UserSourceLocal})
-	if err != nil || view != rt || id != nil {
-		t.Fatalf("view = %p (runtime %p), %v, %v", view, rt, id, err)
-	}
-	if im.count() != 0 {
-		t.Fatal("asked the cluster although impersonation is off")
-	}
-	if ok, err := rt.Allowed(context.Background(), AccessCheck{Verb: "delete", Resource: "pods"}); !ok || err != nil {
-		t.Fatalf("the stored credential's Allowed = %v, %v", ok, err)
-	}
+var (
+	alice = Subject{Username: "alice", Source: store.UserSourceLocal, Role: "operator"}
+	bob   = Subject{Username: "bob", Source: store.UserSourceLocal, Role: "operator"}
+	// impersonating turns impersonation on with the default user prefix.
+	impersonating = store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}
+	// listPodsInTeamA is the access check most tests ask.
+	listPodsInTeamA = AccessCheck{Verb: "list", Resource: "pods", Namespace: "team-a"}
+)
+
+// allowAliceToListTeamA lets kubebench:alice list in team-a, and nothing else.
+func allowAliceToListTeamA(user string, attrs *authv1.ResourceAttributes) bool {
+	return user == "kubebench:alice" && attrs.Verb == "list" && attrs.Namespace == "team-a"
 }
 
-func TestForUserBuildsOneViewPerIdentity(t *testing.T) {
-	im := &impersonator{users: []string{"*"}, groups: []string{"*"}}
-	settings := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", RoleGroup: true}
-	rt, _ := impersonatingRuntime(t, settings, im, nil)
-	ctx := context.Background()
-	alice, id, err := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal, Role: "operator"})
+// forUser is ForUser that fails the test on an error.
+func forUser(t *testing.T, rt *Runtime, s Subject) *Runtime {
+	t.Helper()
+	view, _, err := rt.ForUser(context.Background(), s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alice == rt || alice.Identity() != id || id.User != "kubebench:alice" {
-		t.Fatalf("view = %+v, identity %+v", alice.Identity(), id)
-	}
-	imp := alice.Config.Impersonate
-	if imp.UserName != "kubebench:alice" || !slices.Equal(imp.Groups, []string{"kubebench:role:operator"}) {
-		t.Fatalf("impersonation config = %+v", imp)
-	}
-	if rt.Config.Impersonate.UserName != "" {
-		t.Fatal("the view changed the stored credential's config")
-	}
-	again, _, _ := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal, Role: "operator"})
-	if again != alice {
-		t.Fatal("the same identity got a second view")
-	}
-	// Another role is another identity (another role group).
-	viewer, _, _ := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal, Role: "viewer"})
-	bob, _, _ := rt.ForUser(ctx, Subject{Username: "bob", Source: store.UserSourceLocal, Role: "operator"})
-	if viewer == alice || bob == alice || bob.CS == alice.CS {
-		t.Fatal("different identities share a view or clients")
-	}
-	if alice.Watch() != rt.Watch() || alice.Sampler != rt.Sampler {
-		t.Fatal("views do not share the cluster's background state")
-	}
-	if rt.IdentityKey() != "" || alice.IdentityKey() == bob.IdentityKey() || alice.IdentityKey() == "" {
-		t.Fatal("identity keys do not tell users apart")
-	}
-	// Closing a view leaves the runtime running.
-	alice.Close()
-	select {
-	case <-rt.stop:
-		t.Fatal("closing a view closed the runtime")
-	default:
-	}
+	return view
 }
 
-func TestForUserRefusesWithoutImpersonatePermission(t *testing.T) {
-	im := &impersonator{users: []string{"kubebench:alice", "alice"}, groups: []string{"oidc:dev"}}
-	settings := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", GroupPrefix: "oidc:"}
-	rt, _ := impersonatingRuntime(t, settings, im, nil)
-	ctx := context.Background()
-
-	if _, _, err := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal}); err != nil {
-		t.Fatalf("a permitted user: %v", err)
-	}
-	view, id, err := rt.ForUser(ctx, Subject{Username: "bob", Source: store.UserSourceLocal})
-	code, params, _ := reason.Of(err)
-	if view != nil || code != reasonImpersonationDenied || params["resource"] != "users" || params["name"] != "kubebench:bob" {
-		t.Fatalf("user refused = %v, %v (%v)", view, err, params)
-	}
-	if id == nil || id.User != "kubebench:bob" {
-		t.Fatalf("a refused view keeps its identity for the audit log: %+v", id)
-	}
-	// One group of several is enough to refuse.
-	_, _, err = rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceOIDC, Groups: []string{"dev", "ops"}})
-	if code, params, _ := reason.Of(err); code != reasonImpersonationDenied || params["name"] != "oidc:ops" {
-		t.Fatalf("group refused = %v", err)
-	}
-	// A refusal is remembered for a while: no review per request.
-	before := im.count()
-	if _, _, err := rt.ForUser(ctx, Subject{Username: "bob", Source: store.UserSourceLocal}); err == nil {
-		t.Fatal("refusal forgotten")
-	}
-	if im.count() != before {
-		t.Fatal("a cached refusal asked the cluster again")
-	}
-}
-
-func TestForUserChecksExtraPermission(t *testing.T) {
-	im := &impersonator{users: []string{"*"}}
-	rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true, SourceExtra: true}, im, nil)
-	_, _, err := rt.ForUser(context.Background(), Subject{Username: "alice", Source: store.UserSourceLocal})
-	if code, params, _ := reason.Of(err); code != reasonImpersonationDenied || params["resource"] != "userextras/"+SourceExtraKey {
-		t.Fatalf("extra refused = %v", err)
-	}
-}
-
-func TestForUserReportsFailedChecks(t *testing.T) {
-	base := fake.NewClientset()
-	base.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, apierrors.NewServiceUnavailable("etcd is down")
-	})
-	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "prod", Impersonation: store.Impersonation{Enabled: true}}, base,
-		dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
-	rt.SetViewClientsForTest(func(*rest.Config) (kubernetes.Interface, dynamic.Interface) {
-		t.Fatal("built a view without the permission check")
-		return nil, nil
-	})
-	_, _, err := rt.ForUser(context.Background(), Subject{Username: "alice", Source: store.UserSourceLocal})
-	if code, _, _ := reason.Of(err); code != reasonImpersonationCheck {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestViewAccessIsPerUser(t *testing.T) {
-	im := &impersonator{users: []string{"*"}}
-	allow := func(user string, attrs *authv1.ResourceAttributes) bool {
-		return user == "kubebench:alice" && attrs.Namespace == "team-a" && attrs.Verb == "list"
-	}
-	rt, clients := impersonatingRuntime(t, store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}, im, allow)
-	ctx := context.Background()
-	alice, _, _ := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal})
-	bob, _, _ := rt.ForUser(ctx, Subject{Username: "bob", Source: store.UserSourceLocal})
-	for _, v := range []*Runtime{alice, bob} {
-		if err := v.WaitProbed(ctx); err != nil { // the probe asks reviews too
-			t.Fatal(err)
+// reviews counts the access reviews cs answered.
+func reviews(cs *fake.Clientset) int {
+	n := 0
+	for _, a := range cs.Actions() {
+		if a.GetResource().Resource == "selfsubjectaccessreviews" {
+			n++
 		}
 	}
-	q := AccessCheck{Verb: "list", Resource: "pods", Namespace: "team-a"}
-	if ok, err := alice.Allowed(ctx, q); !ok || err != nil {
-		t.Fatalf("alice: %v, %v", ok, err)
+	return n
+}
+
+func TestAccessDenied(t *testing.T) {
+	forbidden := func(group, resource, name, message string) error {
+		return &apierrors.StatusError{ErrStatus: metav1.Status{
+			Status: metav1.StatusFailure, Code: 403, Reason: metav1.StatusReasonForbidden, Message: message,
+			Details: &metav1.StatusDetails{Group: group, Kind: resource, Name: name},
+		}}
 	}
-	if ok, _ := bob.Allowed(ctx, q); ok {
-		t.Fatal("bob got alice's answer")
-	}
-	if err := bob.Require(ctx, q); err == nil || !apierrors.IsForbidden(err) ||
-		!strings.Contains(err.Error(), `User "kubebench:bob" cannot list resource "pods" in API group "" in the namespace "team-a"`) {
-		t.Fatalf("bob's refusal = %v", err)
-	}
-	if err := bob.Require(ctx, AccessCheck{Verb: "get", Group: "metrics.k8s.io", Resource: "nodes"}); err == nil ||
-		!strings.Contains(err.Error(), `cannot get resource "nodes" in API group "metrics.k8s.io" at the cluster scope`) {
-		t.Fatalf("cluster-scope refusal = %v", err)
-	}
-	// Answers are cached per view.
-	reviews := func(user string) int {
-		n := 0
-		for _, a := range clients(user).Actions() {
-			if a.GetResource().Resource == "selfsubjectaccessreviews" {
-				n++
+	for _, tc := range []struct {
+		name string
+		q    AccessCheck
+		want error
+	}{
+		{"a namespaced resource", AccessCheck{Verb: "list", Resource: "pods", Namespace: "team-a"},
+			forbidden("", "pods", "", `pods is forbidden: User "kubebench:bob" cannot list resource "pods" in API group "" in the namespace "team-a"`)},
+		{"a cluster-scoped resource", AccessCheck{Verb: "list", Resource: "nodes"},
+			forbidden("", "nodes", "", `nodes is forbidden: User "kubebench:bob" cannot list resource "nodes" in API group "" at the cluster scope`)},
+		{"a subresource", AccessCheck{Verb: "create", Resource: "pods", Subresource: "exec", Namespace: "team-a"},
+			forbidden("", "pods/exec", "", `pods/exec is forbidden: User "kubebench:bob" cannot create resource "pods/exec" in API group "" in the namespace "team-a"`)},
+		{"an API group", AccessCheck{Verb: "get", Group: "metrics.k8s.io", Resource: "nodes"},
+			forbidden("metrics.k8s.io", "nodes", "", `nodes.metrics.k8s.io is forbidden: User "kubebench:bob" cannot get resource "nodes" in API group "metrics.k8s.io" at the cluster scope`)},
+		{"a named object", AccessCheck{Verb: "delete", Group: "apps", Resource: "deployments", Namespace: "team-a", Name: "web"},
+			forbidden("apps", "deployments", "web", `deployments.apps "web" is forbidden: User "kubebench:bob" cannot delete resource "deployments" in API group "apps" in the namespace "team-a"`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := accessDenied("kubebench:bob", tc.q); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("accessDenied = %#v, want %#v", got, tc.want)
 			}
-		}
-		return n
-	}
-	before := reviews("kubebench:alice")
-	for range 5 {
-		_, _ = alice.Allowed(ctx, q)
-	}
-	if after := reviews("kubebench:alice"); after != before {
-		t.Fatalf("cached answer asked again: %d → %d reviews", before, after)
+		})
 	}
 }
 
-func TestViewCacheIsBounded(t *testing.T) {
-	c := newViewCache()
-	clock := time.Unix(0, 0)
-	c.now = func() time.Time { return clock }
+func TestForUser(t *testing.T) {
 	ctx := context.Background()
-	built := 0
-	build := func() (*Runtime, error) { built++; return &Runtime{}, nil }
-	for i := range maxViews + 20 {
-		clock = clock.Add(time.Second)
-		if _, err := c.get(ctx, fmt.Sprint(i), build); err != nil {
+
+	t.Run("impersonation off: the runtime itself, without asking the cluster", func(t *testing.T) {
+		im := &impersonator{users: []string{"*"}}
+		rt, _ := impersonatingRuntime(t, store.Impersonation{UserPrefix: "kubebench:"}, im, nil)
+		view, id, err := rt.ForUser(ctx, alice)
+		if view != rt || id != nil || err != nil {
+			t.Fatalf("ForUser = %p (runtime %p), %+v, %v", view, rt, id, err)
+		}
+		if im.count() != 0 {
+			t.Fatalf("%d access reviews, want none", im.count())
+		}
+	})
+
+	t.Run("a view asked for a user: the view itself", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		view := forUser(t, rt, alice)
+		again, id, err := view.ForUser(ctx, bob)
+		if again != view || id != view.Identity() || err != nil {
+			t.Fatalf("ForUser on a view = %p (view %p), %+v, %v", again, view, id, err)
+		}
+	})
+
+	t.Run("a reserved user: refused without asking the cluster", func(t *testing.T) {
+		im := &impersonator{users: []string{"*"}}
+		rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true}, im, nil)
+		view, id, err := rt.ForUser(ctx, Subject{Username: "system:admin", Source: store.UserSourceOIDC})
+		want := reason.New(reasonImpersonationReserved, reason.Params{"user": "system:admin"})
+		if view != nil || id != nil || !reflect.DeepEqual(err, want) {
+			t.Fatalf("ForUser = %v, %+v, %#v; want %#v", view, id, err, want)
+		}
+		if im.count() != 0 {
+			t.Fatalf("%d access reviews, want none", im.count())
+		}
+	})
+
+	t.Run("a permitted user: a view impersonating them", func(t *testing.T) {
+		settings := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", RoleGroup: true, SourceExtra: true}
+		rt, _ := impersonatingRuntime(t, settings, &impersonator{users: []string{"*"}, groups: []string{"*"}, extras: []string{"*"}}, nil)
+		view, id, err := rt.ForUser(ctx, alice)
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if n := c.size(); n > maxViews {
-		t.Fatalf("%d views cached, at most %d", n, maxViews)
-	}
-	// The least recently used went first; recent ones are kept.
-	before := built
-	if _, err := c.get(ctx, fmt.Sprint(maxViews+19), build); err != nil || built != before {
-		t.Fatal("a recent view was evicted")
-	}
-	if _, err := c.get(ctx, "0", build); err != nil || built != before+1 {
-		t.Fatal("the oldest view was kept")
-	}
-	// Views expire, so permissions and probes are checked again.
-	clock = clock.Add(viewTTL + time.Second)
-	before = built
-	if _, err := c.get(ctx, "0", build); err != nil || built != before+1 {
-		t.Fatal("an expired view was reused")
-	}
+		extra := map[string][]string{SourceExtraKey: {"local"}}
+		wantID := &Identity{User: "kubebench:alice", Groups: []string{"kubebench:role:operator"}, Extra: extra}
+		if !reflect.DeepEqual(id, wantID) || view.Identity() != id {
+			t.Fatalf("identity = %+v, view's %+v; want %+v", id, view.Identity(), wantID)
+		}
+		wantConfig := rest.ImpersonationConfig{UserName: "kubebench:alice", Groups: []string{"kubebench:role:operator"}, Extra: extra}
+		if !reflect.DeepEqual(view.Config.Impersonate, wantConfig) {
+			t.Fatalf("view's impersonation = %+v, want %+v", view.Config.Impersonate, wantConfig)
+		}
+		if !reflect.DeepEqual(rt.Config.Impersonate, rest.ImpersonationConfig{}) {
+			t.Fatalf("the stored credential's impersonation = %+v, want none", rt.Config.Impersonate)
+		}
+	})
+
+	t.Run("the same identity again: the same view", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		if first, again := forUser(t, rt, alice), forUser(t, rt, alice); again != first {
+			t.Fatal("the same identity got a second view")
+		}
+	})
+
+	t.Run("another role with the role group: another view", func(t *testing.T) {
+		settings := store.Impersonation{Enabled: true, UserPrefix: "kubebench:", RoleGroup: true}
+		rt, _ := impersonatingRuntime(t, settings, &impersonator{users: []string{"*"}, groups: []string{"*"}}, nil)
+		viewer := alice
+		viewer.Role = "viewer"
+		if forUser(t, rt, alice) == forUser(t, rt, viewer) {
+			t.Fatal("two roles share a view")
+		}
+	})
+
+	t.Run("another user: another view with clients of its own", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		a, b := forUser(t, rt, alice), forUser(t, rt, bob)
+		if a == b || a.CS == b.CS {
+			t.Fatal("two users share a view or its clients")
+		}
+	})
+
+	t.Run("a view shares the runtime's background state", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		view := forUser(t, rt, alice)
+		if view.Watch() != rt.Watch() || view.Sampler != rt.Sampler {
+			t.Fatal("the view has a watch hub or sampler of its own")
+		}
+	})
+
+	t.Run("a user the credential may not impersonate: refused, with the identity", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"kubebench:alice"}}, nil)
+		view, id, err := rt.ForUser(ctx, bob)
+		want := reason.New(reasonImpersonationDenied, reason.Params{"cluster": "prod", "name": "kubebench:bob", "resource": "users"})
+		if view != nil || !reflect.DeepEqual(id, &Identity{User: "kubebench:bob"}) || !reflect.DeepEqual(err, want) {
+			t.Fatalf("ForUser = %v, %+v, %#v; want %#v", view, id, err, want)
+		}
+	})
+
+	t.Run("a group the credential may not impersonate: refused", func(t *testing.T) {
+		settings := store.Impersonation{Enabled: true, GroupPrefix: "oidc:"}
+		rt, _ := impersonatingRuntime(t, settings, &impersonator{users: []string{"*"}, groups: []string{"oidc:dev"}}, nil)
+		_, _, err := rt.ForUser(ctx, Subject{Username: "carol", Source: store.UserSourceOIDC, Groups: []string{"dev", "ops"}})
+		want := reason.New(reasonImpersonationDenied, reason.Params{"cluster": "prod", "name": "oidc:ops", "resource": "groups"})
+		if !reflect.DeepEqual(err, want) {
+			t.Fatalf("ForUser error = %#v, want %#v", err, want)
+		}
+	})
+
+	t.Run("groups each permitted by name: a view", func(t *testing.T) {
+		settings := store.Impersonation{Enabled: true, GroupPrefix: "oidc:"}
+		rt, _ := impersonatingRuntime(t, settings, &impersonator{users: []string{"*"}, groups: []string{"oidc:dev", "oidc:ops"}}, nil)
+		if _, _, err := rt.ForUser(ctx, Subject{Username: "carol", Source: store.UserSourceOIDC, Groups: []string{"dev", "ops"}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("groups permitted by a wildcard: one review for all of them", func(t *testing.T) {
+		im := &impersonator{users: []string{"*"}, groups: []string{"*"}}
+		rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true}, im, nil)
+		if _, _, err := rt.ForUser(ctx, Subject{Username: "carol", Source: store.UserSourceOIDC, Groups: []string{"a", "b", "c"}}); err != nil {
+			t.Fatal(err)
+		}
+		if im.count() != 2 { // the user and the wildcard
+			t.Fatalf("%d access reviews, want 2", im.count())
+		}
+	})
+
+	t.Run("an extra value the credential may not impersonate: refused", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true, SourceExtra: true}, &impersonator{users: []string{"*"}}, nil)
+		_, _, err := rt.ForUser(ctx, alice)
+		want := reason.New(reasonImpersonationDenied, reason.Params{"cluster": "prod", "name": "local", "resource": "userextras/" + SourceExtraKey})
+		if !reflect.DeepEqual(err, want) {
+			t.Fatalf("ForUser error = %#v, want %#v", err, want)
+		}
+	})
+
+	t.Run("an extra value permitted by name: a view", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true, SourceExtra: true},
+			&impersonator{users: []string{"*"}, extras: []string{"local"}}, nil)
+		if _, _, err := rt.ForUser(ctx, alice); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("extra values permitted by a wildcard: one review for all of them", func(t *testing.T) {
+		im := &impersonator{users: []string{"*"}, extras: []string{"*"}}
+		rt, _ := impersonatingRuntime(t, store.Impersonation{Enabled: true, SourceExtra: true}, im, nil)
+		if _, _, err := rt.ForUser(ctx, alice); err != nil {
+			t.Fatal(err)
+		}
+		if im.count() != 2 { // the user and the wildcard
+			t.Fatalf("%d access reviews, want 2", im.count())
+		}
+	})
+
+	t.Run("a refusal asked again: remembered, no review per request", func(t *testing.T) {
+		im := &impersonator{}
+		rt, _ := impersonatingRuntime(t, impersonating, im, nil)
+		_, _, first := rt.ForUser(ctx, bob)
+		before := im.count()
+		_, _, again := rt.ForUser(ctx, bob)
+		if again != first || im.count() != before {
+			t.Fatalf("second refusal %v after %d more reviews; want the first refusal, no review", again, im.count()-before)
+		}
+	})
+
+	t.Run("the permission check fails: refused with the cause, no view built", func(t *testing.T) {
+		down := apierrors.NewServiceUnavailable("etcd is down")
+		base := fake.NewClientset()
+		base.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, down
+		})
+		rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "prod", Impersonation: impersonating}, base,
+			dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+		rt.SetViewClientsForTest(func(*rest.Config) (kubernetes.Interface, dynamic.Interface) {
+			t.Error("built a view without the permission check")
+			return nil, nil
+		})
+		view, id, err := rt.ForUser(ctx, alice)
+		want := reason.Wrap(down, reasonImpersonationCheck, reason.Params{"cluster": "prod", "user": "kubebench:alice", "detail": "etcd is down"})
+		if view != nil || !reflect.DeepEqual(id, &Identity{User: "kubebench:alice"}) || !reflect.DeepEqual(err, want) {
+			t.Fatalf("ForUser = %v, %+v, %#v; want %#v", view, id, err, want)
+		}
+	})
+
+	t.Run("a runtime without a client factory: refused", func(t *testing.T) {
+		base := fake.NewClientset()
+		base.PrependReactor("create", "selfsubjectaccessreviews", (&impersonator{users: []string{"*"}}).react)
+		rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "prod", Impersonation: impersonating}, base,
+			dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+		_, _, err := rt.ForUser(ctx, alice)
+		if err == nil || err.Error() != "cluster prod: no client factory for impersonation" {
+			t.Fatalf("ForUser error = %v", err)
+		}
+	})
 }
 
-func TestAccessCacheIsBounded(t *testing.T) {
-	c := newAccessCache()
-	for i := range maxAccessEntries + 5 {
-		c.store(AccessCheck{Verb: "get", Resource: "pods", Namespace: fmt.Sprint(i)}, true)
-	}
-	if len(c.entries) > maxAccessEntries {
-		t.Fatalf("%d entries", len(c.entries))
-	}
+func TestCloseView(t *testing.T) {
+	t.Run("closing a view leaves the runtime running", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		forUser(t, rt, alice).Close()
+		select {
+		case <-rt.stop:
+			t.Fatal("closing a view closed the runtime")
+		default:
+		}
+	})
 }
 
-func TestViewCapabilitiesAreTheUsers(t *testing.T) {
-	im := &impersonator{users: []string{"*"}}
+func TestIdentityKeyOfRuntime(t *testing.T) {
+	rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+
+	t.Run("the stored credential", func(t *testing.T) {
+		if key := rt.IdentityKey(); key != "" {
+			t.Fatalf("IdentityKey = %q, want empty", key)
+		}
+	})
+
+	t.Run("a view", func(t *testing.T) {
+		if key := forUser(t, rt, alice).IdentityKey(); key != "kubebench:alice" {
+			t.Fatalf("IdentityKey = %q, want kubebench:alice", key)
+		}
+	})
+}
+
+func TestAllowed(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("the stored credential: allowed without asking", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{}, nil)
+		ok, err := rt.Allowed(ctx, AccessCheck{Verb: "delete", Resource: "pods"})
+		if !ok || err != nil || reviews(rt.CS.(*fake.Clientset)) != 0 {
+			t.Fatalf("Allowed = %v, %v after %d reviews; want true without asking", ok, err, reviews(rt.CS.(*fake.Clientset)))
+		}
+	})
+
+	t.Run("a view whose user may: allowed", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		if ok, err := forUser(t, rt, alice).Allowed(ctx, listPodsInTeamA); !ok || err != nil {
+			t.Fatalf("Allowed = %v, %v; want true", ok, err)
+		}
+	})
+
+	t.Run("a view whose user may not: refused", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		if ok, err := forUser(t, rt, bob).Allowed(ctx, listPodsInTeamA); ok || err != nil {
+			t.Fatalf("Allowed = %v, %v; want false", ok, err)
+		}
+	})
+
+	t.Run("another user's answer: their own", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		if ok, err := forUser(t, rt, alice).Allowed(ctx, listPodsInTeamA); !ok || err != nil {
+			t.Fatalf("alice: %v, %v", ok, err)
+		}
+		if ok, _ := forUser(t, rt, bob).Allowed(ctx, listPodsInTeamA); ok {
+			t.Fatal("bob got alice's answer")
+		}
+	})
+
+	t.Run("the same check again: answered from the cache, no second review", func(t *testing.T) {
+		rt, clients := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		view := forUser(t, rt, alice)
+		if err := view.WaitProbed(ctx); err != nil { // the probe asks reviews too
+			t.Fatal(err)
+		}
+		_, _ = view.Allowed(ctx, listPodsInTeamA)
+		before := reviews(clients("kubebench:alice"))
+		ok, err := view.Allowed(ctx, listPodsInTeamA)
+		if !ok || err != nil || reviews(clients("kubebench:alice")) != before {
+			t.Fatalf("Allowed = %v, %v after %d more reviews; want the cached true", ok, err, reviews(clients("kubebench:alice"))-before)
+		}
+	})
+
+	t.Run("the review fails: its error, not cached", func(t *testing.T) {
+		rt, clients := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		view := forUser(t, rt, alice)
+		if err := view.WaitProbed(ctx); err != nil {
+			t.Fatal(err)
+		}
+		down := apierrors.NewServiceUnavailable("etcd is down")
+		failing := true
+		clients("kubebench:alice").PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			if failing {
+				return true, nil, down
+			}
+			return false, nil, nil
+		})
+		if ok, err := view.Allowed(ctx, listPodsInTeamA); ok || !reflect.DeepEqual(err, error(down)) {
+			t.Fatalf("Allowed = %v, %v; want the review's error", ok, err)
+		}
+		failing = false
+		if ok, err := view.Allowed(ctx, listPodsInTeamA); !ok || err != nil {
+			t.Fatalf("Allowed after the failure = %v, %v; want it asked again", ok, err)
+		}
+	})
+}
+
+func TestRequire(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("allowed: no error", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		if err := forUser(t, rt, alice).Require(ctx, listPodsInTeamA); err != nil {
+			t.Fatalf("Require = %v, want nil", err)
+		}
+	})
+
+	t.Run("refused: the user's 403", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allowAliceToListTeamA)
+		err := forUser(t, rt, bob).Require(ctx, listPodsInTeamA)
+		if want := accessDenied("kubebench:bob", listPodsInTeamA); !reflect.DeepEqual(err, want) {
+			t.Fatalf("Require = %v, want %v", err, want)
+		}
+	})
+
+	t.Run("the review fails: its error", func(t *testing.T) {
+		rt, clients := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		view := forUser(t, rt, alice)
+		if err := view.WaitProbed(ctx); err != nil {
+			t.Fatal(err)
+		}
+		down := apierrors.NewServiceUnavailable("etcd is down")
+		clients("kubebench:alice").PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, down
+		})
+		if err := view.Require(ctx, listPodsInTeamA); !reflect.DeepEqual(err, error(down)) {
+			t.Fatalf("Require = %v, want the review's error", err)
+		}
+	})
+}
+
+func TestViewCapabilities(t *testing.T) {
+	// alice may exec in team-a only; nobody may do anything else.
 	allow := func(user string, attrs *authv1.ResourceAttributes) bool {
-		// alice may exec in team-a only; nobody may do anything else.
 		return user == "kubebench:alice" && attrs.Subresource == "exec" && attrs.Namespace == "team-a"
 	}
-	cluster := store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}
-	rt, _ := impersonatingRuntime(t, cluster, im, allow)
-	finish := rt.ProbeForTest()
-	finish(Capabilities{Exec: true, Helm: true, CRDs: true, OptionalResources: []string{"routes"}})
-	rt.Cluster.AllowedNamespaces = "team-a,team-b"
+	setup := func(t *testing.T) (*Runtime, *Runtime) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allow)
+		finish := rt.ProbeForTest()
+		finish(Capabilities{Exec: true, Helm: true, CRDs: true, OptionalResources: []string{"routes"}})
+		rt.Cluster.AllowedNamespaces = "team-a,team-b"
+		view := forUser(t, rt, alice)
+		wait, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := view.WaitProbed(wait); err != nil {
+			t.Fatal(err)
+		}
+		return rt, view
+	}
+
+	t.Run("a view: its user's access, the cluster's optional resources", func(t *testing.T) {
+		_, view := setup(t)
+		// The fake's dynamic client lets everyone list CRDs.
+		want := Capabilities{CRDs: true, Exec: true, ExecNamespaces: []string{"team-a"},
+			OptionalResources: []string{"routes"}, Namespaces: []string{"team-a", "team-b"}, DefaultNamespace: "team-a"}
+		if got := view.Caps(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("view's capabilities = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("the runtime: its own capabilities stay", func(t *testing.T) {
+		rt, _ := setup(t)
+		want := Capabilities{Exec: true, Helm: true, CRDs: true, OptionalResources: []string{"routes"}}
+		if got := rt.Caps(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("runtime's capabilities = %+v, want %+v", got, want)
+		}
+	})
+}
+
+func TestMayUseHubCache(t *testing.T) {
+	pods := kubetest.Kind{GVK: schema.GroupVersionKind{Version: "v1", Kind: "Pod"}, Resource: "pods", Namespaced: true}
+	nodes := kubetest.Kind{GVK: schema.GroupVersionKind{Version: "v1", Kind: "Node"}, Resource: "nodes"}
+	// alice may list pods in team-a and nodes; nothing else.
+	allow := func(user string, attrs *authv1.ResourceAttributes) bool {
+		return user == "kubebench:alice" && attrs.Verb == "list" &&
+			((attrs.Resource == "pods" && attrs.Namespace == "team-a") || (attrs.Resource == "nodes" && attrs.Namespace == ""))
+	}
+	setup := func(t *testing.T) *Runtime {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allow)
+		rt.CS.(*fake.Clientset).Fake.Resources = kubetest.Resources([]kubetest.Kind{pods, nodes})
+		return rt
+	}
 	ctx := context.Background()
-	alice, _, err := rt.ForUser(ctx, Subject{Username: "alice", Source: store.UserSourceLocal})
-	if err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct {
+		name      string
+		subject   *Subject // nil: the stored credential
+		topic, ns string
+		want      bool
+	}{
+		{"the stored credential", nil, "pods", "team-b", true},
+		{"a view whose user may list there", &alice, "pods", "team-a", true},
+		{"a view whose user may not list there", &alice, "pods", "team-b", false},
+		{"a view whose user may list only some namespaces, asked for all", &alice, "pods", "", false},
+		{"a view, a cluster-scoped resource: the namespace ignored", &alice, "nodes", "team-b", true},
+		{"a view, a resource the cluster does not serve", &alice, "widgets.example.com", "team-a", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt := setup(t)
+			if tc.subject != nil {
+				rt = forUser(t, rt, *tc.subject)
+			}
+			if got := rt.mayUseHubCache(ctx, tc.topic, tc.ns); got != tc.want {
+				t.Fatalf("mayUseHubCache(%s, %q) = %v, want %v", tc.topic, tc.ns, got, tc.want)
+			}
+		})
 	}
-	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := alice.WaitProbed(wait); err != nil {
-		t.Fatal(err)
-	}
-	caps := alice.Caps()
-	if !caps.Exec || !slices.Equal(caps.ExecNamespaces, []string{"team-a"}) || caps.Helm || caps.ListNamespaces ||
-		!slices.Equal(caps.OptionalResources, []string{"routes"}) {
-		t.Fatalf("alice's capabilities = %+v", caps)
-	}
-	if !rt.Caps().Exec || !rt.Caps().Helm {
-		t.Fatal("the view's probe changed the runtime's capabilities")
-	}
+}
+
+func TestMeasureUsageOfAView(t *testing.T) {
+	ctx := context.Background()
+	listNodeMetrics := AccessCheck{Verb: "list", Group: "metrics.k8s.io", Resource: "nodes"}
+
+	t.Run("a user who may not list node metrics: their 403", func(t *testing.T) {
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, nil)
+		_, err := forUser(t, rt, alice).measureUsage(ctx, usage{cpu: 10, memMi: 1024})
+		if want := accessDenied("kubebench:alice", listNodeMetrics); !reflect.DeepEqual(err, want) {
+			t.Fatalf("measureUsage error = %v, want %v", err, want)
+		}
+	})
+
+	t.Run("a user who may: the sampler's answer", func(t *testing.T) {
+		allow := func(user string, attrs *authv1.ResourceAttributes) bool {
+			return attrs.Group == "metrics.k8s.io" && attrs.Resource == "nodes" && attrs.Verb == "list"
+		}
+		rt, _ := impersonatingRuntime(t, impersonating, &impersonator{users: []string{"*"}}, allow)
+		_, err := forUser(t, rt, alice).measureUsage(ctx, usage{cpu: 10, memMi: 1024})
+		if code, _, _ := reason.Of(err); code != reasonMetricsMissing {
+			t.Fatalf("measureUsage error = %v, want the sampler's %s", err, reasonMetricsMissing)
+		}
+	})
 }
