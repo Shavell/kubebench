@@ -14,7 +14,15 @@ KubeBench {{ include "kubebench.version" . }} is installed as release "{{ .Relea
 {{- range .Values.ingress.hosts }}
      http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
 {{- end }}
-{{- else if not (include "kubebench.route" .) }}
+{{- end }}
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+     http(s)://{{ . }}   (HTTPRoute; the scheme is the Gateway listener's)
+{{- else }}
+     kubectl -n {{ $.Release.Namespace }} get httproute {{ $fullname }}   # served on the host names of its Gateway listeners
+{{- end }}
+{{- end }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled (include "kubebench.route" .)) }}
      kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $fullname }} 8080:{{ .Values.service.port }}
      # then browse to http{{ if include "kubebench.tlsSecretName" . }}s{{ end }}://localhost:8080
 {{- end }}

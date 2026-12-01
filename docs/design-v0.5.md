@@ -561,7 +561,14 @@ route answers `409 no_cluster` instead. Without any usable cluster,
   `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` is set (otherwise `403
   forbidden`).
   Kubeconfigs added by path are stored flattened (referenced
-  certificate files embedded).
+  certificate files embedded). The cluster records how it was added
+  (`clusters.origin`, schema v9, v0.9): `pasted`, `path`, `environment`
+  (seeded from `KUBECONFIG` at the first start), `incluster` or
+  `address`; kubeconfigs stored before v0.9 migrate to `unknown`, treated
+  like `pasted`, unless their content equals the current `KUBECONFIG`
+  merge, which startup records as `environment`. `path` and `environment`
+  are the server's own files (`store.Cluster.ServerOwned`); admins see
+  the origin as `origin` in `GET /api/clusters`.
 
 ### 4.4 Resources (fixes)
 
@@ -1880,7 +1887,9 @@ are resolved on the first request, never while the runtime is built.
   credentials or setting an AWS `profile`, which reads the server's
   files) answer `403 forbidden` when the recognised stanza would sign in
   without credentials of its own. Kubeconfigs added by path (the server's
-  files) and seeded from `KUBECONFIG` are not affected; `/api/info`
+  files) and seeded from `KUBECONFIG` (recorded origin `path` or
+  `environment`, §4.3) are not affected, also when their credentials are
+  removed again; one of `unknown` origin is treated like a pasted one; `/api/info`
   reports the setting as `features.ambientCloudIdentity`. With the
   setting, **an admin
   can make the server sign in with its ambient cloud identity** (the
@@ -2459,7 +2468,12 @@ dialog stores like the server).
 
 - **Kubernetes**: Helm chart `charts/kubebench` (OCI `ghcr.io/shavell/charts/kubebench`
   and attached to releases) and rendered manifests
-  `deploy/kubernetes/kubebench.yaml` (`kubectl apply -f`).
+  `deploy/kubernetes/kubebench.yaml` (`kubectl apply -f`). The chart
+  exposes the Service through an Ingress (`ingress.*`), a Gateway API
+  `HTTPRoute` (`httpRoute.*`, v0.9: `parentRefs` required, default rule
+  `PathPrefix /` to the Service port) and/or an OpenShift Route
+  (`route.*`, OpenShift mode only); all are off by default, and
+  `KUBEBENCH_TRUST_PROXY` follows whichever fronts the pod.
 - **VM**: `.deb` (and `.rpm`) via nfpm/GoReleaser — binary `/usr/bin/kubebench`,
   systemd unit `kubebench.service`, config `/etc/kubebench/kubebench.env`,
   data `/var/lib/kubebench`, system user `kubebench`.

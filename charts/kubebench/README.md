@@ -152,6 +152,33 @@ only the ingress controller with `networkPolicy.ingressFrom` (see
 [NetworkPolicy](#networkpolicy)). On k3s without DNS,
 `kubebench.<node-ip>.sslip.io` makes a handy host name.
 
+## Gateway API (HTTPRoute)
+
+On clusters with the Gateway API (the standard CRDs and a Gateway
+controller), attach KubeBench to an existing Gateway instead of, or next
+to, an Ingress:
+
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:                 # required: the Gateway (listener) to attach to
+    - name: public
+      namespace: gateway-system
+      sectionName: https
+  hostnames: [kubebench.example.com]   # empty = the listeners' host names
+```
+
+Without `httpRoute.rules` the route has one rule that sends `PathPrefix /`
+to the KubeBench Service. Each rule in `httpRoute.rules` takes `matches`
+(default `PathPrefix /`), `filters` and `timeouts`, and always goes to the
+KubeBench Service. Shells (WebSocket) and log streams (SSE) are
+long-lived; if the Gateway's request timeout is short, raise it with
+`timeouts: {request: "0s"}` where the implementation supports it. A
+Gateway in another namespace must allow the route (`allowedRoutes` on the
+listener). As with an Ingress, `config.trustProxy` defaults to `true`; let
+only the Gateway's proxy pods reach KubeBench with
+`networkPolicy.ingressFrom`. TLS is configured on the Gateway listener.
+
 ## NetworkPolicy
 
 `networkPolicy.enabled=true` allows ingress to the HTTP port from the
@@ -320,7 +347,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `auth.existingSecretKey` | `admin-password` | Key in `auth.existingSecret`. |
 | `auth.createSecret` | `true` | `false` without `existingSecret`: no Secret, `admin`/`admin` with a forced change. |
 | `config.secureCookies` | `auto` | `KUBEBENCH_SECURE_COOKIES`: `auto`, `true` or `false`. |
-| `config.trustProxy` | `null` | `KUBEBENCH_TRUST_PROXY`; `null` = `true` when `ingress.enabled` or behind an edge or reencrypt Route. |
+| `config.trustProxy` | `null` | `KUBEBENCH_TRUST_PROXY`; `null` = `true` when `ingress.enabled`, `httpRoute.enabled` or behind an edge or reencrypt Route. |
 | `config.sessionTTL` | `168h` | `KUBEBENCH_SESSION_TTL` (Go duration, at least `1m`). |
 | `config.auditRetentionDays` | `90` | `KUBEBENCH_AUDIT_RETENTION_DAYS` (`0` = keep forever). |
 | `config.allowPathKubeconfig` | `false` | `KUBEBENCH_ALLOW_PATH_KUBECONFIG`: add clusters by a path inside the pod. |
@@ -365,6 +392,12 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `ingress.annotations` | `{}` | Ingress annotations (timeouts for WebSocket/SSE, cert-manager, ...). |
 | `ingress.hosts` | `kubebench.example.com`, `/` | Hosts and paths. |
 | `ingress.tls` | `[]` | TLS entries (`secretName`, `hosts`). |
+| `httpRoute.enabled` | `false` | Create a Gateway API `HTTPRoute` (see [Gateway API](#gateway-api-httproute)). |
+| `httpRoute.parentRefs` | `[]` | Gateways (`name`, `namespace`, `sectionName`, `port`, `group`, `kind`) to attach to; at least one when enabled. |
+| `httpRoute.hostnames` | `[]` | Host names; empty = those of the parent listeners. |
+| `httpRoute.annotations` | `{}` | HTTPRoute annotations. |
+| `httpRoute.labels` | `{}` | Extra HTTPRoute labels. |
+| `httpRoute.rules` | `[]` | Rules (`matches`, `filters`, `timeouts`), each to the KubeBench Service; empty = one rule for `PathPrefix /`. |
 | `networkPolicy.enabled` | `false` | Create a NetworkPolicy (see [NetworkPolicy](#networkpolicy)). |
 | `networkPolicy.ingressFrom` | `[]` | NetworkPolicyPeers allowed to reach the HTTP port; empty = anyone. |
 | `networkPolicy.apiServer.cidrs` | `[]` | API server CIDRs; empty = looked up at install time (an offline render then fails). |

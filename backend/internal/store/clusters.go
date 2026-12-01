@@ -12,10 +12,13 @@ import (
 // Cluster is one inventory entry. The struct is comparable, which lets the
 // runtime cache detect changed records.
 type Cluster struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Source      string `json:"source"` // SourceKubeconfig | SourceInCluster | SourceAddress
-	Kubeconfig  string `json:"-"`      // full YAML content, never serialized
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Source string `json:"source"` // SourceKubeconfig | SourceInCluster | SourceAddress
+	// Origin is how the cluster was added (an Origin constant); "" stores
+	// the default of its Source (OriginUnknown for a kubeconfig).
+	Origin      string `json:"origin"`
+	Kubeconfig  string `json:"-"` // full YAML content, never serialized
 	Context     string `json:"context,omitempty"`
 	Address     string `json:"address,omitempty"`
 	ReadOnly    bool   `json:"readOnly"`
@@ -45,12 +48,12 @@ type Assignment struct {
 	Role        string // ClusterRoleViewer | ClusterRoleOperator
 }
 
-const clusterColumns = `c.id, c.name, c.source, c.kubeconfig, c.context, c.address, c.read_only, c.environment, c.credentials, c.allowed_namespaces`
+const clusterColumns = `c.id, c.name, c.source, c.kubeconfig, c.context, c.address, c.read_only, c.environment, c.credentials, c.allowed_namespaces, c.origin`
 
 func scanCluster(row interface{ Scan(...any) error }, extra ...any) (*Cluster, error) {
 	var c Cluster
 	var kubeconfig, context, address sql.NullString
-	dest := append([]any{&c.ID, &c.Name, &c.Source, &kubeconfig, &context, &address, &c.ReadOnly, &c.Environment, &c.Credentials, &c.AllowedNamespaces}, extra...)
+	dest := append([]any{&c.ID, &c.Name, &c.Source, &kubeconfig, &context, &address, &c.ReadOnly, &c.Environment, &c.Credentials, &c.AllowedNamespaces, &c.Origin}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -62,16 +65,51 @@ func scanCluster(row interface{ Scan(...any) error }, extra ...any) (*Cluster, e
 }
 
 func (s *Store) AddCluster(c Cluster) (int64, error) {
+	if c.Origin == "" {
+		c.Origin = defaultOrigin(c.Source)
+	}
 	res, err := s.db.Exec(
-		`INSERT INTO clusters (name, source, kubeconfig, context, address, read_only, environment, credentials, allowed_namespaces)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO clusters (name, source, kubeconfig, context, address, read_only, environment, credentials, allowed_namespaces, origin)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.Name, c.Source, c.Kubeconfig, c.Context, c.Address, boolInt(c.ReadOnly), c.Environment, c.Credentials,
-		c.AllowedNamespaces,
+		c.AllowedNamespaces, c.Origin,
 	)
 	if err != nil {
 		return 0, conflictErr(err, reasonClusterExists, reason.Params{"name": c.Name})
 	}
 	return res.LastInsertId()
+}
+
+// defaultOrigin is the origin of a cluster added without one.
+func defaultOrigin(source string) string {
+	switch source {
+	case SourceInCluster:
+		return OriginInCluster
+	case SourceAddress:
+		return OriginAddress
+	}
+	return OriginUnknown
+}
+
+// ServerOwned reports whether the cluster's kubeconfig is one of the
+// server's own files (added by path or seeded from KUBECONFIG), which the
+// server trusts like its own configuration.
+func (c Cluster) ServerOwned() bool {
+	return c.Source == SourceKubeconfig && (c.Origin == OriginPath || c.Origin == OriginEnvironment)
+}
+
+// AdoptEnvironmentKubeconfig marks kubeconfig clusters of unknown origin
+// whose stored content is exactly content (the server's KUBECONFIG, merged
+// as at seeding) as seeded from it, and returns how many it marked. Rows
+// stored before the origin was recorded get it back this way when the
+// server still reads the same files.
+func (s *Store) AdoptEnvironmentKubeconfig(content string) (int64, error) {
+	res, err := s.db.Exec(`UPDATE clusters SET origin = ? WHERE source = ? AND origin = ? AND kubeconfig = ?`,
+		OriginEnvironment, SourceKubeconfig, OriginUnknown, content)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) GetCluster(id int64) (*Cluster, error) {

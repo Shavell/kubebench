@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { refreshSession } from '@/core/session/refreshSession'
 import { isApiError } from '@/data/apiClient'
 import { refreshData, useProviders } from '@/data/DataContext'
-import { MAX_ALLOWED_NAMESPACES, MAX_CLUSTER_NAME_LENGTH, normalizeAllowedNamespaces } from '@/data/rules'
+import { isServerFile, MAX_ALLOWED_NAMESPACES, MAX_CLUSTER_NAME_LENGTH, normalizeAllowedNamespaces } from '@/data/rules'
 import type { ClusterEntry, ClusterEnvironment, ClusterUpdate } from '@/data/types'
 import { Button } from '@/shared/Button'
 import { Dialog } from '@/shared/Dialog'
@@ -152,6 +152,7 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
           problems={attempted ? credentialIssues : {}}
           disabled={busy}
           stored={stored}
+          serverFile={isServerFile(cluster.origin)}
         />
       )}
       <ErrorNotice error={failure} />

@@ -26,6 +26,12 @@ interface CloudCredentialsFieldsProps {
   disabled?: boolean
   /** Edit: the provider of the credentials stored now, for the "keep" label. */
   stored?: CloudCredentialProvider
+  /**
+   * The kubeconfig is one of the server's own files (added by path or
+   * seeded from KUBECONFIG): it may sign in with the server's identity
+   * whatever the server's setting for added clusters.
+   */
+  serverFile?: boolean
 }
 
 /**
@@ -33,11 +39,13 @@ interface CloudCredentialsFieldsProps {
  * §7.12). Secret fields are password inputs, never pre-filled: the server
  * does not return stored credentials.
  */
-export function CloudCredentialsFields({ draft, onChange, modes, problems, disabled, stored }: CloudCredentialsFieldsProps) {
+export function CloudCredentialsFields({ draft, onChange, modes, problems, disabled, stored, serverFile }: CloudCredentialsFieldsProps) {
   const { t } = useTranslation(CLUSTERS_NS)
-  // Without the server's opt-in, its own identity (and its AWS profiles) cannot sign in.
+  // Without the server's opt-in, its own identity (and its AWS profiles) cannot sign in,
+  // except for kubeconfigs that are the server's own files.
   const ambientAllowed = useDataMode().features?.ambientCloudIdentity !== false
-  const helpKey = !ambientAllowed && (draft.mode === 'server' || draft.mode === 'aws-profile') ? `${draft.mode}Off` : draft.mode
+  const serverMode = draft.mode === 'server' || draft.mode === 'aws-profile'
+  const helpKey = !serverMode || ambientAllowed ? draft.mode : serverFile ? `${draft.mode}File` : `${draft.mode}Off`
   const keyFile = useRef<HTMLInputElement>(null)
   const set = (field: CredentialField) => (value: string) => onChange({ ...draft, [field]: value })
 

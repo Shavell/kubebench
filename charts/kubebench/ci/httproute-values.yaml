@@ -1,0 +1,23 @@
+# Gateway API HTTPRoute on a Gateway listener (trustProxy follows
+# httpRoute.enabled), with a custom rule and a raised request timeout.
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - kubebench.example.com
+  annotations:
+    example.com/owner: platform
+  labels:
+    gateway: public
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: "0s"
+config:
+  secureCookies: "true"

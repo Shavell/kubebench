@@ -300,8 +300,17 @@ them the token, which works outside KubeBench (a GCP token with the
   access key, GCP service-account key of type `service_account`, Azure
   service principal), stored with the cluster and never returned. Without
   them, or with an AWS profile (read from the server's files), adding or
-  editing the cluster is refused. Kubeconfigs added by path, which are the
-  server's own files, are not affected.
+  editing the cluster is refused. Kubeconfigs added by path or seeded from
+  `KUBECONFIG`, which are the server's own files, are not affected: they
+  may sign in with the server's identity, and their per-cluster
+  credentials may be removed again. The server records how each cluster
+  was added (`clusters.origin`, schema v9). Kubeconfigs stored before
+  v0.9 are of unknown origin and treated like pasted ones, except that a
+  stored kubeconfig whose content is exactly what the current
+  `KUBECONFIG` files merge to is recorded as seeded from them at startup
+  (it holds nothing but the server's own files). The stored copy of a
+  kubeconfig never changes after it is added, so a recorded origin keeps
+  describing its content.
 - `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY=true`: **an admin can make
   KubeBench sign in with the server's ambient cloud identity** (IRSA or EKS
   Pod Identity role, GKE or Azure workload identity, the VM's instance

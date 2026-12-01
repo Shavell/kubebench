@@ -143,9 +143,11 @@
       "keep": "Die gespeicherten {{provider}}-Anmeldeinformationen bleiben unverändert. Sie werden nie wieder angezeigt.",
       "server": "kubeconfigs für EKS, GKE und AKS melden sich mit der eigenen Cloud-Identität des KubeBench-Servers an (Pod- oder VM-Identität, Umgebung). Andere kubeconfigs verwenden ihre eigenen Anmeldeinformationen.",
       "serverOff": "Dieser Server leiht hinzugefügten Clustern nicht seine eigene Cloud-Identität (KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY), daher brauchen kubeconfigs für EKS, GKE und AKS eigene Anmeldeinformationen. Andere kubeconfigs verwenden ihre eigenen Anmeldeinformationen.",
+      "serverFile": "Diese kubeconfig ist eine der eigenen Dateien des KubeBench-Servers (per Pfad oder aus KUBECONFIG hinzugefügt), daher melden sich EKS, GKE und AKS mit der eigenen Cloud-Identität des Servers an (Pod- oder VM-Identität, Umgebung), auch wenn eingefügte kubeconfigs das nicht dürfen (KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY). Andere kubeconfigs verwenden ihre eigenen Anmeldeinformationen.",
       "aws-keys": "Ein IAM-Zugriffsschlüssel für eine kubeconfig, die aws eks get-token oder aws-iam-authenticator ausführt. Wird mit dem Cluster gespeichert und nie wieder angezeigt.",
       "aws-profile": "Ein Profil aus den AWS-Konfigurationsdateien des KubeBench-Servers.",
       "aws-profileOff": "AWS-Profile werden aus den eigenen Dateien des KubeBench-Servers gelesen, was dieser Server für hinzugefügte Cluster nicht erlaubt (KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY). Verwenden Sie stattdessen einen Zugriffsschlüssel.",
+      "aws-profileFile": "Ein Profil aus den AWS-Konfigurationsdateien des KubeBench-Servers. Erlaubt, weil diese kubeconfig eine der eigenen Dateien des Servers ist (per Pfad oder aus KUBECONFIG hinzugefügt).",
       "gcp": "Eine Dienstkonto-Schlüsseldatei (JSON) für eine kubeconfig, die gke-gcloud-auth-plugin verwendet. Wird mit dem Cluster gespeichert und nie wieder angezeigt.",
       "azure": "Ein Dienstprinzipal mit einem geheimen Clientschlüssel für eine kubeconfig, die kubelogin verwendet. Wird mit dem Cluster gespeichert und nie wieder angezeigt."
     },

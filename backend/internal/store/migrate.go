@@ -18,6 +18,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateV6,
 	migrateV7,
 	migrateV8,
+	migrateV9,
 }
 
 func (s *Store) migrate() error {
@@ -251,6 +252,21 @@ CREATE UNIQUE INDEX idx_auth_group_mappings
 // shape the UI; they grant and deny nothing.
 func migrateV8(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE clusters ADD COLUMN allowed_namespaces TEXT NOT NULL DEFAULT '';`)
+	return err
+}
+
+// migrateV9 records how a cluster was added (clusters.origin, see the
+// Origin constants): a pasted kubeconfig is what an admin's browser sent,
+// one read from a path (or seeded from KUBECONFIG) is one of the server's
+// own files. Earlier versions did not record it, so their kubeconfig rows
+// become 'unknown', which is treated like a pasted kubeconfig; in-cluster
+// and address entries say what they are.
+func migrateV9(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+ALTER TABLE clusters ADD COLUMN origin TEXT NOT NULL DEFAULT 'unknown'
+  CHECK (origin IN ('unknown', 'pasted', 'path', 'environment', 'incluster', 'address'));
+UPDATE clusters SET origin = 'incluster' WHERE source = 'incluster';
+UPDATE clusters SET origin = 'address' WHERE source = 'address';`)
 	return err
 }
 

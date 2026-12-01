@@ -184,6 +184,7 @@ export function AddClusterDialog({ onClose }: { onClose: () => void }) {
           modes={CREDENTIAL_MODES}
           problems={attempted ? credentialIssues : {}}
           disabled={busy}
+          serverFile={source === 'path'}
         />
       )}
       <ErrorNotice error={failure} />

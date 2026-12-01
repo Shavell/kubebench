@@ -24,7 +24,7 @@ exits with status 2. Values are trimmed; an empty value counts as unset.
 | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` | Audit rows older than this are pruned daily; `0` keeps them forever |
 | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `true` outside a cluster, `false` inside | Let admins add clusters by a kubeconfig path on the server |
 | `KUBEBENCH_ALLOW_KUBECONFIG_EXEC` | `false` | Let **pasted** kubeconfigs run exec credential plugins and read files on the server (including the `idp-certificate-authority` file of an `oidc` auth provider; the `oidc` provider itself needs no opt-in). Every admin can then run commands as the server's user. The EKS, GKE and AKS exec stanzas need no opt-in (they are handled in process); kubeconfigs added by path may always use exec plugins |
-| `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` | Let **pasted** EKS, GKE and AKS kubeconfigs (and AWS profile credentials) sign in with the server's own cloud identity: workload identity, instance profile or managed identity, `AWS_*`/`AZURE_*` variables, `~/.aws` and gcloud files. The token goes to the API server the kubeconfig names, so every admin can then obtain it. Off: such clusters need per-cluster credentials. Kubeconfigs added by path are not affected |
+| `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` | Let **pasted** EKS, GKE and AKS kubeconfigs (and AWS profile credentials) sign in with the server's own cloud identity: workload identity, instance profile or managed identity, `AWS_*`/`AZURE_*` variables, `~/.aws` and gcloud files. The token goes to the API server the kubeconfig names, so every admin can then obtain it. Off: such clusters need per-cluster credentials. Kubeconfigs added by path or seeded from `KUBECONFIG` (the server records how each cluster was added) are not affected |
 | `KUBECONFIG` | unset | Seeds the cluster inventory on the first start; a path list (`a:b`) is merged the way kubectl merges it |
 | `KUBEBENCH_NAMESPACE` | in a pod: the pod's namespace | The namespace KubeBench runs in; deleting a namespace of that name from KubeBench is refused unless forced |
 | `KUBEBENCH_UPDATE_MODE` | `stable` | Default update check: `off` (never contacts GitHub), `stable` or `prerelease`. An admin's choice in Settings > Updates overrides it |
@@ -86,13 +86,13 @@ its values:
 | Value | Variable | Chart default |
 |---|---|---|
 | `config.secureCookies` | `KUBEBENCH_SECURE_COOKIES` | `auto` |
-| `config.trustProxy` | `KUBEBENCH_TRUST_PROXY` | `null` = `true` when `ingress.enabled` |
+| `config.trustProxy` | `KUBEBENCH_TRUST_PROXY` | `null` = `true` when `ingress.enabled` or `httpRoute.enabled`, or behind an edge or reencrypt Route |
 | `config.sessionTTL` | `KUBEBENCH_SESSION_TTL` | `168h` |
 | `config.auditRetentionDays` | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` |
 | `config.allowPathKubeconfig` | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `false` |
 | `config.allowAmbientCloudIdentity` | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` |
 | `config.updateMode` | `KUBEBENCH_UPDATE_MODE` | `stable` |
-| `config.proxyOrigin` | `KUBEBENCH_PROXY_ORIGIN` (set only when not empty; add its host to `ingress.hosts`) | `""` |
+| `config.proxyOrigin` | `KUBEBENCH_PROXY_ORIGIN` (set only when not empty; add its host to `ingress.hosts` or `httpRoute.hostnames`) | `""` |
 | `auth.existingSecret` / `auth.adminPassword` / generated | `KUBEBENCH_ADMIN_PASSWORD` | a random password kept across upgrades |
 | `config.publicUrl` | `KUBEBENCH_PUBLIC_URL` (set only when not empty) | `""` |
 | `identity.requireGroup` | `KUBEBENCH_AUTH_REQUIRE_GROUP` (set only when `true`) | `false` |

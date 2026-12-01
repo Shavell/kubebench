@@ -133,9 +133,12 @@ func decodeCredentials(raw json.RawMessage, c *store.Cluster) (encoded string, r
 // KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY is set (§7.12). The token of
 // that identity goes to whatever API server the kubeconfig names, so an
 // admin could otherwise collect it with a kubeconfig pointing at a host
-// of their own.
+// of their own. A kubeconfig that is one of the server's own files (added
+// by path or seeded from KUBECONFIG, store.Cluster.ServerOwned) is trusted
+// like the server's configuration and may; one of unknown origin (stored
+// before v0.9) is treated like a pasted one.
 func (s *Server) ambientIdentityError(c *store.Cluster) error {
-	if s.cfg.AllowAmbientCloudIdentity {
+	if s.cfg.AllowAmbientCloudIdentity || c.ServerOwned() {
 		return nil
 	}
 	provider := cloudAuthOf(c)

@@ -108,15 +108,16 @@ cluster always gets a fresh random value.
 {{- end -}}
 
 {{/*
-KUBEBENCH_TRUST_PROXY: config.trustProxy, or whether an Ingress or a Route
-that terminates HTTP (edge, reencrypt; not passthrough) fronts the pod.
+KUBEBENCH_TRUST_PROXY: config.trustProxy, or whether an Ingress, an HTTPRoute
+or a Route that terminates HTTP (edge, reencrypt; not passthrough) fronts the
+pod.
 */}}
 {{- define "kubebench.trustProxy" -}}
 {{- if kindIs "invalid" .Values.config.trustProxy -}}
 {{- if and (include "kubebench.route" .) (ne .Values.route.tls.termination "passthrough") -}}
 true
 {{- else -}}
-{{- .Values.ingress.enabled -}}
+{{- or .Values.ingress.enabled .Values.httpRoute.enabled -}}
 {{- end -}}
 {{- else -}}
 {{- .Values.config.trustProxy -}}
@@ -138,6 +139,9 @@ true
 {{- end -}}
 {{- if and .Values.ingress.enabled (not .Values.ingress.hosts) -}}
 {{- fail "ingress.enabled needs at least one entry in ingress.hosts" -}}
+{{- end -}}
+{{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) -}}
+{{- fail "httpRoute.enabled needs at least one entry in httpRoute.parentRefs (the Gateway to attach to)" -}}
 {{- end -}}
 {{- include "kubebench.validateOpenShift" . -}}
 {{- end -}}

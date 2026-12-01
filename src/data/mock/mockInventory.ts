@@ -2,7 +2,7 @@ import { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
 import { MAX_ALLOWED_NAMESPACES, normalizeAllowedNamespaces } from '../rules'
 import type { InventoryProvider } from '../providers'
-import type { CloudCredentialProvider, ClusterEnvironment, ClusterEntry } from '../types'
+import type { CloudCredentialProvider, ClusterEnvironment, ClusterEntry, ClusterOrigin } from '../types'
 import { delay, delayReject } from './delay'
 import { mockPlatform } from './mockPlatforms'
 
@@ -19,6 +19,8 @@ interface StoredCluster {
   name: string
   kubeconfigPath?: string
   address?: string
+  /** How it was added (absent in entries saved by older versions). */
+  origin?: ClusterOrigin
   active: boolean
   environment: ClusterEnvironment
   readOnly: boolean
@@ -34,6 +36,7 @@ const DEFAULT_CLUSTERS: StoredCluster[] = [
     id: 1,
     name: 'kind-dev-cluster',
     kubeconfigPath: '~/.kube/config (mock)',
+    origin: 'environment',
     active: true,
     environment: 'development',
     readOnly: false,
@@ -42,6 +45,7 @@ const DEFAULT_CLUSTERS: StoredCluster[] = [
     id: 2,
     name: 'staging',
     kubeconfigPath: '(stored kubeconfig)',
+    origin: 'pasted',
     active: false,
     environment: 'staging',
     readOnly: false,
@@ -51,6 +55,7 @@ const DEFAULT_CLUSTERS: StoredCluster[] = [
     id: 3,
     name: 'prod-eu-west-1',
     kubeconfigPath: '(stored kubeconfig)',
+    origin: 'pasted',
     active: false,
     environment: 'production',
     readOnly: true,
@@ -62,6 +67,7 @@ const DEFAULT_CLUSTERS: StoredCluster[] = [
     id: 4,
     name: 'ocp-lab',
     kubeconfigPath: '(stored kubeconfig)',
+    origin: 'pasted',
     active: false,
     environment: 'staging',
     readOnly: false,
@@ -108,6 +114,7 @@ function toEntry(c: StoredCluster): ClusterEntry {
     platform: mockPlatform(c.id),
     cloudAuth: c.cloudAuth,
     cloudCredentials: c.cloudCredentials,
+    origin: c.origin ?? (c.address && !c.kubeconfigPath ? 'address' : 'unknown'),
     allowedNamespaces: c.allowedNamespaces ?? [],
   }
 }
@@ -136,6 +143,7 @@ export function createMockInventory(): InventoryProvider {
         name: entry.name,
         kubeconfigPath: entry.kubeconfigPath ?? (entry.content ? '(stored kubeconfig)' : undefined),
         address: entry.address,
+        origin: entry.kubeconfigPath ? 'path' : entry.content ? 'pasted' : 'address',
         active: false,
         environment: '',
         readOnly: false,
