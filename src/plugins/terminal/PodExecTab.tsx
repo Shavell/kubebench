@@ -17,8 +17,8 @@ import { TabPage } from './TabPage'
 export function PodExecTab({ tab }: { tab: TabDescriptor }) {
   const { t } = useTranslation(NS)
   const providers = useProviders()
-  const blocker = useTerminalBlocker()
   const target = podTarget(tab.props)
+  const blocker = useTerminalBlocker(target?.namespace)
 
   if (blocker) return <Unavailable code={blocker.code} reason={blocker.reason} />
   if (!target) return <Unavailable code="bad_request" reason={t('shell.badTarget')} />

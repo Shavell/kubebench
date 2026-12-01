@@ -4,6 +4,7 @@ import type { SessionProvider } from '../providers'
 import { MIN_PASSWORD_LENGTH, passwordLength } from '../rules'
 import type { ServerInfo } from '../types'
 import { delay, delayReject } from './delay'
+import { mockImpersonation } from './mockAccess'
 import { activeMockCluster } from './mockInventory'
 import { mockOptionalResources } from './mockOpenShift'
 import { MOCK_USERNAME } from './mockUsers'
@@ -57,6 +58,7 @@ export function mockServerInfo(): ServerInfo {
     // The mock has no server side for runtime-loaded plugins.
     features: { pathKubeconfig: true, externalPlugins: false, ambientCloudIdentity: true },
     clusterError: '',
+    impersonation: mockImpersonation(cluster),
   }
 }
 

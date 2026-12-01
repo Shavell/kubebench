@@ -1,4 +1,5 @@
 import { ApiError } from '../apiClient'
+import { mockReviewAccess } from './mockAccess'
 import type { DataProviders } from '../providers'
 import type { ListOptions, ListResult } from '../types'
 import { deployments, namespaces, nodes, pods, services, syncDeploymentPods } from './mockCluster'
@@ -79,6 +80,7 @@ export function createMockProviders(): DataProviders {
       listDeployments: (ns, options) => delay(limited(byNamespace(deployments, ns), options)),
       listServices: (ns, options) => delay(limited(byNamespace(services, ns), options)),
       countResource: (topic, ns) => delay(mockCount(topic, ns)),
+      reviewAccess: (checks) => delay(mockReviewAccess(checks)),
       getResourceYaml: (kind, ns, name) => {
         switch (kind) {
           case 'Pod': {

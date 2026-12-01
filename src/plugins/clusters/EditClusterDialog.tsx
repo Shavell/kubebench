@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { refreshSession } from '@/core/session/refreshSession'
 import { isApiError } from '@/data/apiClient'
 import { refreshData, useProviders } from '@/data/DataContext'
-import { isServerFile, MAX_ALLOWED_NAMESPACES, MAX_CLUSTER_NAME_LENGTH, normalizeAllowedNamespaces } from '@/data/rules'
+import { DEFAULT_IMPERSONATION, isServerFile, MAX_ALLOWED_NAMESPACES, MAX_CLUSTER_NAME_LENGTH, normalizeAllowedNamespaces } from '@/data/rules'
 import type { ClusterEntry, ClusterEnvironment, ClusterUpdate } from '@/data/types'
 import { Button } from '@/shared/Button'
 import { Dialog } from '@/shared/Dialog'
@@ -12,6 +12,8 @@ import { Checkbox, Field, Select, TextInput } from '@/shared/form'
 import { notify } from '@/shared/notify'
 import { CloudCredentialsFields } from './CloudCredentialsFields'
 import { credentialProblems, emptyDraft, modesFor, toCredentials } from './cloudCredentials'
+import { changedImpersonation, prefixProblems } from './impersonation'
+import { ImpersonationFields } from './ImpersonationFields'
 import { CLUSTERS_NS } from './namespace'
 
 const ENVIRONMENTS: readonly ClusterEnvironment[] = ['', 'development', 'staging', 'production']
@@ -35,6 +37,10 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
   const stored = cluster.cloudCredentials
   const cloudSignIn = Boolean(cluster.cloudAuth || stored)
   const [credentials, setCredentials] = useState(() => emptyDraft(stored ? 'keep' : 'server'))
+  // Kubernetes impersonation per user (design §7.17); bookmarks have no connection.
+  const storedImpersonation = { ...DEFAULT_IMPERSONATION, ...cluster.impersonation }
+  const [impersonation, setImpersonation] = useState(storedImpersonation)
+  const impersonationInvalid = Object.keys(prefixProblems(impersonation)).length > 0
   const [attempted, setAttempted] = useState(false)
   const [nameTaken, setNameTaken] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -58,12 +64,14 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
 
   const submit = async () => {
     setAttempted(true)
-    if (nameError || namespacesError || Object.keys(credentialIssues).length > 0) return
+    if (nameError || namespacesError || impersonationInvalid || Object.keys(credentialIssues).length > 0) return
     const update: ClusterUpdate = {}
     if (trimmed !== cluster.name) update.name = trimmed
     if (environment !== (cluster.environment ?? '')) update.environment = environment
     if (readOnly !== Boolean(cluster.readOnly)) update.readOnly = readOnly
     if (allowed.names.join(',') !== storedNamespaces.join(',')) update.allowedNamespaces = allowed.names
+    const impersonationChange = changedImpersonation(storedImpersonation, impersonation)
+    if (impersonationChange) update.impersonation = impersonationChange
     const nextCredentials = toCredentials(credentials)
     // "Server identity" only changes something when credentials are stored.
     if (nextCredentials || (nextCredentials === null && stored)) update.credentials = nextCredentials
@@ -144,6 +152,9 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
           disabled={busy}
         />
       </Field>
+      {cluster.source !== 'address' && (
+        <ImpersonationFields value={impersonation} onChange={setImpersonation} disabled={busy} showProblems />
+      )}
       {cloudSignIn && (
         <CloudCredentialsFields
           draft={credentials}

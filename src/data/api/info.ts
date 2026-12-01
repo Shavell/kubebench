@@ -98,6 +98,9 @@ function parseServerInfo(body: unknown): ServerInfo {
     clusterError: str(body.clusterError),
     clusterErrorReason: str(body.clusterErrorReason) || undefined,
     clusterErrorParams: isObject(body.clusterErrorParams) ? body.clusterErrorParams : undefined,
+    impersonation: isObject(body.impersonation)
+      ? { user: str(body.impersonation.user), groups: strings(body.impersonation.groups) }
+      : null,
   }
 }
 

@@ -173,5 +173,28 @@
       "guid": "00000000-0000-0000-0000-000000000000 gibi bir GUID girin.",
       "fileTooLarge": "{{name}} bir service account anahtarı olamayacak kadar büyük."
     }
+  },
+  "impersonation": {
+    "enabled": "İstekleri KubeBench kullanıcısı olarak gönder (Kubernetes impersonation)",
+    "enabledHelp": "Kullanıcının bu kümedeki her isteği o kullanıcının kimliğine bürünerek gönderilir; böylece ne yapabileceğine kümenin RBAC'i karar verir ve kümenin denetim kaydı kullanıcıyı adıyla tutar. KubeBench rolleri önce uygulanmaya devam eder. Arka plan işleri (canlı güncellemeler, metrikler, yetenek denetimleri) kümenin kimlik bilgisini kullanmayı sürdürür.",
+    "userPrefix": "Yerel kullanıcılar için önek",
+    "userPrefixHelp": "Yerel KubeBench kullanıcılarının adlarının önüne eklenir; böylece kümenin kendi kullanıcılarıyla karıştırılmazlar.",
+    "externalUserPrefix": "Tek oturum açma kullanıcıları için önek",
+    "externalUserPrefixHelp": "OIDC ve LDAP kullanıcılarının adlarının önüne eklenir; boş bırakılırsa ad, kimlik sağlayıcının verdiği gibi gönderilir.",
+    "groupPrefix": "Gruplar için önek",
+    "groupPrefixHelp": "OIDC ve LDAP kullanıcılarının gruplarının önüne eklenir. system: ile başlayan gruplar asla gönderilmez.",
+    "roleGroup": "KubeBench rolünü grup olarak gönder",
+    "roleGroupHelp": "RoleBinding'lerin başvurabileceği kubebench:role:viewer, kubebench:role:operator veya kubebench:role:admin grubunu ekler.",
+    "sourceExtra": "Hesap kaynağını gönder",
+    "sourceExtraHelp": "kubebench.io/source ek alanını (local, oidc veya ldap) ekler; kimlik bilgisinin ayrıca userextras/kubebench.io/source üzerinde impersonate yetkisi olmalıdır.",
+    "example": "Yerel kullanıcı alice, {{user}} olarak gönderilir.",
+    "permission": "Kümenin kimlik bilgisinin users ve groups üzerinde impersonate yetkisi olmalıdır; bu yetki yoksa istekler gerekçesiyle reddedilir, hiçbir zaman onun yerine kimlik bilgisiyle gönderilmez.",
+    "badge": "Impersonation",
+    "badgeHint": "İstekler KubeBench kullanıcısı olarak gönderilir",
+    "errors": {
+      "tooLong": "En fazla {{max}} bayt.",
+      "space": "Boşluk veya denetim karakteri içeremez.",
+      "system": "system: kümenin kendi kullanıcıları ve grupları için ayrılmıştır."
+    }
   }
 }

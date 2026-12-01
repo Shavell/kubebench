@@ -263,6 +263,11 @@
       "signedInAs": "Signed in as {{user}} ({{role}})",
       "changePassword": "Change password…",
       "demoSignOut": "Not in demo mode"
+    },
+    "impersonation": {
+      "label": "As {{user}}",
+      "hint": "{{cluster}} impersonates its users: your requests reach it as the Kubernetes user {{user}} (groups: {{groups}}), so its RBAC decides what you may do and its audit log names you.",
+      "noGroups": "none"
     }
   },
   "environment": {

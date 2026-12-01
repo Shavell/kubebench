@@ -25,7 +25,8 @@
     "action": "Action",
     "target": "Target",
     "status": "Status",
-    "detail": "Detail"
+    "detail": "Detail",
+    "impersonated": "Sent as"
   },
   "table": {
     "noCluster": "—",
@@ -36,7 +37,9 @@
     "noMatchesHint": "User and cluster must match exactly; the action matches any part.",
     "shown_one": "{{count}} entry shown",
     "shown_other": "{{count}} entries shown",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "impersonatedGroups": "Groups: {{groups}}",
+    "storedCredential": "Sent with the cluster's credential"
   },
   "filters": {
     "user": "User",

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePermission } from '@/core/permissions'
+import { useAccessPermission } from '@/core/clusterAccess'
 import { usePluginQuery } from '@/data/pluginData'
 import { CodeEditor } from '@/shared/editor/CodeEditor'
 import { Checkbox } from '@/shared/form'
@@ -15,7 +15,9 @@ import { RevisionSelect } from './RevisionSelect'
  */
 export function ValuesTab({ release }: { release: HelmReleaseDetail }) {
   const { t } = useTranslation(NS)
-  const exec = usePermission('exec')
+  // The values live in the release's Secret: with impersonation the
+  // cluster's RBAC must let the user read it (design §7.17).
+  const exec = useAccessPermission('exec', { verb: 'get', resource: 'secrets', namespace: release.namespace })
   if (!exec.allowed) {
     return <Unavailable compact code={exec.code} reason={exec.reason} hint={t('release.values.execRequired')} />
   }

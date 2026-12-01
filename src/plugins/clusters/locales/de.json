@@ -173,5 +173,28 @@
       "guid": "Geben Sie eine GUID wie 00000000-0000-0000-0000-000000000000 ein.",
       "fileTooLarge": "{{name}} ist zu groß für einen Dienstkontoschlüssel."
     }
+  },
+  "impersonation": {
+    "enabled": "Anfragen als KubeBench-Benutzer senden (Kubernetes-Impersonation)",
+    "enabledHelp": "Jede Anfrage eines Benutzers an diesen Cluster wird mit Kubernetes-Impersonation dieses Benutzers gesendet, sodass das RBAC des Clusters entscheidet, was er darf, und das Audit-Log des Clusters ihn nennt. Die Rollen von KubeBench gelten weiterhin zuerst. Hintergrundarbeit (Live-Aktualisierungen, Metriken, Fähigkeitsprüfungen) verwendet weiter die Anmeldung des Clusters.",
+    "userPrefix": "Präfix für lokale Benutzer",
+    "userPrefixHelp": "Wird den Namen lokaler KubeBench-Benutzer vorangestellt, damit sie nicht mit den eigenen Benutzern des Clusters verwechselt werden.",
+    "externalUserPrefix": "Präfix für Single-Sign-on-Benutzer",
+    "externalUserPrefixHelp": "Wird den Namen von OIDC- und LDAP-Benutzern vorangestellt; leer sendet den Namen so, wie der Identitätsanbieter ihn liefert.",
+    "groupPrefix": "Präfix für Gruppen",
+    "groupPrefixHelp": "Wird den Gruppen von OIDC- und LDAP-Benutzern vorangestellt. Gruppen, die mit system: beginnen, werden nie gesendet.",
+    "roleGroup": "KubeBench-Rolle als Gruppe senden",
+    "roleGroupHelp": "Fügt kubebench:role:viewer, kubebench:role:operator oder kubebench:role:admin hinzu, worauf sich RoleBindings beziehen können.",
+    "sourceExtra": "Herkunft des Kontos senden",
+    "sourceExtraHelp": "Fügt das Extra-Feld kubebench.io/source (local, oidc oder ldap) hinzu; die Anmeldung braucht dann auch impersonate auf userextras/kubebench.io/source.",
+    "example": "Ein lokaler Benutzer alice wird als {{user}} gesendet.",
+    "permission": "Die Anmeldung des Clusters braucht das Verb impersonate auf users und groups; ohne es werden Anfragen mit Begründung abgelehnt, nie stattdessen mit der Anmeldung gesendet.",
+    "badge": "Impersonation",
+    "badgeHint": "Anfragen werden als KubeBench-Benutzer gesendet",
+    "errors": {
+      "tooLong": "Höchstens {{max}} Bytes.",
+      "space": "Keine Leer- oder Steuerzeichen.",
+      "system": "system: ist den eigenen Benutzern und Gruppen des Clusters vorbehalten."
+    }
   }
 }

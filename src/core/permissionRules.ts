@@ -19,8 +19,11 @@ export interface PermissionFacts {
   readOnly: boolean
 }
 
-/** The server's error codes for a denial (§3.3). */
-export type DeniedCode = 'admin_required' | 'cluster_read_only' | 'forbidden_role'
+/**
+ * The server's error codes for a denial (§3.3); `kubernetes` is the
+ * cluster's RBAC refusing an impersonated user (§7.17, see core/clusterAccess).
+ */
+export type DeniedCode = 'admin_required' | 'cluster_read_only' | 'forbidden_role' | 'kubernetes'
 
 export function can(permission: Permission, perms: PermissionFacts): boolean {
   switch (permission) {

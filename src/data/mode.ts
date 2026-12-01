@@ -7,6 +7,7 @@ import type {
   ReasonParams,
   ServerFeatures,
   ServerInfo,
+  SessionImpersonation,
   SessionPermissions,
 } from './types'
 
@@ -45,6 +46,8 @@ export interface DataMode {
   /** Reason code and parameters of clusterError, for its translation (§3.3). */
   clusterErrorReason?: string
   clusterErrorParams?: ReasonParams
+  /** Whom requests are sent to the cluster as, when it impersonates (design §7.17). */
+  impersonation?: SessionImpersonation
 }
 
 export const dataMode: DataMode = { mode: 'mock', context: '' }
@@ -94,6 +97,7 @@ export function dataModeFromInfo(mode: DataMode['mode'], info: ServerInfo): Data
     clusterError: info.clusterError || undefined,
     clusterErrorReason: info.clusterErrorReason,
     clusterErrorParams: info.clusterErrorParams,
+    impersonation: info.impersonation ?? undefined,
   }
 }
 

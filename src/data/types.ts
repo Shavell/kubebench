@@ -151,6 +151,8 @@ export interface ServerInfo {
   /** Reason code and parameters of clusterError, for its translation (§3.3). */
   clusterErrorReason?: string
   clusterErrorParams?: ReasonParams
+  /** Whom requests are sent to the cluster as; null when it does not impersonate (design §7.17). */
+  impersonation?: SessionImpersonation | null
 }
 
 /** Options of GET /api/logs (design §4.4). */
@@ -174,6 +176,10 @@ export interface AuditEntry {
   target: string
   status: number
   detail: string
+  /** The Kubernetes user the request was sent as, when the cluster impersonates (design §7.17). */
+  impersonatedUser?: string
+  /** Its groups, comma-separated. */
+  impersonatedGroups?: string
 }
 
 export interface AuditPage {
@@ -265,6 +271,50 @@ export interface ClusterEntry {
    * namespaces (design §7.16); empty = detected. Not a security boundary.
    */
   allowedNamespaces?: string[]
+  /** Admins only: the impersonation settings (design §7.17). */
+  impersonation?: ClusterImpersonation
+}
+
+/**
+ * Kubernetes impersonation per user (design §7.17): when enabled, every
+ * request of a user on the cluster is sent as that user.
+ */
+export interface ClusterImpersonation {
+  enabled: boolean
+  /** Put before the names of local users (default `kubebench:`). */
+  userPrefix: string
+  /** Put before the names of OIDC and LDAP users. */
+  externalUserPrefix: string
+  /** Put before the groups of OIDC and LDAP users. */
+  groupPrefix: string
+  /** Also send the KubeBench role as the group `kubebench:role:<role>`. */
+  roleGroup: boolean
+  /** Also send the account's source as the extra field `kubebench.io/source`. */
+  sourceExtra: boolean
+}
+
+/** Whom the signed-in user's requests are sent to the cluster as (design §7.17). */
+export interface SessionImpersonation {
+  user: string
+  groups: string[]
+}
+
+/** One question about the impersonated user's Kubernetes access (POST /api/access/review). */
+export interface AccessCheck {
+  verb: string
+  group?: string
+  resource: string
+  subresource?: string
+  /** '' or absent = all namespaces, or cluster-wide for cluster-scoped resources. */
+  namespace?: string
+  name?: string
+}
+
+/** The answers, in the order of the checks; `enforced` is false without impersonation (all allowed). */
+export interface AccessReview {
+  enforced: boolean
+  user?: string
+  results: { allowed: boolean }[]
 }
 
 /** Fields an admin can change on a cluster (PATCH /api/clusters/{id}). */
@@ -276,6 +326,8 @@ export interface ClusterUpdate {
   credentials?: CloudCredentials | null
   /** Replaces the allowed namespaces; [] clears them (design §7.16). */
   allowedNamespaces?: string[]
+  /** Changes the impersonation settings; absent fields keep their value (design §7.17). */
+  impersonation?: Partial<ClusterImpersonation>
 }
 
 export interface Namespace {

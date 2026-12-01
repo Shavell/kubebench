@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePermission } from '@/core/permissions'
+import { useAccessPermission } from '@/core/clusterAccess'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { isApiError } from '@/data/apiClient'
@@ -38,7 +38,9 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
   const qualifiedName = `${namespace}/${name}`
   const closeTab = useLayoutStore((s) => s.closeTab)
   // Mutations stay visible but disabled without write permission, with the reason as tooltip.
-  const write = usePermission('write')
+  // Upgrades, rollbacks and uninstalls rewrite the release Secrets: with
+  // impersonation the cluster's RBAC must allow that too (design §7.17).
+  const write = useAccessPermission('write', { verb: 'update', resource: 'secrets', namespace })
   const [view, setView] = useState<DetailTab>('overview')
   const [confirming, setConfirming] = useState<Confirmation | null>(null)
   const query = usePluginQuery(() => helmData().getRelease(namespace, name), [namespace, name])

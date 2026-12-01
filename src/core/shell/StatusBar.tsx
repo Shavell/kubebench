@@ -4,6 +4,7 @@ import { registry } from '@/core/plugin/registry'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
 import { ClusterItem } from './status/ClusterItem'
 import { NamespaceItem } from './status/NamespaceItem'
+import { ImpersonationItem } from './status/ImpersonationItem'
 import { ReadOnlyItem } from './status/ReadOnlyItem'
 import { LiveItem } from './status/LiveItem'
 import { DataSourceItem, UserItem, VersionItem } from './status/SessionItems'
@@ -25,6 +26,7 @@ export function StatusBar() {
       <div className="status-bar__side">
         <ClusterItem />
         <ReadOnlyItem />
+        <ImpersonationItem />
         <NamespaceItem />
         {registry.statusBarItems('left').map((item) => (
           <item.component key={`${item.pluginId}/${item.id}`} />

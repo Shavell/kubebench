@@ -10,6 +10,8 @@ import type {
   WatchStream,
 } from './streams'
 import type {
+  AccessCheck,
+  AccessReview,
   AppUser,
   AssignmentRole,
   AuditPage,
@@ -84,6 +86,12 @@ export interface ClusterProvider {
    * cluster-scoped resources).
    */
   countResource(topic: string, namespace?: string): Promise<number>
+  /**
+   * Whether the impersonated user may do what each check describes
+   * (POST /api/access/review, design §7.17); not enforced (all allowed)
+   * when the cluster does not impersonate.
+   */
+  reviewAccess(checks: AccessCheck[]): Promise<AccessReview>
   getResourceYaml(kind: string, namespace: string | null, name: string): Promise<string>
   listEvents(kind: string, namespace: string | null, name: string): Promise<K8sEvent[]>
   getPodLogs(namespace: string, pod: string, container: string, options?: PodLogOptions): Promise<string[]>

@@ -263,6 +263,11 @@
       "signedInAs": "{{user}} olarak giriş yapıldı ({{role}})",
       "changePassword": "Parolayı değiştir…",
       "demoSignOut": "Demo modunda yok"
+    },
+    "impersonation": {
+      "label": "{{user}} olarak",
+      "hint": "{{cluster}} kullanıcılarının kimliğine bürünür: istekleriniz kümeye {{user}} Kubernetes kullanıcısı olarak ulaşır (gruplar: {{groups}}); ne yapabileceğinize kümenin RBAC'i karar verir ve denetim kaydı sizin adınızı tutar.",
+      "noGroups": "yok"
     }
   },
   "environment": {

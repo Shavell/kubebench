@@ -38,6 +38,7 @@ const TEMPLATES: Template[] = [
 
 const CLUSTERS = ['kind-dev-cluster', 'staging', 'prod-eu-west-1']
 const OPERATORS = ['admin', 'alice', 'ops-lead']
+const IMPERSONATING_CLUSTER = 'staging'
 
 function generate(): AuditEntry[] {
   const rand = mulberry32(0xa0d17)
@@ -72,6 +73,10 @@ function generate(): AuditEntry[] {
       target: template.target(pick),
       status,
       detail,
+      // The staging mock cluster impersonates its users (design §7.17).
+      ...(cluster === IMPERSONATING_CLUSTER
+        ? { impersonatedUser: `kubebench:${user}`, impersonatedGroups: `kubebench:role:${user === 'bob' ? 'viewer' : 'operator'}` }
+        : {}),
     })
   }
   return entries

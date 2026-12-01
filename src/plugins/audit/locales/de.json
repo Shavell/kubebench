@@ -25,7 +25,8 @@
     "action": "Aktion",
     "target": "Ziel",
     "status": "Status",
-    "detail": "Detail"
+    "detail": "Detail",
+    "impersonated": "Gesendet als"
   },
   "table": {
     "noCluster": "—",
@@ -36,7 +37,9 @@
     "noMatchesHint": "Benutzer und Cluster müssen genau übereinstimmen; die Aktion passt auf jeden Teil.",
     "shown_one": "{{count}} Eintrag angezeigt",
     "shown_other": "{{count}} Einträge angezeigt",
-    "loadMore": "Mehr laden"
+    "loadMore": "Mehr laden",
+    "impersonatedGroups": "Gruppen: {{groups}}",
+    "storedCredential": "Mit der Anmeldung des Clusters gesendet"
   },
   "filters": {
     "user": "Benutzer",

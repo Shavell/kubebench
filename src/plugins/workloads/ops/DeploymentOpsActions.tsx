@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
 import { useProviders } from '@/data/DataContext'
 import type { Deployment } from '@/data/types'
 import { Button } from '@/shared/Button'
@@ -9,7 +9,7 @@ import { useBusy } from './useBusy'
 /** Deployment detail toolbar: pause or resume the rollout. */
 export function DeploymentOpsActions({ deployment: d }: { deployment: Deployment }) {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
+  const write = useAccessPermission('write', objectCheck({ kind: 'Deployment', namespace: d.namespace, name: d.name }, 'patch'))
   const { workloadOps } = useProviders()
   const [busy, run] = useBusy()
 

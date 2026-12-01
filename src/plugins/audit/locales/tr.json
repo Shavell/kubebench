@@ -25,7 +25,8 @@
     "action": "Eylem",
     "target": "Hedef",
     "status": "Durum",
-    "detail": "Ayrıntı"
+    "detail": "Ayrıntı",
+    "impersonated": "Gönderildiği kimlik"
   },
   "table": {
     "noCluster": "—",
@@ -36,7 +37,9 @@
     "noMatchesHint": "Kullanıcı ve cluster tam olarak eşleşmelidir; eylem herhangi bir kısmıyla eşleşir.",
     "shown_one": "{{count}} girdi gösteriliyor",
     "shown_other": "{{count}} girdi gösteriliyor",
-    "loadMore": "Daha fazla yükle"
+    "loadMore": "Daha fazla yükle",
+    "impersonatedGroups": "Gruplar: {{groups}}",
+    "storedCredential": "Kümenin kimlik bilgisiyle gönderildi"
   },
   "filters": {
     "user": "Kullanıcı",

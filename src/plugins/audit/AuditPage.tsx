@@ -42,6 +42,24 @@ export function AuditPage() {
     },
     { key: 'user', header: t('columns.user'), render: (e) => e.user },
     {
+      // Whom the request was sent to the cluster as (design §7.17).
+      key: 'impersonated',
+      header: t('columns.impersonated'),
+      render: (e) =>
+        e.impersonatedUser ? (
+          <code
+            className="audit__code"
+            title={e.impersonatedGroups ? t('table.impersonatedGroups', { groups: e.impersonatedGroups }) : e.impersonatedUser}
+          >
+            {e.impersonatedUser}
+          </code>
+        ) : (
+          <span className="audit__muted" title={t('table.storedCredential')}>
+            {t('table.noCluster')}
+          </span>
+        ),
+    },
+    {
       key: 'cluster',
       header: t('columns.cluster'),
       render: (e) => e.cluster || <span className="audit__muted">{t('table.noCluster')}</span>,
