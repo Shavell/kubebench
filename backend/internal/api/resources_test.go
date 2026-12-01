@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -107,5 +108,22 @@ func TestMutationParametersAreValidated(t *testing.T) {
 	expect(t, e.do(http.MethodGet, "/api/resource?key=nope", "bob", nil), http.StatusBadRequest, plugin.CodeBadRequest)
 	if m := e.mutations(); len(m) != 0 || e.replicas() != 2 {
 		t.Fatalf("invalid requests reached the cluster: %v", m)
+	}
+}
+
+// A catalog type the cluster serves in none of its versions is
+// unavailable, with the reason, rather than an empty list.
+func TestCatalogTypeNotServedIsUnavailable(t *testing.T) {
+	e, _ := editingEnv(t)
+	for _, target := range []string{
+		"/api/resource?key=mutatingadmissionpolicies",
+		"/api/resource?key=resourceclaims&ns=default",
+		"/api/resource/get?key=deviceclasses&name=gpu",
+	} {
+		rec := e.do(http.MethodGet, target, "bob", nil)
+		expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
+		if !strings.Contains(rec.Body.String(), `"reason":"resource.not_served"`) {
+			t.Fatalf("%s: %s", target, rec.Body)
+		}
 	}
 }

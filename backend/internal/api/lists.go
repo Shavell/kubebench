@@ -31,10 +31,10 @@ func listLimit(q url.Values) (int, error) {
 }
 
 // writeList answers a list read with listLimit: the array, and when it
-// was cut, headerListRemaining.
+// was cut, headerListRemaining; an error as writeOpError reports it.
 func writeList(w http.ResponseWriter, v any, cut *kube.Truncated, err error) {
 	if err != nil {
-		plugin.WriteK8sError(w, err)
+		writeOpError(w, err)
 		return
 	}
 	if cut != nil {

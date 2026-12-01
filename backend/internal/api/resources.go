@@ -183,7 +183,7 @@ func (s *Server) handleResourceGet(w http.ResponseWriter, r *http.Request, c *ca
 		return
 	}
 	out, err := c.rt.GetGeneric(r.Context(), q.Get("key"), q.Get("ns"), q.Get("name"))
-	writeResult(w, out, err)
+	writeOpResult(w, out, err)
 }
 
 func catalogKey(key string) error {

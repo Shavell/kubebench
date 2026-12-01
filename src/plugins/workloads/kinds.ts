@@ -29,6 +29,7 @@ const SHORT_NAMES: Record<string, string[]> = {
   persistentvolumeclaims: ['pvc'],
   persistentvolumes: ['pv'],
   storageclasses: ['sc'],
+  volumeattributesclasses: ['vac'],
   serviceaccounts: ['sa'],
   events: ['ev'],
   // OpenShift (oc api-resources)

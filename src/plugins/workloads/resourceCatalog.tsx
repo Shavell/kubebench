@@ -6,9 +6,18 @@ import { toneForStatus } from '@/shared/badgeTone'
 import type { Column } from '@/shared/Table'
 import { tw } from './i18n'
 import { openShiftResources } from './openshiftCatalog'
+import { versionedResources } from './versionedCatalog'
 
 /** Sidebar grouping for the resource tree; the label is the `groups.<id>` key. */
-export type ResourceGroup = 'cluster' | 'workloads' | 'config' | 'network' | 'storage' | 'accessControl' | 'openshift'
+export type ResourceGroup =
+  | 'cluster'
+  | 'workloads'
+  | 'config'
+  | 'network'
+  | 'storage'
+  | 'dynamicResources'
+  | 'accessControl'
+  | 'openshift'
 
 /** A table column without its header: the header is the `columns.<key>` i18n key. */
 export type ColumnSpec<T> = Omit<Column<T>, 'header'>
@@ -339,6 +348,8 @@ export const RESOURCE_CATALOG: ResourceDescriptor[] = [
       ageCol,
     ],
   },
+  // Kinds of newer Kubernetes releases (read at the version served)
+  ...versionedResources({ get, str, num, withCommon }),
   // OpenShift (only where served)
   ...openShiftResources({ get, str, num, withCommon }),
 ]

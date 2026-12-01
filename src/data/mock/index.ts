@@ -8,6 +8,7 @@ import { eventsFor } from './mockEvents'
 import { mockExecOutput } from './mockExec'
 import { genericMock } from './mockGeneric'
 import { mockOptionalResources, OPENSHIFT_RESOURCES } from './mockOpenShift'
+import { mockNotServed } from './mockVersioned'
 import { podLogs } from './mockLogs'
 import { streamMockLogs } from './mockLogStream'
 import { openMockTerminal } from './mockTerminal'
@@ -121,11 +122,16 @@ export function createMockProviders(): DataProviders {
         return delay(podLogs(podName, container, options))
       },
       listResource: (key, ns, options) => {
+        // A kind of a newer release the cluster serves in no version is unavailable.
+        const notServed = mockNotServed(key, activeMockCluster().platform)
+        if (notServed) return delayReject(notServed)
         // Like a live cluster, one that does not serve a type lists none.
         const items = servedByMock(key) ? (genericMock[key] ?? []) : []
         return delay(limited(ns ? items.filter((o) => o.metadata?.namespace === ns) : items, options))
       },
       getResource: (key, ns, name) => {
+        const notServed = mockNotServed(key, activeMockCluster().platform)
+        if (notServed) return delayReject(notServed)
         const found = (genericMock[key] ?? []).find(
           (o) => o.metadata?.name === name && (!ns || o.metadata?.namespace === ns),
         )

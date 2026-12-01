@@ -16,13 +16,14 @@ const RICH_ICONS: Record<string, string> = {
   Services: 'plug',
 }
 
-const GROUP_ORDER: ResourceGroup[] = ['cluster', 'workloads', 'config', 'network', 'storage', 'accessControl', 'openshift']
+const GROUP_ORDER: ResourceGroup[] = ['cluster', 'workloads', 'config', 'network', 'storage', 'dynamicResources', 'accessControl', 'openshift']
 const GROUP_ICON: Record<ResourceGroup, string> = {
   cluster: 'vm',
   workloads: 'layers',
   config: 'settings-gear',
   network: 'globe',
   storage: 'database',
+  dynamicResources: 'circuit-board',
   accessControl: 'shield',
   openshift: 'server-environment',
 }

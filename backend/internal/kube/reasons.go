@@ -38,6 +38,7 @@ var (
 	reasonPodMetric               = reason.Define("metrics.pod_metric", "metric \"{{metric}}\" is not available for pods")
 	reasonCannotResolve           = reason.Define("watch.cannot_resolve", "cannot resolve {{topic}}: {{detail}}")
 	reasonNamespacedKind          = reason.Define("resource.namespaced_kind", "{{kind}} is a namespaced kind: name its namespace")
+	reasonNotServed               = reason.Define("resource.not_served", "the cluster does not serve {{kind}} ({{group}}, versions {{versions}}): it needs a newer Kubernetes version, or the API enabled on its API server")
 	reasonManifestYAML            = reason.Define("manifest.invalid_yaml", "document {{document}}: not valid YAML or JSON: {{detail}}")
 	reasonManifestNotObject       = reason.Define("manifest.not_object", "document {{document}}: not an object")
 	reasonManifestAPIVersion      = reason.Define("manifest.api_version_required", "document {{document}}: apiVersion is required")

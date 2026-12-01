@@ -384,9 +384,12 @@ func objectParam(rt *kube.Runtime, q url.Values) (kube.Object, error) {
 		if apiVersion != "" || kind != "" {
 			return kube.Object{}, badRequest(reasonKeyAndKind, nil)
 		}
-		entry, ok := kube.Catalog[key]
-		if !ok {
+		if _, ok := kube.Catalog[key]; !ok {
 			return kube.Object{}, badRequest(reasonUnknownResource, reason.Params{"key": key})
+		}
+		entry, err := rt.CatalogResource(key)
+		if err != nil {
+			return kube.Object{}, err
 		}
 		apiVersion, kind = entry.GVR.GroupVersion().String(), entry.Kind
 	}
@@ -397,16 +400,21 @@ func objectParam(rt *kube.Runtime, q url.Values) (kube.Object, error) {
 }
 
 // writeClusterErr reports the error of a request on the active cluster:
-// KubeBench's own refusals as 400 bad_request, errors from the cluster
-// (including kinds it does not serve) through plugin.WriteK8sError.
+// KubeBench's own refusals as 400 bad_request, a refused operation as
+// writeOpError does (e.g. a catalog type the cluster serves in none of its
+// versions), errors from the cluster (including kinds it does not serve)
+// through plugin.WriteK8sError.
 func writeClusterErr(w http.ResponseWriter, err error) {
 	var ae *apiError
 	var re *kube.RequestError
+	var op *kube.OpError
 	switch {
 	case errors.As(err, &ae):
 		writeErr(w, ae)
 	case errors.As(err, &re):
 		writeErr(w, refuse(http.StatusBadRequest, plugin.CodeBadRequest, re))
+	case errors.As(err, &op):
+		writeOpError(w, op)
 	default:
 		plugin.WriteK8sError(w, err)
 	}

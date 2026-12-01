@@ -17,6 +17,9 @@ const (
 	// OpProtected: KubeBench declines unless the caller forces it, e.g.
 	// deleting a system namespace.
 	OpProtected
+	// OpUnavailable: the cluster lacks what the operation needs, e.g. it
+	// serves none of the versions of a catalog type KubeBench reads.
+	OpUnavailable
 )
 
 // OpError is an operation KubeBench refused itself, before or instead of

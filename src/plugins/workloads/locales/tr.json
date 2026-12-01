@@ -19,7 +19,8 @@
     "network": "Ağ",
     "storage": "Depolama",
     "accessControl": "Erişim denetimi",
-    "openshift": "OpenShift"
+    "openshift": "OpenShift",
+    "dynamicResources": "Dinamik Kaynaklar"
   },
   "resources": {
     "pods": "Pod'lar",
@@ -65,7 +66,14 @@
     "buildconfigs": "BuildConfig'ler",
     "builds": "Build'ler",
     "imagestreams": "ImageStream'ler",
-    "imagestreamtags": "ImageStreamTag'ler"
+    "imagestreamtags": "ImageStreamTag'ler",
+    "mutatingadmissionpolicies": "MutatingAdmissionPolicy'ler",
+    "mutatingadmissionpolicybindings": "MutatingAdmissionPolicyBinding'ler",
+    "volumeattributesclasses": "VolumeAttributesClass'lar",
+    "deviceclasses": "DeviceClass'lar",
+    "resourceclaims": "ResourceClaim'ler",
+    "resourceclaimtemplates": "ResourceClaimTemplate'ler",
+    "resourceslices": "ResourceSlice'lar"
   },
   "columns": {
     "name": "Ad",
@@ -146,7 +154,25 @@
     "grantedTo": "Kullanıcılar ve gruplar",
     "users": "Kullanıcılar",
     "groups": "Gruplar",
-    "volumes": "Volume'ler"
+    "volumes": "Volume'ler",
+    "mutations": "Değişiklikler",
+    "failurePolicy": "Hata politikası",
+    "paramKind": "Parametre kind",
+    "reinvocationPolicy": "Yeniden çağırma politikası",
+    "policy": "Politika",
+    "paramRef": "Parametre",
+    "driver": "Sürücü",
+    "parameters": "Parametreler",
+    "selectors": "Seçiciler",
+    "configs": "Yapılandırmalar",
+    "extendedResource": "Genişletilmiş kaynak",
+    "state": "Durum",
+    "deviceClasses": "DeviceClass'lar",
+    "allocatedDevices": "Ayrılan",
+    "reservedFor": "Ayrıldığı yer",
+    "devices": "Cihazlar",
+    "requests": "İstekler",
+    "pool": "Havuz"
   },
   "values": {
     "addresses_one": "{{count}} adres",
@@ -455,5 +481,15 @@
       "s": "{{s}} sn"
     },
     "conditions": "Koşullar"
+  },
+  "versioned": {
+    "allNodes": "Tüm node'lar",
+    "nodeSelector": "Node seçici",
+    "claimState": {
+      "pending": "Beklemede",
+      "allocated": "Ayrıldı",
+      "reserved": "Kullanımda",
+      "deleted": "Siliniyor"
+    }
   }
 }

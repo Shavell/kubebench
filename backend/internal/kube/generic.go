@@ -9,7 +9,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+
+	"kubebench/internal/reason"
 )
 
 // ListGeneric lists any catalog resource via the dynamic client and
@@ -17,10 +20,13 @@ import (
 // Secret data values and the credentials of the credential kinds (a
 // Route's TLS key, webhook secrets) are redacted; keys are kept. At most
 // limit objects (0 = all) are returned, see pagedList.
+//
+// A type of catalogVersions is read at the version the cluster serves; one
+// it serves in none of them is an OpUnavailable error (CatalogResource).
 func (r *Runtime) ListGeneric(ctx context.Context, key, namespace string, limit int) ([]map[string]any, *Truncated, error) {
-	rt, ok := Catalog[key]
-	if !ok {
-		return nil, nil, unknownResource(key)
+	rt, err := r.CatalogResource(key)
+	if err != nil {
+		return nil, nil, err
 	}
 	var res dynamic.ResourceInterface = r.Dyn.Resource(rt.GVR)
 	if rt.Namespaced && namespace != "" {
@@ -62,12 +68,11 @@ func unstructuredPage(res dynamic.ResourceInterface) listPage[unstructured.Unstr
 // GetGeneric fetches one catalog object (used for the detail view),
 // redacted like ListGeneric.
 func (r *Runtime) GetGeneric(ctx context.Context, key, namespace, name string) (map[string]any, error) {
-	rt, ok := Catalog[key]
-	if !ok {
-		return nil, unknownResource(key)
+	rt, err := r.CatalogResource(key)
+	if err != nil {
+		return nil, err
 	}
 	var obj *unstructured.Unstructured
-	var err error
 	if rt.Namespaced && namespace != "" {
 		obj, err = r.Dyn.Resource(rt.GVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 	} else {
@@ -81,6 +86,47 @@ func (r *Runtime) GetGeneric(ctx context.Context, key, namespace, name string) (
 	}
 	redactObject(rt.GVR.GroupResource(), obj.Object)
 	return obj.Object, nil
+}
+
+// CatalogResource returns the catalog type of key with the resource it is
+// read at: its Catalog entry, or for a type of catalogVersions the entry
+// at the first of its versions the cluster serves (from cached discovery,
+// refreshed on a miss as ResolveKind does). A cluster that serves none of
+// them is an OpUnavailable error.
+func (r *Runtime) CatalogResource(key string) (ResourceType, error) {
+	rt, ok := Catalog[key]
+	if !ok {
+		return rt, unknownResource(key)
+	}
+	versions, ok := catalogVersions[key]
+	if !ok {
+		return rt, nil
+	}
+	gk := schema.GroupKind{Group: rt.GVR.Group, Kind: rt.Kind}
+	var found *meta.RESTMapping
+	err := r.retryOnNoMatch(func() error {
+		for _, v := range versions {
+			m, err := r.mapper.RESTMapping(gk, v)
+			if err == nil {
+				found = m
+				return nil
+			}
+			if !meta.IsNoMatchError(err) {
+				return err
+			}
+		}
+		return &meta.NoKindMatchError{GroupKind: gk, SearchedVersions: versions}
+	})
+	if meta.IsNoMatchError(err) {
+		return rt, opError(OpUnavailable, reasonNotServed, reason.Params{
+			"kind": rt.Kind, "group": rt.GVR.Group, "versions": strings.Join(versions, ", "),
+		})
+	}
+	if err != nil {
+		return rt, err
+	}
+	rt.GVR = found.Resource
+	return rt, nil
 }
 
 // unknownResource is a 400 for a catalog key the API does not know.
