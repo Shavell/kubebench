@@ -1,0 +1,107 @@
+{
+  "manifest": {
+    "name": "Admission",
+    "description": "Admission webhook'ları ve policy'leri: ValidatingAdmissionPolicy'ler, MutatingAdmissionPolicy'ler, Kyverno ve Gatekeeper; durum, eylem ve ihlallerle.",
+    "tooltip": "Admission policy'leri",
+    "sidebarTitle": "Admission"
+  },
+  "commands": {
+    "openOverview": "Admission: Policy'leri ve webhook'ları aç"
+  },
+  "resourceActions": {
+    "openOverview": "Admission policy'leri"
+  },
+  "sidebar": {
+    "overview": "Policy'ler",
+    "webhooks": "Webhook'lar"
+  },
+  "actions": {
+    "reload": "Yeniden yükle",
+    "yaml": "YAML"
+  },
+  "summary": "{{shown}} / {{total}}",
+  "engines": {
+    "vap": "ValidatingAdmissionPolicy'ler",
+    "map": "MutatingAdmissionPolicy'ler",
+    "kyverno": "Kyverno",
+    "gatekeeper": "Gatekeeper"
+  },
+  "states": {
+    "Ready": "Hazır",
+    "NotReady": "Hazır değil",
+    "Unbound": "Bağlı değil",
+    "Unknown": "Bilinmiyor"
+  },
+  "columns": {
+    "engine": "Motor",
+    "kind": "Kind",
+    "name": "Ad",
+    "namespace": "Namespace",
+    "status": "Durum",
+    "actions": "İhlalde",
+    "targets": "Uygulandığı yer",
+    "rules": "Kurallar",
+    "bindings": "Binding'ler",
+    "violations": "İhlaller",
+    "age": "Yaş",
+    "policy": "Policy",
+    "paramRef": "Parametreler",
+    "scope": "Kapsam",
+    "webhooks": "Webhook'lar",
+    "failurePolicy": "Hata politikası",
+    "service": "Çağırdığı",
+    "reports": "Raporlar",
+    "type": "Tür",
+    "detail": "Tanım",
+    "message": "Mesaj",
+    "rule": "Kural",
+    "action": "Eylem"
+  },
+  "values": {
+    "constraints_one": "{{count}} constraint",
+    "constraints_other": "{{count}} constraint",
+    "scoped": "Seçilen nesneler",
+    "everything": "Policy'nin eşleştiği her şey",
+    "clusterScope": "Cluster kapsamlı"
+  },
+  "results": {
+    "pass": "Geçti",
+    "fail": "Başarısız",
+    "warn": "Uyarı",
+    "error": "Hata",
+    "skip": "Atlandı"
+  },
+  "overview": {
+    "title": "Admission",
+    "loading": "Admission policy'leri yükleniyor…",
+    "unavailable": "Admission policy'leri kullanılamıyor",
+    "notServed": "Kurulu değil",
+    "openEngine": "Bu motorun policy'lerini göster",
+    "policies": "Policy'ler · {{count}}",
+    "noPolicies": "Admission policy'si yok",
+    "noMatch": "Aramayla eşleşen policy yok",
+    "bindings": "Binding'ler · {{count}}",
+    "reports": "Policy raporları",
+    "webhooks": "Webhook yapılandırmaları · {{count}}",
+    "noWebhooks": "Yapılandırılmış admission webhook'u yok."
+  },
+  "webhooks": {
+    "lists": {
+      "validatingwebhookconfigurations": "ValidatingWebhookConfiguration'lar",
+      "mutatingwebhookconfigurations": "MutatingWebhookConfiguration'lar"
+    }
+  },
+  "policy": {
+    "title": "{{kind}} {{name}}",
+    "loading": "{{name}} yükleniyor…",
+    "unavailable": "{{name}} kullanılamıyor",
+    "rules": "Kurallar · {{count}}",
+    "constraints": "Constraint'ler · {{count}}",
+    "violations": "İhlaller · {{count}}",
+    "noBindings": "Bu policy'yi kullanan binding yok.",
+    "noConstraints": "Bu template'i kullanan constraint yok.",
+    "noViolations": "Bildirilen ihlal yok.",
+    "truncated": "İlk {{count}} ihlal gösteriliyor.",
+    "unboundHint": "Binding'i olmayan bir policy uygulanmaz: uygulamak için bir binding oluşturun."
+  }
+}

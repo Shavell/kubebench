@@ -27,6 +27,8 @@ const SERVER_PLUGINS: ServerPlugin[] = [
   backendPlugin('storage', 'Storage', 'storage', 'PersistentVolume, PVC and StorageClass creator'),
   backendPlugin('security', 'Security', 'security', 'Security posture checks'),
   backendPlugin('access', 'Access', 'security', 'RBAC explorer'),
+  backendPlugin('admission', 'Admission', 'security', 'Admission webhooks and policies'),
+  backendPlugin('gateway', 'Gateway API', 'tools', 'Gateway API classes, Gateways and routes'),
 ]
 
 const settings: Record<string, { enabled: boolean }> = {}

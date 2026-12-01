@@ -9,6 +9,11 @@
     "review_rate": "Höchstens {{max}} Zugriffsprüfungen pro Minute; versuchen Sie es in {{wait}} erneut",
     "subject_kind": "{{field}}: muss User, Group oder ServiceAccount sein, nicht \"{{kind}}\""
   },
+  "admission": {
+    "invalid_namespace": "„{{value}}“ ist kein gültiger Namespace-Name",
+    "not_policy": "{{resource}}.{{group}} ist keine Admission-Policy-Ressource",
+    "not_served": "Der Cluster stellt {{resource}}.{{group}} nicht bereit"
+  },
   "api": {
     "audit_detail_too_long": "Die Anfrageparameter sind zu lang für das Audit-Log (höchstens {{max}} Zeichen)",
     "audit_target_too_long": "Das Ziel ist zu lang für das Audit-Log (höchstens {{max}} Zeichen)",
@@ -163,6 +168,13 @@
     "range": "{{field}} muss eine Zahl von {{min}} bis {{max}} sein",
     "required": "{{field}} ist erforderlich",
     "too_long": "{{field}} darf höchstens {{max}} Zeichen lang sein"
+  },
+  "gateway": {
+    "discovery_failed": "Die Gateway API kann nicht ermittelt werden: {{detail}}",
+    "invalid_namespace": "„{{value}}“ ist kein gültiger Namespace-Name",
+    "not_installed": "Die Gateway API ist nicht installiert: Der Cluster stellt keine {{group}} Gateways bereit",
+    "not_route": "{{resource}} ist keine Route-Ressource der Gateway API",
+    "not_served": "Der Cluster stellt {{resource}}.{{group}} nicht bereit"
   },
   "helm": {
     "archive_too_large": "Das Chart-Archiv ist größer als {{size}} MiB",

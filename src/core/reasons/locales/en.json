@@ -9,6 +9,11 @@
     "review_rate": "at most {{max}} access reviews per minute; try again in {{wait}}",
     "subject_kind": "{{field}}: must be User, Group or ServiceAccount, not \"{{kind}}\""
   },
+  "admission": {
+    "invalid_namespace": "\"{{value}}\" is not a valid namespace name",
+    "not_policy": "{{resource}}.{{group}} is not an admission policy resource",
+    "not_served": "the cluster does not serve {{resource}}.{{group}}"
+  },
   "api": {
     "audit_detail_too_long": "the request parameters are too long to be recorded in the audit log (at most {{max}} characters)",
     "audit_target_too_long": "the target is too long to be recorded in the audit log (at most {{max}} characters)",
@@ -163,6 +168,13 @@
     "range": "{{field}} must be a number from {{min}} to {{max}}",
     "required": "{{field}} is required",
     "too_long": "{{field}} must be at most {{max}} characters"
+  },
+  "gateway": {
+    "discovery_failed": "cannot discover the Gateway API: {{detail}}",
+    "invalid_namespace": "\"{{value}}\" is not a valid namespace name",
+    "not_installed": "the Gateway API is not installed: the cluster does not serve {{group}} Gateways",
+    "not_route": "{{resource}} is not a Gateway API route resource",
+    "not_served": "the cluster does not serve {{resource}}.{{group}}"
   },
   "helm": {
     "archive_too_large": "the chart archive is larger than {{size}} MiB",

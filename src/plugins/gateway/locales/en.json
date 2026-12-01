@@ -1,0 +1,162 @@
+{
+  "manifest": {
+    "name": "Gateway API",
+    "description": "Gateway API classes, Gateways and routes: listeners, attached routes, acceptance per parent and backend Services.",
+    "tooltip": "Gateway API",
+    "sidebarTitle": "Gateway API"
+  },
+  "commands": {
+    "openGateways": "Gateway API: Open Gateways",
+    "openRoutes": "Gateway API: Open routes",
+    "openClasses": "Gateway API: Open GatewayClasses"
+  },
+  "sidebar": {
+    "classes": "GatewayClasses",
+    "gateways": "Gateways",
+    "routes": "Routes",
+    "grants": "ReferenceGrants",
+    "tlsPolicies": "BackendTLSPolicies"
+  },
+  "actions": {
+    "reload": "Reload",
+    "yaml": "YAML"
+  },
+  "summary": "{{shown}} of {{total}}",
+  "noMatch": "Nothing matches the search",
+  "columns": {
+    "name": "Name",
+    "namespace": "Namespace",
+    "age": "Age",
+    "kind": "Kind",
+    "controller": "Controller",
+    "accepted": "Accepted",
+    "acceptedHere": "Accepted by this Gateway",
+    "gateways": "Gateways",
+    "description": "Description",
+    "class": "Class",
+    "addresses": "Addresses",
+    "listeners": "Listeners",
+    "programmed": "Programmed",
+    "routes": "Routes",
+    "protocol": "Protocol",
+    "hostname": "Hostname",
+    "hostnames": "Hostnames",
+    "tls": "TLS",
+    "allowedRoutes": "Allowed routes",
+    "attachedRoutes": "Attached routes",
+    "backends": "Backends",
+    "parents": "Parents",
+    "parent": "Parent",
+    "rules": "Rules",
+    "resolvedRefs": "References",
+    "from": "From",
+    "to": "To",
+    "targets": "Targets",
+    "ca": "CA certificates",
+    "ancestors": "Gateways"
+  },
+  "status": {
+    "accepted": {
+      "True": "Accepted",
+      "False": "Rejected",
+      "Unknown": "Unknown",
+      "none": "Pending"
+    },
+    "programmed": {
+      "True": "Programmed",
+      "False": "Not programmed",
+      "Unknown": "Unknown",
+      "none": "Pending"
+    },
+    "resolved": {
+      "True": "Resolved",
+      "False": "Unresolved",
+      "Unknown": "Unknown",
+      "none": "Pending"
+    }
+  },
+  "conditions": {
+    "title": "Conditions",
+    "type": "Type",
+    "status": "Status",
+    "reason": "Reason",
+    "message": "Message",
+    "none": "No conditions reported yet."
+  },
+  "classes": {
+    "title": "GatewayClasses",
+    "loading": "Loading GatewayClasses…",
+    "unavailable": "GatewayClasses are not available",
+    "empty": "No GatewayClasses"
+  },
+  "gateways": {
+    "title": "Gateways",
+    "loading": "Loading Gateways…",
+    "unavailable": "Gateways are not available",
+    "empty": "No Gateways in this namespace",
+    "routes": "{{attached}} attached · {{total}} referencing",
+    "routesHint": "Attached: as reported by the controller. Referencing: routes whose parentRefs name this Gateway, accepted or not."
+  },
+  "gateway": {
+    "title": "Gateway {{name}}",
+    "loading": "Loading Gateway {{name}}…",
+    "unavailable": "Gateway {{name}} is not available",
+    "listeners": "Listeners · {{count}}",
+    "routeList": "Routes · {{count}}",
+    "noRoutes": "No route names this Gateway as a parent."
+  },
+  "listeners": {
+    "from": {
+      "Same": "Same namespace",
+      "All": "All namespaces",
+      "Selector": "Selected namespaces"
+    }
+  },
+  "routes": {
+    "title": "Routes",
+    "titles": {
+      "httproutes": "HTTPRoutes",
+      "grpcroutes": "GRPCRoutes",
+      "tlsroutes": "TLSRoutes",
+      "tcproutes": "TCPRoutes",
+      "udproutes": "UDPRoutes"
+    },
+    "loading": "Loading routes…",
+    "unavailable": "Routes are not available",
+    "empty": "No routes in this namespace",
+    "noParents": "No parents"
+  },
+  "route": {
+    "title": "{{kind}} {{name}}",
+    "loading": "Loading route {{name}}…",
+    "unavailable": "Route {{name}} is not available",
+    "parents": "Parents · {{count}}",
+    "rules": "Rules · {{count}}",
+    "rule": "Rule {{index}}",
+    "namedRule": "Rule {{index}} · {{name}}",
+    "matches": "Matches",
+    "matchAll": "Every request",
+    "filters": "Filters"
+  },
+  "backends": {
+    "none": "No backends",
+    "weight": "weight {{weight}}",
+    "missing": "Not found",
+    "openService": "Open the Service",
+    "openBrowser": "Open in the service browser",
+    "browserTab": "{{name}} · browser"
+  },
+  "grants": {
+    "title": "ReferenceGrants",
+    "loading": "Loading ReferenceGrants…",
+    "unavailable": "ReferenceGrants are not available",
+    "empty": "No ReferenceGrants in this namespace",
+    "fromItem": "{{kind}} in {{namespace}}"
+  },
+  "tlsPolicies": {
+    "title": "BackendTLSPolicies",
+    "loading": "Loading BackendTLSPolicies…",
+    "unavailable": "BackendTLSPolicies are not available",
+    "empty": "No BackendTLSPolicies in this namespace"
+  }
+}

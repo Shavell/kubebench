@@ -1,0 +1,107 @@
+{
+  "manifest": {
+    "name": "Admission",
+    "description": "Admission-Webhooks und -Policies: ValidatingAdmissionPolicies, MutatingAdmissionPolicies, Kyverno und Gatekeeper, mit Status, Aktionen und Verstößen.",
+    "tooltip": "Admission-Policies",
+    "sidebarTitle": "Admission"
+  },
+  "commands": {
+    "openOverview": "Admission: Policies und Webhooks öffnen"
+  },
+  "resourceActions": {
+    "openOverview": "Admission-Policies"
+  },
+  "sidebar": {
+    "overview": "Policies",
+    "webhooks": "Webhooks"
+  },
+  "actions": {
+    "reload": "Neu laden",
+    "yaml": "YAML"
+  },
+  "summary": "{{shown}} von {{total}}",
+  "engines": {
+    "vap": "ValidatingAdmissionPolicies",
+    "map": "MutatingAdmissionPolicies",
+    "kyverno": "Kyverno",
+    "gatekeeper": "Gatekeeper"
+  },
+  "states": {
+    "Ready": "Bereit",
+    "NotReady": "Nicht bereit",
+    "Unbound": "Nicht gebunden",
+    "Unknown": "Unbekannt"
+  },
+  "columns": {
+    "engine": "Engine",
+    "kind": "Kind",
+    "name": "Name",
+    "namespace": "Namespace",
+    "status": "Status",
+    "actions": "Bei Verstoß",
+    "targets": "Gilt für",
+    "rules": "Regeln",
+    "bindings": "Bindings",
+    "violations": "Verstöße",
+    "age": "Alter",
+    "policy": "Policy",
+    "paramRef": "Parameter",
+    "scope": "Umfang",
+    "webhooks": "Webhooks",
+    "failurePolicy": "Failure Policy",
+    "service": "Ruft auf",
+    "reports": "Reports",
+    "type": "Typ",
+    "detail": "Definition",
+    "message": "Meldung",
+    "rule": "Regel",
+    "action": "Aktion"
+  },
+  "values": {
+    "constraints_one": "{{count}} Constraint",
+    "constraints_other": "{{count}} Constraints",
+    "scoped": "Ausgewählte Objekte",
+    "everything": "Alles, worauf die Policy passt",
+    "clusterScope": "Clusterweit"
+  },
+  "results": {
+    "pass": "Bestanden",
+    "fail": "Fehlgeschlagen",
+    "warn": "Warnung",
+    "error": "Fehler",
+    "skip": "Übersprungen"
+  },
+  "overview": {
+    "title": "Admission",
+    "loading": "Admission-Policies werden geladen…",
+    "unavailable": "Admission-Policies sind nicht verfügbar",
+    "notServed": "Nicht installiert",
+    "openEngine": "Die Policies dieser Engine anzeigen",
+    "policies": "Policies · {{count}}",
+    "noPolicies": "Keine Admission-Policies",
+    "noMatch": "Keine Policy passt zur Suche",
+    "bindings": "Bindings · {{count}}",
+    "reports": "Policy-Reports",
+    "webhooks": "Webhook-Konfigurationen · {{count}}",
+    "noWebhooks": "Es sind keine Admission-Webhooks konfiguriert."
+  },
+  "webhooks": {
+    "lists": {
+      "validatingwebhookconfigurations": "ValidatingWebhookConfigurations",
+      "mutatingwebhookconfigurations": "MutatingWebhookConfigurations"
+    }
+  },
+  "policy": {
+    "title": "{{kind}} {{name}}",
+    "loading": "{{name}} wird geladen…",
+    "unavailable": "{{name}} ist nicht verfügbar",
+    "rules": "Regeln · {{count}}",
+    "constraints": "Constraints · {{count}}",
+    "violations": "Verstöße · {{count}}",
+    "noBindings": "Kein Binding verwendet diese Policy.",
+    "noConstraints": "Kein Constraint verwendet dieses Template.",
+    "noViolations": "Keine Verstöße gemeldet.",
+    "truncated": "Die ersten {{count}} Verstöße werden angezeigt.",
+    "unboundHint": "Eine Policy ohne Binding wird nicht durchgesetzt: Legen Sie ein Binding an, um sie anzuwenden."
+  }
+}

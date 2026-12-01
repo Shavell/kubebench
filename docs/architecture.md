@@ -12,7 +12,8 @@ before the cluster's RBAC.
                  status bar · command palette            (knows manifests only)
   plugins/*      workloads, editor, terminal, helm, argocd, storage, security,
                  access, topology, notes, metrics, crd, clusters, extensions,
-                 settings, users, audit   (+ external plugins via window.KubeBench)
+                 gateway, admission, settings, users, audit
+                                          (+ external plugins via window.KubeBench)
   data/          providers.ts interfaces ─┬─ data/mock (deterministic demo)
                                           └─ data/api  (fetch, SSE, WebSocket)
  ─────────────────────────── HTTP /api, SSE, WebSocket ────────────────────
@@ -59,7 +60,7 @@ requests finish.
 | `internal/watch` | The live-update hub of one Runtime: metadata informers per resource (object metadata only, so e.g. Secret values are never listed; whole objects, stripped, only for APIs that cannot serve metadata), started on the first subscriber and stopped 5 min after the last, with per-cluster and per-user limits (§7.10) |
 | `internal/api` | The HTTP layer: route table, router, auth, handlers, SSE and WebSocket helpers, Origin check, login rate limit, audit writer, external plugin files, the `/api/k8s` passthrough |
 | `internal/plugin` | The backend plugin contract (`Plugin`, `Router`, `Context`, `KV`, access levels, `Starter`) and shared response helpers |
-| `internal/plugins/<id>` | The built-in backend plugins `helm`, `argocd`, `storage`, `security`, `access`; linked by blank imports in `internal/plugins/all` |
+| `internal/plugins/<id>` | The built-in backend plugins `helm`, `argocd`, `storage`, `security`, `access`, `notes`, `gateway`, `admission`; linked by blank imports in `internal/plugins/all` |
 | `internal/updates` | The update check against GitHub releases (cached 6 h, ETag revalidation, backoff) and SemVer handling of the build version (§7.11) |
 | `internal/cloud` | Provider detection (EKS, AKS, GKE, OpenShift, DOKS, LKE, OVH, k3s, RKE2, Kubernetes) and the bundled version support tables (§7.12) |
 | `internal/cloudauth` | Recognises the EKS, GKE and AKS exec stanzas in kubeconfigs, removes them and signs requests in process with AWS, Google or Azure credentials (per-cluster or the server's own identity) |

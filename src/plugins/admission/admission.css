@@ -1,0 +1,71 @@
+/* Admission plugin pages. Colors only through --vscode-* and status tokens. */
+
+.admission-wide .kb-page__section {
+  max-width: none;
+}
+
+.admission-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.admission-muted {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+.admission-message {
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.admission-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.admission-violations {
+  color: var(--status-failed);
+  font-weight: 600;
+}
+
+.admission-engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.admission-engine {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  padding: 8px 12px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.admission-engine__name {
+  font-weight: 600;
+}
+
+.admission-engine__error {
+  color: var(--status-failed);
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.admission-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  margin: 0;
+  user-select: text;
+}
+
+.admission-webhook-lists {
+  margin-bottom: 8px;
+}

@@ -1,0 +1,69 @@
+/* Gateway API plugin pages. Colors only through --vscode-* and status tokens. */
+
+.gateway-wide .kb-page__section {
+  max-width: none;
+}
+
+.gateway-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.gateway-muted {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+.gateway-message {
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.gateway-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gateway-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gateway-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  text-align: left;
+}
+
+.gateway-link:hover {
+  text-decoration: underline;
+  color: var(--vscode-textLink-activeForeground);
+}
+
+.gateway-inline-button {
+  padding: 0 4px;
+  min-height: 18px;
+}
+
+.gateway-rule {
+  max-width: 1200px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 4px;
+}
+
+.gateway-rule__title {
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 6px;
+}

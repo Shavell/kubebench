@@ -2521,6 +2521,125 @@ catalog (`kube.Catalog`, workloads `versionedCatalog.tsx`):
   demo shows both the lists and the unavailable state
   (`data/mock/mockVersioned.ts`).
 
+### 7.18 Gateway API (backend plugin `gateway`) — v0.9
+
+First-class views of the Gateway API (`gateway.networking.k8s.io`)
+instead of the generic CRD browser.
+
+**Why a backend plugin.** Two lighter shapes were weighed: optional
+entries in the resource catalog (`kube.Catalog` + `resourceCatalog.tsx`,
+like OpenShift's types, §7.15) under a frontend-only plugin, or a pair of
+backend and frontend plugin like Argo CD (§7.5). The catalog lists one
+type per page with flat columns and fixed versions; the views needed here
+are joins across types — the routes of every namespace that name a
+Gateway, each route's verdict per parent (spec `parentRefs` joined with
+`status.parents`), whether a backend Service exists — and the group's
+types are served at different versions per channel and release
+(ReferenceGrant at `v1beta1`, the experimental routes at `v1alpha2`,
+BackendTLSPolicy at `v1alpha3` or `v1`). Doing that in the browser would
+mean several generic lists per page and version guessing in the UI. A
+backend plugin keeps it in one request per page, picks each resource's
+version from discovery, and its `Detect` hides the UI on clusters without
+the Gateway API, which the catalog cannot do for a whole plugin. It is
+read-only, so it adds no mutation surface: objects are edited in the
+resource editor (§7.2) with its permission gates.
+
+**Detect**: discovery serves `gateways` in the group (any version).
+Unavailable otherwise (`gateway.not_installed`); the plugin is then hidden.
+
+**API** (all `read`, §4 of api.md): `GET /kinds`, `/gatewayclasses`,
+`/gateways?ns=`, `/gateways/{ns}/{name}`, `/routes?ns=&resource=`,
+`/routes/{resource}/{ns}/{name}`, `/referencegrants?ns=`,
+`/backendtlspolicies?ns=`.
+
+- Resources: GatewayClass, Gateway, HTTPRoute, GRPCRoute, and where
+  served TLSRoute, TCPRoute, UDPRoute (listed as routes with the same
+  shape), ReferenceGrant and BackendTLSPolicy. Each is read at the most
+  preferred version that serves it (the runtime's cached discovery, reset
+  on CRD changes); one that is not served answers
+  `503 capability_unavailable` (`gateway.not_served`).
+- Parent references get the API's defaults (group, kind `Gateway`, the
+  route's namespace) before they are compared, so a route naming
+  `{name: public}` is attached to `ns/public`. A route's `accepted` is
+  `True` when every parent accepted it, `False` when any refused it,
+  `Unknown` otherwise and `""` while no controller reported.
+- A Gateway's `attachedRoutes` is its controller's count; `routes` counts
+  the routes of all namespaces that name it (routes may attach across
+  namespaces). A credential that may not list routes cluster-wide gets the
+  Gateway's namespace (§7.16).
+- Service backends (`group ""`, kind `Service`) are checked against the
+  Services of their namespaces (one list per namespace, at most 10, else
+  one cluster-wide list); `exists` stays `null` when the list fails.
+
+**UI** (`src/plugins/gateway`): sidebar (GatewayClasses, Gateways with
+their Programmed state, Routes per served route kind, ReferenceGrants and
+BackendTLSPolicies when served); pages for classes, Gateways, a Gateway
+(summary, listeners, the routes naming it with this Gateway's verdict,
+conditions), routes (parents with acceptance, rules count, backends), a
+route (each parent's Accepted/ResolvedRefs with reason, rules with
+matches, filters and backends), grants and TLS policies. A Service
+backend opens the Service's detail page (`workloads-detail`) and, with
+`browse`, the service browser (`service-browser` in the side group,
+§7.14); YAML buttons open the `yaml` tab. Lists follow the global
+namespace filter; queries declare the topics of the resources they read
+(`<resource>.gateway.networking.k8s.io`, `services`).
+
+### 7.19 Admission policies (backend plugin `admission`) — v0.9
+
+One view of what the cluster enforces at admission, next to the webhook
+lists: ValidatingAdmissionPolicies and MutatingAdmissionPolicies with
+their bindings, Kyverno (`kyverno.io` ClusterPolicies and Policies, policy
+reports) and Gatekeeper (`templates.gatekeeper.sh` ConstraintTemplates,
+`constraints.gatekeeper.sh` constraints). A backend plugin for the same
+reasons as the Gateway API's (§7.18): Gatekeeper's constraint kinds exist only
+at run time (one CRD per template), Kyverno's violations are spread over
+policy reports, and each engine is optional.
+
+**Detect**: always available; the overview says which engines the cluster
+serves.
+
+**API** (all `read`): `GET /overview`,
+`GET /policies/{group}/{resource}/{name}?ns=`.
+
+- Engines are found by discovery (`vap`: `validatingadmissionpolicies`,
+  `map`: `mutatingadmissionpolicies` at the version served, `kyverno`:
+  `clusterpolicies`/`policies`, `gatekeeper`: `constrainttemplates`). An
+  engine whose list fails reports the error (with its reason, e.g.
+  `kubernetes.forbidden_cluster`) and the others are still shown; only a
+  failing discovery or webhook list fails the overview.
+- Policy states: `Ready`, `NotReady` (Kyverno's `Ready` condition False, a
+  template that failed to compile, a constraint not enforced by every
+  Gatekeeper pod), `Unbound` (an admission policy without a binding: it
+  does nothing), `Unknown`. `message` explains the state (type-check
+  warnings of an admission policy, Kyverno's or Gatekeeper's error).
+- Actions: the bindings' `validationActions` (Deny, Warn, Audit), Kyverno's
+  failure action per validate rule (`failureAction`, else
+  `validationFailureAction`, else Audit), a constraint's
+  `enforcementAction` (default deny).
+- Violations: a constraint's `status.totalViolations` (its detail lists
+  `status.violations`); a Kyverno policy's failed results in the policy
+  reports (`wgpolicyk8s.io`, or `openreports.io` where served) whose source
+  is Kyverno, named `name` (ClusterPolicy) or `namespace/name` (Policy).
+  Report summaries are summed up per namespace. Admission policies have no
+  stored violations (`null`).
+- A policy detail lists at most 200 violations (`truncated`).
+- MutatingAdmissionPolicies are read here through discovery, not through
+  catalog entries: the generic browser may list them as well, which does
+  not conflict (the overview links to the policy's own page and YAML).
+
+**UI** (`src/plugins/admission`): sidebar (Policies with one entry per
+served engine and its count; Webhooks → the resource browser's
+`generic-list` of the two webhook configuration kinds); the overview
+(engine cards, policies with state, actions, targets, bindings or
+constraints and violations, bindings, Kyverno report summaries, webhook
+configurations → `generic-detail`), one engine's policies, and a policy
+page (rules, bindings, constraints or violations, YAML). A resource
+action "Admission policies" on the webhook configuration kinds opens the
+overview from their lists and detail pages. Read-only: policies are
+edited in the resource editor (`yaml` tab). The overview's topics are the
+webhook configurations plus the resources of every served engine and the
+constraint kinds seen.
+
 ## 8. Distribution
 
 - **Kubernetes**: Helm chart `charts/kubebench` (OCI `ghcr.io/shavell/charts/kubebench`
