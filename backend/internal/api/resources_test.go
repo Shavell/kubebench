@@ -2,7 +2,7 @@ package api
 
 import (
 	"net/http"
-	"strings"
+	"reflect"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -10,6 +10,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/plugin"
+	"kubebench/internal/reason"
 )
 
 // lastLogOptions returns the options of the latest pods/log request.
@@ -111,19 +112,56 @@ func TestMutationParametersAreValidated(t *testing.T) {
 	}
 }
 
+// claimsNotServed is the answer about ResourceClaims on a cluster that
+// serves none of their versions.
+var claimsNotServed = plugin.ErrorBody{
+	Error:  "the cluster does not serve ResourceClaim (resource.k8s.io, versions v1, v1beta2, v1beta1): it needs a newer Kubernetes version, or the API enabled on its API server",
+	Code:   plugin.CodeCapabilityUnavailable,
+	Reason: "resource.not_served",
+	Params: reason.Params{"kind": "ResourceClaim", "group": "resource.k8s.io", "versions": "v1, v1beta2, v1beta1"},
+}
+
 // A catalog type the cluster serves in none of its versions is
-// unavailable, with the reason, rather than an empty list.
-func TestCatalogTypeNotServedIsUnavailable(t *testing.T) {
-	e, _ := editingEnv(t)
-	for _, target := range []string{
-		"/api/resource?key=mutatingadmissionpolicies",
-		"/api/resource?key=resourceclaims&ns=default",
-		"/api/resource/get?key=deviceclasses&name=gpu",
+// unavailable, with the reason, on every route that names it by key (or
+// by kind alone), and nothing reaches the cluster.
+func TestCatalogTypeNotServed(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, target, user string
+	}{
+		{"503: GET /api/resource", http.MethodGet, "/api/resource?key=resourceclaims&ns=ml", "bob"},
+		{"503: GET /api/resource/get", http.MethodGet, "/api/resource/get?key=resourceclaims&ns=ml&name=gpu", "bob"},
+		{"503: GET /api/yaml by kind", http.MethodGet, "/api/yaml?kind=ResourceClaim&ns=ml&name=gpu", "bob"},
+		{"503: POST /api/resource/edit", http.MethodPost, "/api/resource/edit?key=resourceclaims&ns=ml&name=gpu", "alice"},
+		{"503: DELETE /api/resource", http.MethodDelete, "/api/resource?key=resourceclaims&ns=ml&name=gpu", "alice"},
+		{"503: PATCH /api/resource/metadata", http.MethodPatch, "/api/resource/metadata?key=resourceclaims&ns=ml&name=gpu", "alice"},
 	} {
-		rec := e.do(http.MethodGet, target, "bob", nil)
-		expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
-		if !strings.Contains(rec.Body.String(), `"reason":"resource.not_served"`) {
-			t.Fatalf("%s: %s", target, rec.Body)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			e, dyn := editingEnv(t)
+
+			rec := e.do(tc.method, tc.target, tc.user, nil)
+
+			expect(t, rec, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable)
+			if body := decode[plugin.ErrorBody](t, rec); !reflect.DeepEqual(body, claimsNotServed) {
+				t.Fatalf("body = %+v, want %+v", body, claimsNotServed)
+			}
+			if a := dyn.Actions(); len(a) != 0 {
+				t.Fatalf("the cluster was asked: %v", a)
+			}
+		})
 	}
+}
+
+func TestPodList(t *testing.T) {
+	t.Run("200: the pods on one node", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		e.podsOnNodes()
+		e.add(&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "agent", Namespace: "default"}, Spec: corev1.PodSpec{NodeName: "worker-1"}})
+
+		rec := e.do(http.MethodGet, "/api/pods?node=worker-1", "bob", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		if got, want := rec.Body.String(), `[{"name":"agent","namespace":"default","status":"","readyContainers":0,"totalContainers":0,"restarts":0,"age":"—","node":"worker-1","podIP":"","labels":{},"containers":[]}]`+"\n"; got != want {
+			t.Fatalf("body = %s, want %s", got, want)
+		}
+	})
 }

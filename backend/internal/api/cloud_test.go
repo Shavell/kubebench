@@ -2,9 +2,9 @@ package api
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +17,7 @@ import (
 	"kubebench/internal/cloud"
 	"kubebench/internal/cloudauth"
 	"kubebench/internal/plugin"
+	"kubebench/internal/reason"
 	"kubebench/internal/store"
 )
 
@@ -214,63 +215,141 @@ func TestClusterCredentialsAreWriteOnly(t *testing.T) {
 		http.StatusBadRequest, plugin.CodeBadRequest)
 }
 
-// A kubeconfig that is one of the server's own files (added by path or
-// seeded from KUBECONFIG) may sign in with the server's identity without
-// the opt-in, so its credentials may also be removed; one of unknown
-// origin (stored before v0.9) is refused like a pasted one.
-func TestServerOwnedKubeconfigMayDropCredentials(t *testing.T) {
-	e := newTestEnv(t, nil)
+func TestAmbientIdentityRefusal(t *testing.T) {
+	refused := &apiError{status: http.StatusForbidden, code: plugin.CodeForbidden, reason: reasonAmbientIdentity, params: reason.Params{"provider": "aws"}}
+	keys := `{"provider":"aws","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"x"}`
+	profile := `{"provider":"aws","profile":"prod"}`
+	eks := func(origin, credentials string) *store.Cluster {
+		return &store.Cluster{Source: store.SourceKubeconfig, Origin: origin, Kubeconfig: eksKubeconfig, Credentials: credentials}
+	}
+	for _, tc := range []struct {
+		name    string
+		allow   bool
+		cluster *store.Cluster
+		want    error
+	}{
+		{"a pasted cloud kubeconfig without credentials", false, eks(store.OriginPasted, ""), refused},
+		{"a pasted cloud kubeconfig with an AWS profile", false, eks(store.OriginPasted, profile), refused},
+		{"a pasted cloud kubeconfig with access keys", false, eks(store.OriginPasted, keys), nil},
+		{"a cloud kubeconfig of unknown origin without credentials", false, eks(store.OriginUnknown, ""), refused},
+		{"a cloud kubeconfig read from a path without credentials", false, eks(store.OriginPath, ""), nil},
+		{"a cloud kubeconfig seeded from KUBECONFIG with an AWS profile", false, eks(store.OriginEnvironment, profile), nil},
+		{"a pasted cloud kubeconfig with the server identity allowed", true, eks(store.OriginPasted, ""), nil},
+		{"a pasted kubeconfig with a token", false, &store.Cluster{Source: store.SourceKubeconfig, Origin: store.OriginPasted, Kubeconfig: testKubeconfig}, nil},
+		{"an address", false, &store.Cluster{Source: store.SourceAddress, Origin: store.OriginAddress, Address: "https://x:6443"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ambientIdentityRefusal(tc.allow, tc.cluster); !reflect.DeepEqual(err, tc.want) {
+				t.Fatalf("ambientIdentityRefusal = %#v, want %#v", err, tc.want)
+			}
+		})
+	}
+}
+
+// originView is what an admin's cluster list says about a cluster's
+// origin and cloud sign-in.
+type originView struct{ Source, Origin, CloudAuth, CloudCredentials string }
+
+// listedOrigin is the originView of cluster name in user's cluster list.
+func (e *testEnv) listedOrigin(user, name string) originView {
+	e.t.Helper()
+	for _, v := range decode[[]clusterView](e.t, e.do(http.MethodGet, "/api/clusters", user, nil)) {
+		if v.Name == name {
+			return originView{v.Source, v.Origin, v.CloudAuth, v.CloudCredentials}
+		}
+	}
+	e.t.Fatalf("%s is not listed", name)
+	return originView{}
+}
+
+// eksFile writes eksKubeconfig to a file on the server.
+func eksFile(t *testing.T) string {
+	t.Helper()
 	file := filepath.Join(t.TempDir(), "eks-config")
 	if err := os.WriteFile(file, []byte(eksKubeconfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	keys := map[string]string{"provider": "aws", "accessKeyId": "AKIAEXAMPLE", "secretAccessKey": awsSecret}
-	rec := e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "eks-path", "path": file, "credentials": keys})
-	expect(t, rec, http.StatusOK, "")
-	byPath := int64(decode[map[string]any](t, rec)["id"].(float64))
-	rec = e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "eks-pasted", "content": eksKubeconfig, "credentials": keys})
-	expect(t, rec, http.StatusOK, "")
-	pasted := int64(decode[map[string]any](t, rec)["id"].(float64))
-	seeded, err := e.store.AddCluster(store.Cluster{Name: "eks-seeded", Source: store.SourceKubeconfig, Origin: store.OriginEnvironment,
-		Kubeconfig: eksKubeconfig, Credentials: `{"provider":"aws","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"x"}`})
-	if err != nil {
-		t.Fatal(err)
-	}
-	legacy, err := e.store.AddCluster(store.Cluster{Name: "eks-legacy", Source: store.SourceKubeconfig,
-		Kubeconfig: eksKubeconfig, Credentials: `{"provider":"aws","accessKeyId":"AKIAEXAMPLE","secretAccessKey":"x"}`})
-	if err != nil {
-		t.Fatal(err)
-	}
+	return file
+}
 
-	origins := map[string]string{}
-	for _, v := range decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "admin", nil)) {
-		origins[v.Name] = v.Origin
-	}
-	for name, want := range map[string]string{"test": store.OriginUnknown, "eks-path": store.OriginPath,
-		"eks-pasted": store.OriginPasted, "eks-seeded": store.OriginEnvironment, "eks-legacy": store.OriginUnknown} {
-		if origins[name] != want {
-			t.Fatalf("origin of %s = %q, want %q (%v)", name, origins[name], want, origins)
-		}
-	}
-	for _, v := range decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "bob", nil)) {
-		if v.Origin != "" {
-			t.Fatalf("bob sees the origin: %+v", v)
-		}
-	}
+var awsKeys = map[string]string{"provider": "aws", "accessKeyId": "AKIAEXAMPLE", "secretAccessKey": awsSecret}
 
-	patch := func(id int64, creds any) *httptest.ResponseRecorder {
-		return e.do(http.MethodPatch, "/api/clusters/"+strconv.FormatInt(id, 10), "admin", map[string]any{"credentials": creds})
+func TestClusterOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body func(t *testing.T) map[string]any
+		want originView
+	}{
+		{"200: a pasted kubeconfig", func(*testing.T) map[string]any {
+			return map[string]any{"name": "added", "content": eksKubeconfig, "credentials": awsKeys}
+		}, originView{store.SourceKubeconfig, store.OriginPasted, "aws", "aws"}},
+		{"200: a kubeconfig read from a path", func(t *testing.T) map[string]any {
+			return map[string]any{"name": "added", "path": eksFile(t)}
+		}, originView{store.SourceKubeconfig, store.OriginPath, "aws", ""}},
+		{"200: an address", func(*testing.T) map[string]any {
+			return map[string]any{"name": "added", "address": "https://lab:6443"}
+		}, originView{store.SourceAddress, store.OriginAddress, "", ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEnv(t, nil)
+
+			rec := e.do(http.MethodPost, "/api/clusters", "admin", tc.body(t))
+
+			expect(t, rec, http.StatusOK, "")
+			if got := e.listedOrigin("admin", "added"); got != tc.want {
+				t.Fatalf("listed as %+v, want %+v", got, tc.want)
+			}
+		})
 	}
-	profile := map[string]string{"provider": "aws", "profile": "prod"}
-	for _, id := range []int64{pasted, legacy} {
-		expect(t, patch(id, nil), http.StatusForbidden, plugin.CodeForbidden)
-		expect(t, patch(id, profile), http.StatusForbidden, plugin.CodeForbidden)
-	}
-	for _, id := range []int64{byPath, seeded} {
-		expect(t, patch(id, profile), http.StatusOK, "")
-		expect(t, patch(id, nil), http.StatusOK, "")
-		if c, _ := e.store.GetCluster(id); c.Credentials != "" {
-			t.Fatalf("cluster %d keeps its credentials: %s", id, c.Credentials)
+	t.Run("200: a viewer does not see the origin", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+
+		got := e.listedOrigin("bob", "test")
+
+		if want := (originView{Source: store.SourceKubeconfig}); got != want {
+			t.Fatalf("listed as %+v, want %+v", got, want)
 		}
+	})
+}
+
+// Removing the credentials of a cloud kubeconfig signs in with the
+// server's own identity: refused for a pasted kubeconfig without the
+// opt-in, allowed for one of the server's own files.
+func TestDropClusterCredentials(t *testing.T) {
+	add := func(e *testEnv, body map[string]any) string {
+		e.t.Helper()
+		rec := e.do(http.MethodPost, "/api/clusters", "admin", body)
+		expect(e.t, rec, http.StatusOK, "")
+		return strconv.FormatInt(int64(decode[map[string]any](e.t, rec)["id"].(float64)), 10)
 	}
+	t.Run("200: a kubeconfig read from a path", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		id := add(e, map[string]any{"name": "eks", "path": eksFile(t), "credentials": awsKeys})
+
+		rec := e.do(http.MethodPatch, "/api/clusters/"+id, "admin", map[string]any{"credentials": nil})
+
+		expect(t, rec, http.StatusOK, "")
+		if got, want := e.listedOrigin("admin", "eks"), (originView{store.SourceKubeconfig, store.OriginPath, "aws", ""}); got != want {
+			t.Fatalf("listed as %+v, want %+v", got, want)
+		}
+	})
+	t.Run("403: a pasted kubeconfig", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		id := add(e, map[string]any{"name": "eks", "content": eksKubeconfig, "credentials": awsKeys})
+
+		rec := e.do(http.MethodPatch, "/api/clusters/"+id, "admin", map[string]any{"credentials": nil})
+
+		expect(t, rec, http.StatusForbidden, plugin.CodeForbidden)
+		want := plugin.ErrorBody{
+			Error: "the kubeconfig signs in to aws with the KubeBench server's own cloud identity, which this server does not allow (KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY); " +
+				"give the cluster its own credentials (an access key, a service-account key or a service principal)",
+			Code: plugin.CodeForbidden, Reason: "clusters.ambient_identity", Params: reason.Params{"provider": "aws"},
+		}
+		if body := decode[plugin.ErrorBody](t, rec); !reflect.DeepEqual(body, want) {
+			t.Fatalf("body = %+v, want %+v", body, want)
+		}
+		if got, want := e.listedOrigin("admin", "eks"), (originView{store.SourceKubeconfig, store.OriginPasted, "aws", "aws"}); got != want {
+			t.Fatalf("listed as %+v, want %+v", got, want)
+		}
+	})
 }

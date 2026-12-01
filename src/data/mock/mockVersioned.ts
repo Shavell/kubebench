@@ -1,6 +1,7 @@
 import type { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
 import type { ClusterPlatform, KubeObject } from '../types'
+import { notServedParams, VERSIONED } from './mockVersionedKinds'
 
 /**
  * The catalog kinds whose API version depends on the Kubernetes release
@@ -13,44 +14,13 @@ import type { ClusterPlatform, KubeObject } from '../types'
  * Deterministic: synthetic ages, no clock.
  */
 
-interface Versioned {
-  kind: string
-  group: string
-  versions: string[]
-  /** The first Kubernetes minor version (1.x) that serves it by default. */
-  since: number
-}
-
-const DRA = ['v1', 'v1beta2', 'v1beta1']
-const VERSIONED: Record<string, Versioned> = {
-  mutatingadmissionpolicies: { kind: 'MutatingAdmissionPolicy', group: 'admissionregistration.k8s.io', versions: ['v1', 'v1beta1', 'v1alpha1'], since: 36 },
-  mutatingadmissionpolicybindings: { kind: 'MutatingAdmissionPolicyBinding', group: 'admissionregistration.k8s.io', versions: ['v1', 'v1beta1', 'v1alpha1'], since: 36 },
-  volumeattributesclasses: { kind: 'VolumeAttributesClass', group: 'storage.k8s.io', versions: ['v1', 'v1beta1', 'v1alpha1'], since: 34 },
-  deviceclasses: { kind: 'DeviceClass', group: 'resource.k8s.io', versions: DRA, since: 34 },
-  resourceclaims: { kind: 'ResourceClaim', group: 'resource.k8s.io', versions: DRA, since: 34 },
-  resourceclaimtemplates: { kind: 'ResourceClaimTemplate', group: 'resource.k8s.io', versions: DRA, since: 34 },
-  resourceslices: { kind: 'ResourceSlice', group: 'resource.k8s.io', versions: DRA, since: 34 },
-}
-
-/** The minor version of a platform's "v1.35.5+k3s1", or null when unknown. */
-function minorOf(platform: ClusterPlatform | null | undefined): number | null {
-  const m = /^v?1\.(\d+)/.exec(platform?.version ?? '')
-  return m ? Number(m[1]) : null
-}
-
 /**
  * The error a mock cluster answers for a catalog key it does not serve in
  * any version, or null. A cluster of unknown version serves everything.
  */
 export function mockNotServed(key: string, platform: ClusterPlatform | null | undefined): ApiError | null {
-  const v = VERSIONED[key]
-  const minor = minorOf(platform)
-  if (!v || minor === null || minor >= v.since) return null
-  return reasonError(503, 'capability_unavailable', 'resource.not_served', {
-    kind: v.kind,
-    group: v.group,
-    versions: v.versions.join(', '),
-  })
+  const params = notServedParams(key, platform)
+  return params && reasonError(503, 'capability_unavailable', 'resource.not_served', params)
 }
 
 function obj(key: string, name: string, namespace: string | undefined, age: string, rest: Record<string, unknown>): KubeObject {

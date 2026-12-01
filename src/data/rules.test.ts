@@ -19,9 +19,26 @@ describe('allowed namespaces', () => {
   })
 })
 
-describe('cluster origin', () => {
-  it('trusts only kubeconfigs that are the server files', () => {
-    for (const origin of ['path', 'environment'] as const) assert.equal(isServerFile(origin), true)
-    for (const origin of ['pasted', 'unknown', 'incluster', 'address', undefined] as const) assert.equal(isServerFile(origin), false)
+describe('isServerFile', () => {
+  it('a kubeconfig read from a path', () => {
+    assert.equal(isServerFile('path'), true)
+  })
+  it('a kubeconfig seeded from KUBECONFIG', () => {
+    assert.equal(isServerFile('environment'), true)
+  })
+  it('a pasted kubeconfig', () => {
+    assert.equal(isServerFile('pasted'), false)
+  })
+  it('a kubeconfig of unknown origin', () => {
+    assert.equal(isServerFile('unknown'), false)
+  })
+  it('the in-cluster account', () => {
+    assert.equal(isServerFile('incluster'), false)
+  })
+  it('an address', () => {
+    assert.equal(isServerFile('address'), false)
+  })
+  it('no origin (a viewer\'s list)', () => {
+    assert.equal(isServerFile(undefined), false)
   })
 })

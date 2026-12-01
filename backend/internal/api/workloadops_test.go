@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"net/http"
-	"slices"
+	"net/url"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -17,6 +19,7 @@ import (
 	"kubebench/internal/kube"
 	"kubebench/internal/kube/kubetest"
 	"kubebench/internal/plugin"
+	"kubebench/internal/reason"
 )
 
 // addRollout adds Deployment "api" at revision 2 with the ReplicaSets of
@@ -106,64 +109,168 @@ func TestRolloutThroughTheAPI(t *testing.T) {
 	}
 }
 
-func TestRestartAndScaleThroughTheAPI(t *testing.T) {
-	e := newTestEnv(t, nil)
-	e.add(&appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "default"}})
-	dyn := e.dynamicFake()
-	statefulSets := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}
-	if err := dyn.Tracker().Add(&unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "apps/v1", "kind": "StatefulSet",
-		"metadata": map[string]any{"name": "db", "namespace": "default"},
-		"spec":     map[string]any{"replicas": int64(1)},
-	}}); err != nil {
-		t.Fatal(err)
+// latestAudit is the newest audit row of action, read as an admin.
+func (e *testEnv) latestAudit(action string) auditView {
+	e.t.Helper()
+	page := decode[auditPage](e.t, e.do(http.MethodGet, "/api/audit?limit=1&action="+url.QueryEscape(action), "admin", nil))
+	if len(page.Items) != 1 {
+		e.t.Fatalf("no audit row for %s", action)
 	}
+	row := page.Items[0]
+	if row.ID < 1 || !rfc3339.MatchString(row.TS) {
+		e.t.Fatalf("audit row id and time = %d %q", row.ID, row.TS)
+	}
+	row.ID, row.TS = 0, ""
+	return row
+}
 
-	expect(t, e.do(http.MethodPost, "/api/workloads/restart?kind=StatefulSet&ns=default&name=db", "alice", nil), http.StatusOK, "")
-	expectAudit(t, e, "POST /api/workloads/restart", "statefulset/default/db", http.StatusOK, "")
-	s, err := e.cs.AppsV1().StatefulSets("default").Get(context.Background(), "db", metav1.GetOptions{})
-	if err != nil || s.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] == "" {
-		t.Fatalf("restart: %+v, %v", s, err)
-	}
-	// The old Deployment route restarts the same way.
-	expect(t, e.do(http.MethodPost, "/api/deployments/restart?ns=default&name=web", "alice", nil), http.StatusOK, "")
-	if e.deployment("web").Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] == "" {
-		t.Fatal("legacy restart")
-	}
+var rfc3339 = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$`)
 
-	expect(t, e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=3", "alice", nil), http.StatusOK, "")
-	expectAudit(t, e, "POST /api/workloads/scale", "statefulset/default/db", http.StatusOK, `{"replicas":"3"}`)
-	obj, err := dyn.Resource(statefulSets).Namespace("default").Get(context.Background(), "db", metav1.GetOptions{})
-	if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 3 {
-		t.Fatalf("replicas = %d, %v", n, err)
-	}
+// restartedAt is a restartedAt stamp: the time of the restart.
+var restartedAt = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$`)
 
-	for _, target := range []string{
-		"/api/workloads/restart?kind=ReplicaSet&ns=default&name=db",
-		"/api/workloads/restart?ns=default&name=db",
-		"/api/workloads/scale?kind=DaemonSet&ns=default&name=db&replicas=1",
-		"/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=-1",
-		"/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=many",
-		"/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=99999999999",
-		"/api/workloads/scale?kind=StatefulSet&name=db&replicas=1",
-	} {
-		expect(t, e.do(http.MethodPost, target, "alice", nil), http.StatusBadRequest, plugin.CodeBadRequest)
-	}
-	// With an apiVersion the kind is resolved through discovery.
-	e.cs.Fake.Resources = kubetest.Resources(append(slices.Clone(kubetest.Kinds),
-		kubetest.Kind{GVK: schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "StatefulSet"}, Resource: "statefulsets", Namespaced: true}))
-	for _, list := range e.cs.Fake.Resources {
-		if list.GroupVersion == "apps/v1" {
-			list.APIResources = append(list.APIResources, metav1.APIResource{Name: "statefulsets/scale", Kind: "Scale", Namespaced: true})
+func TestRestartRoute(t *testing.T) {
+	t.Run("200: a StatefulSet", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		e.add(&appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "default"}})
+
+		rec := e.do(http.MethodPost, "/api/workloads/restart?kind=StatefulSet&ns=default&name=db", "alice", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		s, err := e.cs.AppsV1().StatefulSets("default").Get(context.Background(), "db", metav1.GetOptions{})
+		if err != nil || !restartedAt.MatchString(s.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"]) {
+			t.Fatalf("restartedAt = %v, %v", s.Spec.Template.Annotations, err)
 		}
+		want := auditView{User: "alice", Cluster: "test", Action: "POST /api/workloads/restart", Target: "statefulset/default/db", Status: http.StatusOK}
+		if row := e.latestAudit(want.Action); row != want {
+			t.Fatalf("audit row = %+v, want %+v", row, want)
+		}
+	})
+	t.Run("200: the Deployment route", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+
+		rec := e.do(http.MethodPost, "/api/deployments/restart?ns=default&name=web", "alice", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		if a := e.deployment("web").Spec.Template.Annotations; !restartedAt.MatchString(a["kubectl.kubernetes.io/restartedAt"]) {
+			t.Fatalf("restartedAt = %v", a)
+		}
+	})
+	t.Run("400: a kind it cannot restart", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+
+		rec := e.do(http.MethodPost, "/api/workloads/restart?kind=ReplicaSet&ns=default&name=db", "alice", nil)
+
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		want := plugin.ErrorBody{Error: `only a Deployment, StatefulSet or DaemonSet can be restarted, not "ReplicaSet"`, Code: plugin.CodeBadRequest,
+			Reason: "workload.restart_kind", Params: reason.Params{"kind": "ReplicaSet"}}
+		if body := decode[plugin.ErrorBody](t, rec); !reflect.DeepEqual(body, want) {
+			t.Fatalf("body = %+v, want %+v", body, want)
+		}
+		if m := e.mutations(); len(m) != 0 {
+			t.Fatalf("mutations = %v", m)
+		}
+	})
+}
+
+func TestScaleParams(t *testing.T) {
+	missing := func(fields string) error {
+		return &apiError{status: http.StatusBadRequest, code: plugin.CodeBadRequest, reason: reasonRequiredParams, params: reason.Params{"fields": fields}}
 	}
-	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=example.com/v1&kind=Gadget&ns=default&name=g&replicas=1", "alice", nil),
-		http.StatusNotFound, plugin.CodeNotFound)
-	// A namespaced kind named by apiVersion still needs its namespace.
-	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=apps/v1&kind=StatefulSet&name=db&replicas=1", "alice", nil),
-		http.StatusBadRequest, plugin.CodeBadRequest)
-	expect(t, e.do(http.MethodPost, "/api/workloads/scale?apiVersion=apps/v1&kind=StatefulSet&ns=default&replicas=1", "alice", nil),
-		http.StatusBadRequest, plugin.CodeBadRequest)
+	badReplicas := &apiError{status: http.StatusBadRequest, code: plugin.CodeBadRequest, reason: reason.FieldMin, params: reason.Params{"field": "replicas", "min": 0}}
+	for _, tc := range []struct {
+		name, query    string
+		ns, objectName string
+		replicas       int32
+		err            error
+	}{
+		{"a workload by kind", "kind=StatefulSet&ns=shop&name=db&replicas=3", "shop", "db", 3, nil},
+		{"a workload by kind without a namespace", "kind=StatefulSet&name=db&replicas=3", "", "", 0, missing("ns, name")},
+		{"a workload by kind without a name", "kind=StatefulSet&ns=shop&replicas=3", "", "", 0, missing("ns, name")},
+		{"a kind by apiVersion without a namespace", "apiVersion=example.com/v1&kind=Pool&name=edge&replicas=3", "", "edge", 3, nil},
+		{"a kind by apiVersion without a name", "apiVersion=example.com/v1&kind=Pool&ns=shop&replicas=3", "", "", 0, missing("name")},
+		{"zero replicas", "kind=StatefulSet&ns=shop&name=db&replicas=0", "shop", "db", 0, nil},
+		{"the most replicas", "kind=StatefulSet&ns=shop&name=db&replicas=2147483647", "shop", "db", 2147483647, nil},
+		{"one more than the most replicas", "kind=StatefulSet&ns=shop&name=db&replicas=2147483648", "", "", 0, badReplicas},
+		{"negative replicas", "kind=StatefulSet&ns=shop&name=db&replicas=-1", "", "", 0, badReplicas},
+		{"replicas that are not a number", "kind=StatefulSet&ns=shop&name=db&replicas=many", "", "", 0, badReplicas},
+		{"no replicas", "kind=StatefulSet&ns=shop&name=db", "", "", 0, badReplicas},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, err := url.ParseQuery(tc.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ns, name, replicas, err := scaleParams(q)
+			if ns != tc.ns || name != tc.objectName || replicas != tc.replicas || !reflect.DeepEqual(err, tc.err) {
+				t.Fatalf("scaleParams = %q %q %d %v, want %q %q %d %v", ns, name, replicas, err, tc.ns, tc.objectName, tc.replicas, tc.err)
+			}
+		})
+	}
+}
+
+func TestScaleRoute(t *testing.T) {
+	t.Run("200: a StatefulSet by kind", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		dyn := e.dynamicFake()
+		if err := dyn.Tracker().Add(kubetest.Object("apps/v1", "StatefulSet", "default", "db", map[string]any{"spec": map[string]any{"replicas": int64(1)}})); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=3", "alice", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		obj, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}).Namespace("default").Get(context.Background(), "db", metav1.GetOptions{})
+		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 3 {
+			t.Fatalf("replicas = %d, %v", n, err)
+		}
+		want := auditView{User: "alice", Cluster: "test", Action: "POST /api/workloads/scale", Target: "statefulset/default/db", Status: http.StatusOK, Detail: `{"replicas":"3"}`}
+		if row := e.latestAudit(want.Action); row != want {
+			t.Fatalf("audit row = %+v, want %+v", row, want)
+		}
+	})
+	t.Run("200: a cluster-scoped custom resource without a namespace", func(t *testing.T) {
+		pools := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "example.com", Version: "v1", Kind: "Pool"}, Resource: "pools"}
+		e, dyn := editingEnvWith(t, []kubetest.Kind{pools},
+			kubetest.Object("example.com/v1", "Pool", "", "edge", map[string]any{"spec": map[string]any{"replicas": int64(1)}}))
+		e.cs.Fake.Resources[0].APIResources = append(e.cs.Fake.Resources[0].APIResources, metav1.APIResource{Name: "pools/scale", Kind: "Scale"})
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?apiVersion=example.com/v1&kind=Pool&name=edge&replicas=4", "alice", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		obj, err := dyn.Resource(pools.GVR()).Get(context.Background(), "edge", metav1.GetOptions{})
+		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 4 {
+			t.Fatalf("replicas = %d, %v", n, err)
+		}
+		want := auditView{User: "alice", Cluster: "test", Action: "POST /api/workloads/scale", Target: "pool/edge", Status: http.StatusOK, Detail: `{"apiVersion":"example.com/v1","replicas":"4"}`}
+		if row := e.latestAudit(want.Action); row != want {
+			t.Fatalf("audit row = %+v, want %+v", row, want)
+		}
+	})
+	t.Run("400: no replicas", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db", "alice", nil)
+
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		want := plugin.ErrorBody{Error: "replicas must be a number of at least 0", Code: plugin.CodeBadRequest, Reason: "field.min", Params: reason.Params{"field": "replicas", "min": float64(0)}}
+		if body := decode[plugin.ErrorBody](t, rec); !reflect.DeepEqual(body, want) {
+			t.Fatalf("body = %+v, want %+v", body, want)
+		}
+		if a := e.dynamicFake().Actions(); len(a) != 0 {
+			t.Fatalf("the cluster was asked: %v", a)
+		}
+	})
+	t.Run("404: a kind the cluster does not serve", func(t *testing.T) {
+		e, dyn := editingEnv(t)
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?apiVersion=example.com/v1&kind=Gadget&ns=default&name=g&replicas=1", "alice", nil)
+
+		expect(t, rec, http.StatusNotFound, plugin.CodeNotFound)
+		if a := dyn.Actions(); len(a) != 0 {
+			t.Fatalf("the cluster was asked: %v", a)
+		}
+	})
 }
 
 func TestCronJobsThroughTheAPI(t *testing.T) {

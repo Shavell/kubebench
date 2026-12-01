@@ -138,7 +138,13 @@ func decodeCredentials(raw json.RawMessage, c *store.Cluster) (encoded string, r
 // like the server's configuration and may; one of unknown origin (stored
 // before v0.9) is treated like a pasted one.
 func (s *Server) ambientIdentityError(c *store.Cluster) error {
-	if s.cfg.AllowAmbientCloudIdentity || c.ServerOwned() {
+	return ambientIdentityRefusal(s.cfg.AllowAmbientCloudIdentity, c)
+}
+
+// ambientIdentityRefusal is ambientIdentityError with
+// KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY as allow.
+func ambientIdentityRefusal(allow bool, c *store.Cluster) error {
+	if allow || c.ServerOwned() {
 		return nil
 	}
 	provider := cloudAuthOf(c)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"kubebench/internal/plugin"
@@ -68,24 +69,31 @@ func (s *Server) handleRestartWorkload(w http.ResponseWriter, r *http.Request, c
 // or with apiVersion= any kind with a scale subresource.
 func (s *Server) handleScaleWorkload(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
+	ns, name, replicas, err := scaleParams(q)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	respondOp(w, c.rt.ScaleWorkload(r.Context(), q.Get("apiVersion"), q.Get("kind"), ns, name, replicas))
+}
+
+// scaleParams reads the object and replica count of a scale request.
+func scaleParams(q url.Values) (ns, name string, replicas int32, err error) {
 	// Without an apiVersion the kind is one of the namespaced apps/v1
 	// workloads; with one it may be cluster-scoped, and ScaleWorkload
 	// refuses an empty ns for a namespaced kind.
-	ns, name := q.Get("ns"), q.Get("name")
+	ns, name = q.Get("ns"), q.Get("name")
 	switch {
 	case q.Get("apiVersion") == "" && (ns == "" || name == ""):
-		writeErr(w, required("ns", "name"))
-		return
+		return "", "", 0, required("ns", "name")
 	case name == "":
-		writeErr(w, required("name"))
-		return
+		return "", "", 0, required("name")
 	}
-	replicas, err := strconv.ParseInt(q.Get("replicas"), 10, 32)
-	if err != nil || replicas < 0 {
-		writeErr(w, badRequest(reason.FieldMin, reason.Params{"field": "replicas", "min": 0}))
-		return
+	n, err := strconv.ParseInt(q.Get("replicas"), 10, 32)
+	if err != nil || n < 0 {
+		return "", "", 0, badRequest(reason.FieldMin, reason.Params{"field": "replicas", "min": 0})
 	}
-	respondOp(w, c.rt.ScaleWorkload(r.Context(), q.Get("apiVersion"), q.Get("kind"), ns, name, int32(replicas)))
+	return ns, name, int32(n), nil
 }
 
 // handleTriggerCronJob: POST /api/cronjobs/trigger?ns=&name= creates a Job
