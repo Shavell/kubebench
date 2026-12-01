@@ -3,24 +3,49 @@ import { describe, it } from 'node:test'
 import { DEFAULT_IMPERSONATION } from '../../data/rules.ts'
 import { changedImpersonation, prefixProblems } from './impersonation.ts'
 
-describe('impersonation settings form', () => {
-  it('refuses the prefixes the server refuses', () => {
+describe('prefixProblems', () => {
+  it('the settings a cluster starts with', () => {
     assert.deepEqual(prefixProblems(DEFAULT_IMPERSONATION), {})
-    assert.deepEqual(
-      prefixProblems({ ...DEFAULT_IMPERSONATION, userPrefix: 'System:', groupPrefix: 'a b', externalUserPrefix: 'x'.repeat(65) }),
-      {
-        userPrefix: 'impersonation.errors.system',
-        groupPrefix: 'impersonation.errors.space',
-        externalUserPrefix: 'impersonation.errors.tooLong',
-      },
-    )
   })
 
-  it('sends only the changed fields', () => {
+  it('a reserved user prefix', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, userPrefix: 'System:' }), { userPrefix: 'impersonation.errors.system' })
+  })
+
+  it('an external user prefix that is too long', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, externalUserPrefix: 'x'.repeat(65) }), {
+      externalUserPrefix: 'impersonation.errors.tooLong',
+    })
+  })
+
+  it('a group prefix with a space', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, groupPrefix: 'a b' }), { groupPrefix: 'impersonation.errors.space' })
+  })
+
+  it('every prefix wrong', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, userPrefix: 'system:', externalUserPrefix: 'a\tb', groupPrefix: 'é'.repeat(33) }), {
+      userPrefix: 'impersonation.errors.system',
+      externalUserPrefix: 'impersonation.errors.space',
+      groupPrefix: 'impersonation.errors.tooLong',
+    })
+  })
+})
+
+describe('changedImpersonation', () => {
+  it('nothing changed', () => {
     assert.equal(changedImpersonation(DEFAULT_IMPERSONATION, { ...DEFAULT_IMPERSONATION }), undefined)
-    assert.deepEqual(
-      changedImpersonation(DEFAULT_IMPERSONATION, { ...DEFAULT_IMPERSONATION, enabled: true, groupPrefix: 'oidc:' }),
-      { enabled: true, groupPrefix: 'oidc:' },
-    )
+  })
+
+  it('one flag changed', () => {
+    assert.deepEqual(changedImpersonation(DEFAULT_IMPERSONATION, { ...DEFAULT_IMPERSONATION, enabled: true }), { enabled: true })
+  })
+
+  it('a prefix cleared', () => {
+    assert.deepEqual(changedImpersonation(DEFAULT_IMPERSONATION, { ...DEFAULT_IMPERSONATION, userPrefix: '' }), { userPrefix: '' })
+  })
+
+  it('every field changed', () => {
+    const next = { enabled: true, userPrefix: 'u:', externalUserPrefix: 'e:', groupPrefix: 'g:', roleGroup: true, sourceExtra: true }
+    assert.deepEqual(changedImpersonation(DEFAULT_IMPERSONATION, next), next)
   })
 })

@@ -192,8 +192,8 @@ func (s *Server) handleAccessReview(w http.ResponseWriter, r *http.Request, c *c
 		writeErr(w, err)
 		return
 	}
-	if len(body.Checks) == 0 || len(body.Checks) > maxAccessChecks {
-		writeErr(w, badRequest(reasonTooManyChecks, reason.Params{"max": maxAccessChecks}))
+	if err := validCheckCount(len(body.Checks)); err != nil {
+		writeErr(w, err)
 		return
 	}
 	out := accessReviewResult{Results: make([]accessAnswer, len(body.Checks))}
@@ -201,8 +201,8 @@ func (s *Server) handleAccessReview(w http.ResponseWriter, r *http.Request, c *c
 		out.Enforced, out.User = true, id.User
 	}
 	for i, q := range body.Checks {
-		if q.Verb == "" || q.Resource == "" {
-			writeErr(w, badRequest(reason.FieldRequired, reason.Params{"field": "checks[].verb, checks[].resource"}))
+		if err := validCheck(q); err != nil {
+			writeErr(w, err)
 			return
 		}
 		allowed, err := c.rt.Allowed(r.Context(), q)
@@ -213,4 +213,21 @@ func (s *Server) handleAccessReview(w http.ResponseWriter, r *http.Request, c *c
 		out.Results[i].Allowed = allowed
 	}
 	plugin.WriteJSON(w, out)
+}
+
+// validCheckCount refuses an access review of n checks unless 1 ≤ n ≤
+// maxAccessChecks.
+func validCheckCount(n int) error {
+	if n == 0 || n > maxAccessChecks {
+		return badRequest(reasonTooManyChecks, reason.Params{"max": maxAccessChecks})
+	}
+	return nil
+}
+
+// validCheck refuses a check without a verb or a resource.
+func validCheck(q kube.AccessCheck) error {
+	if q.Verb == "" || q.Resource == "" {
+		return badRequest(reason.FieldRequired, reason.Params{"field": "checks[].verb, checks[].resource"})
+	}
+	return nil
 }

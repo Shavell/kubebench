@@ -6,6 +6,9 @@ import type { DataProviders } from '@/data/providers'
 import type { AccessCheck } from '@/data/types'
 import { reasonText } from './reasons'
 import { usePermission, type Permission, type PermissionState } from './permissions'
+import { answerState, denialReason, keyOf, scopeOf, type AccessState } from './clusterAccessRules'
+
+export { objectCheck, type AccessState } from './clusterAccessRules'
 
 /**
  * RBAC-aware permissions (docs/design-v0.5.md §7.20). On a cluster that
@@ -23,8 +26,6 @@ const ACCESS_TTL_MS = 60_000
 const BATCH_SIZE = 64
 /** Answers kept at most; beyond it the oldest go. */
 const MAX_ENTRIES = 2048
-
-export type AccessState = 'allowed' | 'denied' | 'unknown'
 
 interface Entry {
   state: AccessState
@@ -49,13 +50,7 @@ function subscribe(listener: () => void): () => void {
 
 /** The identity answers belong to: the cluster and whom it impersonates. */
 function scope(): string | null {
-  const identity = dataMode.impersonation
-  if (!identity || !dataMode.cluster) return null
-  return `${dataMode.cluster.id}\u0000${identity.user}\u0000${identity.groups.join(',')}`
-}
-
-function keyOf(check: AccessCheck, within: string): string {
-  return [within, check.verb, check.group ?? '', check.resource, check.subresource ?? '', check.namespace ?? '', check.name ?? ''].join('\u0000')
+  return scopeOf(dataMode.cluster, dataMode.impersonation)
 }
 
 function remember(key: string, state: AccessState): void {
@@ -76,8 +71,7 @@ function flush(providers: DataProviders): void {
     .reviewAccess(batch.map(([, check]) => check))
     .then((review) => {
       batch.forEach(([key], i) => {
-        const allowed = !review.enforced || review.results[i]?.allowed !== false
-        remember(key, allowed ? 'allowed' : 'denied')
+        remember(key, answerState(review, i))
       })
     })
     .catch(() => {
@@ -129,11 +123,8 @@ export function useClusterAccess(check: AccessCheck | null): AccessState {
 
 /** The text of a denial: the cluster's "no permission" reason for the impersonated user. */
 function denialText(check: AccessCheck): string {
-  const resource = (check.subresource ? `${check.resource}/${check.subresource}` : check.resource) + (check.group ? `.${check.group}` : '')
-  const user = dataMode.impersonation?.user ?? ''
-  return check.namespace
-    ? reasonText('kubernetes.forbidden_namespace', { verb: check.verb, resource, namespace: check.namespace, user }, '')
-    : reasonText('kubernetes.forbidden_cluster', { verb: check.verb, resource, user }, '')
+  const denial = denialReason(check, dataMode.impersonation?.user ?? '')
+  return reasonText(denial.code, denial.params, '')
 }
 
 /**
@@ -149,53 +140,4 @@ export function useAccessPermission(permission: Permission, check: AccessCheck |
   const access = useClusterAccess(byRole.allowed ? check : null)
   if (!byRole.allowed || access !== 'denied' || !check) return byRole
   return { allowed: false, reason: denialText(check), code: 'kubernetes' }
-}
-
-/** Resource and API group of the built-in kinds whose controls are gated by RBAC. */
-const BUILTIN_RESOURCES: Record<string, [group: string, resource: string]> = {
-  Pod: ['', 'pods'],
-  Service: ['', 'services'],
-  ConfigMap: ['', 'configmaps'],
-  Secret: ['', 'secrets'],
-  ServiceAccount: ['', 'serviceaccounts'],
-  PersistentVolumeClaim: ['', 'persistentvolumeclaims'],
-  PersistentVolume: ['', 'persistentvolumes'],
-  Namespace: ['', 'namespaces'],
-  Node: ['', 'nodes'],
-  Endpoints: ['', 'endpoints'],
-  Event: ['', 'events'],
-  LimitRange: ['', 'limitranges'],
-  ResourceQuota: ['', 'resourcequotas'],
-  Deployment: ['apps', 'deployments'],
-  StatefulSet: ['apps', 'statefulsets'],
-  DaemonSet: ['apps', 'daemonsets'],
-  ReplicaSet: ['apps', 'replicasets'],
-  Job: ['batch', 'jobs'],
-  CronJob: ['batch', 'cronjobs'],
-  Ingress: ['networking.k8s.io', 'ingresses'],
-  NetworkPolicy: ['networking.k8s.io', 'networkpolicies'],
-  HorizontalPodAutoscaler: ['autoscaling', 'horizontalpodautoscalers'],
-  PodDisruptionBudget: ['policy', 'poddisruptionbudgets'],
-  Role: ['rbac.authorization.k8s.io', 'roles'],
-  RoleBinding: ['rbac.authorization.k8s.io', 'rolebindings'],
-  ClusterRole: ['rbac.authorization.k8s.io', 'clusterroles'],
-  ClusterRoleBinding: ['rbac.authorization.k8s.io', 'clusterrolebindings'],
-  StorageClass: ['storage.k8s.io', 'storageclasses'],
-}
-
-/**
- * The access check for `verb` on an object of a built-in kind, or null for
- * other kinds (custom resources), whose resource name the UI cannot tell
- * for sure: those controls are not gated and the server's refusal
- * explains itself.
- */
-export function objectCheck(
-  ref: { kind: string; namespace?: string | null; name?: string },
-  verb: string,
-  subresource?: string,
-): AccessCheck | null {
-  const known = BUILTIN_RESOURCES[ref.kind]
-  if (!known) return null
-  const [group, resource] = known
-  return { verb, group, resource, subresource, namespace: ref.namespace ?? '', name: ref.name }
 }
