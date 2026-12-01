@@ -58,7 +58,8 @@
     "action": "Eylem"
   },
   "values": {
-    "constraints": "{{count}} constraint",
+    "constraints_one": "{{count}} constraint",
+    "constraints_other": "{{count}} constraint",
     "scoped": "Seçilen nesneler",
     "everything": "Policy'nin eşleştiği her şey",
     "clusterScope": "Cluster kapsamlı"

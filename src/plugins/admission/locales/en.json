@@ -58,7 +58,8 @@
     "action": "Action"
   },
   "values": {
-    "constraints": "{{count}} constraints",
+    "constraints_one": "{{count}} constraint",
+    "constraints_other": "{{count}} constraints",
     "scoped": "Selected objects",
     "everything": "Everything the policy matches",
     "clusterScope": "Cluster-scoped"
