@@ -228,6 +228,14 @@ export interface MetricsSourceInfo {
   unavailable?: UnavailableReason
 }
 
+/**
+ * How a cluster was added: pasted kubeconfig content, a kubeconfig path on
+ * the server, KUBECONFIG at the server's first start (environment), the
+ * in-cluster service account, an address bookmark, or unknown for
+ * kubeconfigs stored before v0.9.
+ */
+export type ClusterOrigin = 'pasted' | 'path' | 'environment' | 'incluster' | 'address' | 'unknown'
+
 export interface ClusterEntry {
   id?: number
   name: string
@@ -250,6 +258,8 @@ export interface ClusterEntry {
   cloudAuth?: CloudCredentialProvider
   /** Admins only: the provider of stored per-cluster credentials (absent = the server's identity). */
   cloudCredentials?: CloudCredentialProvider
+  /** Admins only: how the cluster was added. */
+  origin?: ClusterOrigin
   /**
    * The namespaces the UI offers when the credential cannot list
    * namespaces (design §7.16); empty = detected. Not a security boundary.

@@ -1,3 +1,5 @@
+import type { ClusterOrigin } from './types.ts'
+
 /**
  * Validation rules of the backend that the UI and the mock mirror for
  * immediate feedback. The server stays authoritative; keep these in sync
@@ -43,4 +45,14 @@ export function normalizeAllowedNamespaces(names: readonly string[]): { names: s
     out.push(name)
   }
   return { names: out }
+}
+
+/**
+ * Whether a cluster's kubeconfig is one of the server's own files (added by
+ * path or seeded from KUBECONFIG, `store.Cluster.ServerOwned`): such a
+ * kubeconfig may sign in with the server's own cloud identity whatever
+ * `features.ambientCloudIdentity` says.
+ */
+export function isServerFile(origin: ClusterOrigin | undefined): boolean {
+  return origin === 'path' || origin === 'environment'
 }
