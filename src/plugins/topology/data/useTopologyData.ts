@@ -92,7 +92,9 @@ export function useTopologyData(namespace: string): TopologyData {
   const lists = LIST_NAMES.map((name) => queries[name].data)
   const snapshot = useMemo(
     () => Object.fromEntries(LIST_NAMES.map((name, i) => [name, lists[i] ?? undefined])) as TopologySnapshot,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The lists are the dependencies, one per entry of LIST_NAMES (a
+    // constant, so the length never changes).
+    // oxlint-disable-next-line react/use-memo, react-hooks/exhaustive-deps
     lists,
   )
   const errors = LIST_NAMES.flatMap((list) => {
