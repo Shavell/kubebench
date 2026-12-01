@@ -164,6 +164,13 @@
     "required": "{{field}} ist erforderlich",
     "too_long": "{{field}} darf höchstens {{max}} Zeichen lang sein"
   },
+  "gateway": {
+    "discovery_failed": "Die Gateway API kann nicht ermittelt werden: {{detail}}",
+    "invalid_namespace": "„{{value}}“ ist kein gültiger Namespace-Name",
+    "not_installed": "Die Gateway API ist nicht installiert: Der Cluster stellt keine {{group}} Gateways bereit",
+    "not_route": "{{resource}} ist keine Route-Ressource der Gateway API",
+    "not_served": "Der Cluster stellt {{resource}}.{{group}} nicht bereit"
+  },
   "helm": {
     "archive_too_large": "Das Chart-Archiv ist größer als {{size}} MiB",
     "body_too_large": "Der Anfrageinhalt ist größer als {{size}} MiB",

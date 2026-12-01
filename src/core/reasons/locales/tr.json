@@ -164,6 +164,13 @@
     "required": "{{field}} zorunludur",
     "too_long": "{{field}} en fazla {{max}} karakter olmalı"
   },
+  "gateway": {
+    "discovery_failed": "Gateway API bulunamadı: {{detail}}",
+    "invalid_namespace": "\"{{value}}\" geçerli bir namespace adı değil",
+    "not_installed": "Gateway API kurulu değil: cluster {{group}} Gateway kaynağını sunmuyor",
+    "not_route": "{{resource}} bir Gateway API route kaynağı değil",
+    "not_served": "Cluster {{resource}}.{{group}} kaynağını sunmuyor"
+  },
   "helm": {
     "archive_too_large": "Chart arşivi {{size}} MiB'tan büyük",
     "body_too_large": "İstek gövdesi {{size}} MiB'tan büyük",

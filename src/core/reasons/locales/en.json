@@ -164,6 +164,13 @@
     "required": "{{field}} is required",
     "too_long": "{{field}} must be at most {{max}} characters"
   },
+  "gateway": {
+    "discovery_failed": "cannot discover the Gateway API: {{detail}}",
+    "invalid_namespace": "\"{{value}}\" is not a valid namespace name",
+    "not_installed": "the Gateway API is not installed: the cluster does not serve {{group}} Gateways",
+    "not_route": "{{resource}} is not a Gateway API route resource",
+    "not_served": "the cluster does not serve {{resource}}.{{group}}"
+  },
   "helm": {
     "archive_too_large": "the chart archive is larger than {{size}} MiB",
     "body_too_large": "the request body is larger than {{size}} MiB",
