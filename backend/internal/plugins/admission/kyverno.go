@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"kubebench/internal/kube"
 )
@@ -136,46 +137,56 @@ func reportResources(cat catalog) []resourceInfo {
 // readReports sums the policy reports up per namespace and collects the
 // failed results of Kyverno's policies.
 func readReports(ctx context.Context, rt *kube.Runtime, cat catalog) ([]ReportSummary, []reportResult, error) {
-	byNS := map[string]*ReportSummary{}
-	var failed []reportResult
+	var items []unstructured.Unstructured
 	for _, info := range reportResources(cat) {
 		list, err := rt.Dyn.Resource(info.GVR).List(ctx, metav1.ListOptions{})
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, item := range list.Items {
-			ns := item.GetNamespace()
-			s := byNS[ns]
-			if s == nil {
-				s = &ReportSummary{Namespace: ns}
-				byNS[ns] = s
+		items = append(items, list.Items...)
+	}
+	summaries, failed := summarizeReports(items)
+	return summaries, failed, nil
+}
+
+// summarizeReports sums policy reports up per namespace and collects the
+// failed results of Kyverno's policies: each resource a result names, or
+// the report's scope.
+func summarizeReports(items []unstructured.Unstructured) ([]ReportSummary, []reportResult) {
+	byNS := map[string]*ReportSummary{}
+	var failed []reportResult
+	for _, item := range items {
+		ns := item.GetNamespace()
+		s := byNS[ns]
+		if s == nil {
+			s = &ReportSummary{Namespace: ns}
+			byNS[ns] = s
+		}
+		s.Reports++
+		sum := object(item.Object, "summary")
+		for key, dst := range map[string]*int64{"pass": &s.Pass, "fail": &s.Fail, "warn": &s.Warn, "error": &s.Error, "skip": &s.Skip} {
+			if n, ok := integer(sum, key); ok {
+				*dst += n
 			}
-			s.Reports++
-			sum := object(item.Object, "summary")
-			for key, dst := range map[string]*int64{"pass": &s.Pass, "fail": &s.Fail, "warn": &s.Warn, "error": &s.Error, "skip": &s.Skip} {
-				if n, ok := integer(sum, key); ok {
-					*dst += n
-				}
+		}
+		scope := object(item.Object, "scope")
+		for _, res := range objects(item.Object, "results") {
+			if src := str(res, "source"); (src != "" && src != "kyverno") || str(res, "result") != "fail" {
+				continue
 			}
-			scope := object(item.Object, "scope")
-			for _, res := range objects(item.Object, "results") {
-				if src := str(res, "source"); (src != "" && src != "kyverno") || str(res, "result") != "fail" {
-					continue
+			targets := objects(res, "resources")
+			if len(targets) == 0 && scope != nil {
+				targets = []map[string]any{scope}
+			}
+			for _, t := range targets {
+				tns := str(t, "namespace")
+				if tns == "" {
+					tns = ns
 				}
-				targets := objects(res, "resources")
-				if len(targets) == 0 && scope != nil {
-					targets = []map[string]any{scope}
-				}
-				for _, t := range targets {
-					tns := str(t, "namespace")
-					if tns == "" {
-						tns = ns
-					}
-					failed = append(failed, reportResult{policy: str(res, "policy"), reportNS: ns, violation: Violation{
-						Namespace: tns, Kind: str(t, "kind"), Name: str(t, "name"), Message: str(res, "message"),
-						Action: "fail", Rule: str(res, "rule"),
-					}})
-				}
+				failed = append(failed, reportResult{policy: str(res, "policy"), reportNS: ns, violation: Violation{
+					Namespace: tns, Kind: str(t, "kind"), Name: str(t, "name"), Message: str(res, "message"),
+					Action: "fail", Rule: str(res, "rule"),
+				}})
 			}
 		}
 	}
@@ -184,7 +195,7 @@ func readReports(ctx context.Context, rt *kube.Runtime, cat catalog) ([]ReportSu
 		out = append(out, *s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Namespace < out[j].Namespace })
-	return out, failed, nil
+	return out, failed
 }
 
 // reportedFor reports whether a failed result belongs to policy p: a
@@ -229,6 +240,13 @@ func listKyverno(ctx context.Context, rt *kube.Runtime, cat catalog) (eng Engine
 		}
 		return eng, policies, nil, nil
 	}
+	countViolations(policies, failed)
+	return eng, policies, reports, failed
+}
+
+// countViolations adds each failed result to the Violations of the
+// policies it belongs to.
+func countViolations(policies []Policy, failed []reportResult) {
 	for _, r := range failed {
 		for i := range policies {
 			if reportedFor(r, policies[i]) {
@@ -236,5 +254,15 @@ func listKyverno(ctx context.Context, rt *kube.Runtime, cat catalog) (eng Engine
 			}
 		}
 	}
-	return eng, policies, reports, failed
+}
+
+// violationsOf are the violations of the failed results that belong to p.
+func violationsOf(failed []reportResult, p Policy) []Violation {
+	out := []Violation{}
+	for _, res := range failed {
+		if reportedFor(res, p) {
+			out = append(out, res.violation)
+		}
+	}
+	return out
 }

@@ -2,6 +2,7 @@ import { ApiError } from '@/data/apiClient'
 import { reasonError } from '@/data/reasonError'
 import { delay, delayReject } from '@/data/mock/delay'
 import { services } from '@/data/mock/mockCluster'
+import { inNamespace, names, resolved } from './mockJoin.ts'
 import type { GatewayProvider } from './provider'
 import type {
   BackendTLSPolicy,
@@ -144,28 +145,9 @@ const TLS_POLICIES: BackendTLSPolicy[] = [
   },
 ]
 
-/** A copy of the route with every Service backend checked against the mock Services. */
-function resolved(route: GatewayRoute): GatewayRoute {
-  return {
-    ...route,
-    rules: route.rules.map((rule) => ({
-      ...rule,
-      backends: rule.backends.map((b) =>
-        b.service ? { ...b, exists: services.some((s) => s.namespace === b.namespace && s.name === b.name) } : b,
-      ),
-    })),
-  }
-}
-
-const names = (r: GatewayRoute, namespace: string, name: string) =>
-  r.parents.some((p) => p.group === GROUP && p.kind === 'Gateway' && p.namespace === namespace && p.name === name)
-
 function withRoutes(g: Omit<Gateway, 'routes'>): Gateway {
   return { ...g, routes: ROUTES.filter((r) => names(r, g.namespace, g.name)).length }
 }
-
-const inNamespace = <T extends { namespace: string }>(items: T[], namespace?: string) =>
-  namespace ? items.filter((i) => i.namespace === namespace) : items
 
 const notFound = (resource: string, name: string) => new ApiError(404, 'kubernetes', `${resource}.${GROUP} "${name}" not found`)
 
@@ -178,18 +160,18 @@ export function mockGateway(): GatewayProvider {
     getGateway: (namespace, name) => {
       const g = GATEWAYS.find((x) => x.namespace === namespace && x.name === name)
       if (!g) return delayReject(notFound('gateways', name))
-      const detail: GatewayDetail = { ...withRoutes(g), routeList: ROUTES.filter((r) => names(r, namespace, name)).map(resolved) }
+      const detail: GatewayDetail = { ...withRoutes(g), routeList: ROUTES.filter((r) => names(r, namespace, name)).map((r) => resolved(r, services)) }
       return delay(detail)
     },
     listRoutes: (namespace, resource) => {
       if (resource && !KINDS.some((k) => k.route && k.resource === resource)) {
         return delayReject(reasonError(503, 'capability_unavailable', 'gateway.not_served', { resource, group: GROUP }))
       }
-      return delay(inNamespace(ROUTES, namespace).filter((r) => !resource || r.resource === resource).map(resolved))
+      return delay(inNamespace(ROUTES, namespace).filter((r) => !resource || r.resource === resource).map((r) => resolved(r, services)))
     },
     getRoute: (resource, namespace, name) => {
       const r = ROUTES.find((x) => x.resource === resource && x.namespace === namespace && x.name === name)
-      return r ? delay(resolved(r)) : delayReject(notFound(resource, name))
+      return r ? delay(resolved(r, services)) : delayReject(notFound(resource, name))
     },
     listReferenceGrants: (namespace) => delay(inNamespace(GRANTS, namespace)),
     listBackendTLSPolicies: (namespace) => delay(inNamespace(TLS_POLICIES, namespace)),

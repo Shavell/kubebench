@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"kubebench/internal/plugin"
 )
@@ -128,6 +129,36 @@ func namesGateway(r Route, ns, name string) bool {
 	return false
 }
 
+// attachedTo are the routes that name the Gateway ns/name as a parent.
+func attachedTo(routes []Route, ns, name string) []Route {
+	out := []Route{}
+	for _, rt := range routes {
+		if namesGateway(rt, ns, name) {
+			out = append(out, rt)
+		}
+	}
+	return out
+}
+
+// classCounts counts Gateways by their gatewayClassName.
+func classCounts(gateways []unstructured.Unstructured) map[string]int {
+	counts := map[string]int{}
+	for _, g := range gateways {
+		counts[str(g.Object, "spec", "gatewayClassName")]++
+	}
+	return counts
+}
+
+// sortGateways sorts Gateways by namespace, then name.
+func sortGateways(gws []Gateway) {
+	sort.Slice(gws, func(i, j int) bool {
+		if gws[i].Namespace != gws[j].Namespace {
+			return gws[i].Namespace < gws[j].Namespace
+		}
+		return gws[i].Name < gws[j].Name
+	})
+}
+
 // listGatewayClasses serves GET /gatewayclasses.
 func listGatewayClasses(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	kinds, err := served(c)
@@ -149,9 +180,7 @@ func listGatewayClasses(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 	if gk, ok := kinds["gateways"]; ok {
 		// Counted where the credential may list Gateways; else 0.
 		if gws, err := c.Runtime.Dyn.Resource(gk.gvr()).List(r.Context(), metav1.ListOptions{}); err == nil {
-			for _, g := range gws.Items {
-				counts[str(g.Object, "spec", "gatewayClassName")]++
-			}
+			counts = classCounts(gws.Items)
 		}
 	}
 	out := make([]GatewayClass, 0, len(list.Items))
@@ -188,19 +217,10 @@ func listGateways(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	out := make([]Gateway, 0, len(list.Items))
 	for _, item := range list.Items {
 		g := toGateway(item.Object)
-		for _, rt := range routes {
-			if namesGateway(rt, g.Namespace, g.Name) {
-				g.Routes++
-			}
-		}
+		g.Routes = len(attachedTo(routes, g.Namespace, g.Name))
 		out = append(out, g)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Namespace != out[j].Namespace {
-			return out[i].Namespace < out[j].Namespace
-		}
-		return out[i].Name < out[j].Name
-	})
+	sortGateways(out)
 	plugin.WriteJSON(w, out)
 }
 
@@ -223,142 +243,8 @@ func getGateway(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	d := GatewayDetail{Gateway: toGateway(obj.Object), AttachedRouteList: []Route{}}
-	for _, rt := range routes {
-		if namesGateway(rt, ns, name) {
-			d.AttachedRouteList = append(d.AttachedRouteList, rt)
-		}
-	}
+	d := GatewayDetail{Gateway: toGateway(obj.Object), AttachedRouteList: attachedTo(routes, ns, name)}
 	d.Routes = len(d.AttachedRouteList)
 	resolveServices(r.Context(), c.Runtime, d.AttachedRouteList)
 	plugin.WriteJSON(w, d)
-}
-
-// GrantFrom and GrantTo are the two sides of a ReferenceGrant.
-type GrantFrom struct {
-	Group     string `json:"group"`
-	Kind      string `json:"kind"`
-	Namespace string `json:"namespace"`
-}
-
-type GrantTo struct {
-	Group string `json:"group"`
-	Kind  string `json:"kind"`
-	Name  string `json:"name"`
-}
-
-// ReferenceGrant lets objects of other namespaces reference this one's.
-type ReferenceGrant struct {
-	Namespace string      `json:"namespace"`
-	Name      string      `json:"name"`
-	From      []GrantFrom `json:"from"`
-	To        []GrantTo   `json:"to"`
-	Age       string      `json:"age"`
-}
-
-// BackendTLSPolicy configures TLS from a Gateway to its backends.
-// Ancestors are the Gateways its controllers reported on.
-type BackendTLSPolicy struct {
-	Namespace         string      `json:"namespace"`
-	Name              string      `json:"name"`
-	Targets           []ParentRef `json:"targets"`
-	Hostname          string      `json:"hostname"`
-	CACertificateRefs []string    `json:"caCertificateRefs"`
-	WellKnownCAs      string      `json:"wellKnownCACertificates"`
-	Ancestors         []Parent    `json:"ancestors"`
-	Accepted          string      `json:"accepted"`
-	Age               string      `json:"age"`
-}
-
-// listNamespaced lists one optional namespaced kind for the list routes
-// below; ok is false once the response was written.
-func listNamespaced(w http.ResponseWriter, r *http.Request, c *plugin.Context, resource string) ([]map[string]any, bool) {
-	ns, err := namespaceParam(r)
-	if err != nil {
-		badRequest(w, err)
-		return nil, false
-	}
-	kinds, err := served(c)
-	if err != nil {
-		plugin.WriteK8sError(w, err)
-		return nil, false
-	}
-	k, ok := kinds[resource]
-	if !ok {
-		notServed(w, resource)
-		return nil, false
-	}
-	list, err := c.Runtime.Dyn.Resource(k.gvr()).Namespace(ns).List(r.Context(), metav1.ListOptions{})
-	if err != nil {
-		plugin.WriteK8sError(w, err)
-		return nil, false
-	}
-	out := make([]map[string]any, 0, len(list.Items))
-	for _, item := range list.Items {
-		out = append(out, item.Object)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		a := str(out[i], "metadata", "namespace") + "/" + str(out[i], "metadata", "name")
-		return a < str(out[j], "metadata", "namespace")+"/"+str(out[j], "metadata", "name")
-	})
-	return out, true
-}
-
-// listReferenceGrants serves GET /referencegrants?ns=.
-func listReferenceGrants(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
-	items, ok := listNamespaced(w, r, c, "referencegrants")
-	if !ok {
-		return
-	}
-	out := make([]ReferenceGrant, 0, len(items))
-	for _, obj := range items {
-		g := ReferenceGrant{Namespace: str(obj, "metadata", "namespace"), Name: str(obj, "metadata", "name"),
-			From: []GrantFrom{}, To: []GrantTo{}, Age: age(obj)}
-		for _, f := range objects(obj, "spec", "from") {
-			g.From = append(g.From, GrantFrom{Group: str(f, "group"), Kind: str(f, "kind"), Namespace: str(f, "namespace")})
-		}
-		for _, t := range objects(obj, "spec", "to") {
-			g.To = append(g.To, GrantTo{Group: str(t, "group"), Kind: str(t, "kind"), Name: str(t, "name")})
-		}
-		out = append(out, g)
-	}
-	plugin.WriteJSON(w, out)
-}
-
-// listBackendTLSPolicies serves GET /backendtlspolicies?ns=.
-func listBackendTLSPolicies(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
-	items, ok := listNamespaced(w, r, c, "backendtlspolicies")
-	if !ok {
-		return
-	}
-	out := make([]BackendTLSPolicy, 0, len(items))
-	for _, obj := range items {
-		ns := str(obj, "metadata", "namespace")
-		p := BackendTLSPolicy{Namespace: ns, Name: str(obj, "metadata", "name"), Targets: []ParentRef{},
-			Hostname: str(obj, "spec", "validation", "hostname"), CACertificateRefs: []string{},
-			WellKnownCAs: str(obj, "spec", "validation", "wellKnownCACertificates"), Ancestors: []Parent{}, Age: age(obj)}
-		targets := objects(obj, "spec", "targetRefs")
-		if len(targets) == 0 { // v1alpha2 had a single targetRef
-			if t := object(obj, "spec", "targetRef"); t != nil {
-				targets = []map[string]any{t}
-			}
-		}
-		for _, t := range targets {
-			kind := str(t, "kind")
-			if kind == "" {
-				kind = "Service"
-			}
-			p.Targets = append(p.Targets, ParentRef{Group: str(t, "group"), Kind: kind, Namespace: ns, Name: str(t, "name"), SectionName: str(t, "sectionName")})
-		}
-		for _, ref := range objects(obj, "spec", "validation", "caCertificateRefs") {
-			p.CACertificateRefs = append(p.CACertificateRefs, refText(str(ref, "kind"), "", str(ref, "name")))
-		}
-		// status.ancestors[] carry their own ancestorRef; spec does not list them.
-		for _, st := range objects(obj, "status", "ancestors") {
-			p.Ancestors = append(p.Ancestors, reportedParent(normalizeParent(object(st, "ancestorRef"), ns), st))
-		}
-		p.Accepted = accepted(p.Ancestors)
-		out = append(out, p)
-	}
-	plugin.WriteJSON(w, out)
 }

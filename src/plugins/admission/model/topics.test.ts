@@ -1,27 +1,94 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import type { AdmissionOverview } from '../data/types.ts'
+import { describe, it } from 'node:test'
+import type { AdmissionEngine, AdmissionOverview, AdmissionPolicy } from '../data/types.ts'
 import { actionTone, overviewTopics, stateTone, WEBHOOK_TOPICS } from './topics.ts'
 
-test('overview topics follow the served engines and the constraint kinds seen', () => {
-  assert.deepEqual(overviewTopics(null), WEBHOOK_TOPICS)
-  const overview = {
-    engines: [
-      { id: 'vap', served: true, apiVersion: 'admissionregistration.k8s.io/v1' },
-      { id: 'kyverno', served: false, apiVersion: '' },
-      { id: 'gatekeeper', served: true, apiVersion: 'templates.gatekeeper.sh/v1' },
-    ],
-    policies: [{ group: 'constraints.gatekeeper.sh', resource: 'k8srequiredlabels' }],
-    bindings: [], webhooks: [], reports: [],
-  } as unknown as AdmissionOverview
-  const topics = new Set(overviewTopics(overview))
-  assert.ok(topics.has('validatingadmissionpolicybindings.admissionregistration.k8s.io'))
-  assert.ok(topics.has('constrainttemplates.templates.gatekeeper.sh'))
-  assert.ok(topics.has('k8srequiredlabels.constraints.gatekeeper.sh'))
-  assert.ok(!topics.has('clusterpolicies.kyverno.io'))
+const overview = (engines: AdmissionEngine[], policies: Pick<AdmissionPolicy, 'group' | 'resource'>[] = []) =>
+  ({ engines, policies, bindings: [], webhooks: [], reports: [] }) as unknown as AdmissionOverview
+
+describe('overviewTopics', () => {
+  it('no overview read yet', () => {
+    assert.deepEqual(overviewTopics(null), ['mutatingwebhookconfigurations', 'validatingwebhookconfigurations'])
+  })
+
+  it('no served engines', () => {
+    assert.deepEqual(overviewTopics(overview([{ id: 'kyverno', served: false, apiVersion: '' }])), WEBHOOK_TOPICS)
+  })
+
+  it('every engine served', () => {
+    const engines: AdmissionEngine[] = (['vap', 'map', 'kyverno', 'gatekeeper'] as const).map((id) => ({ id, served: true, apiVersion: '' }))
+    assert.deepEqual(overviewTopics(overview(engines)), [
+      'mutatingwebhookconfigurations',
+      'validatingwebhookconfigurations',
+      'validatingadmissionpolicies.admissionregistration.k8s.io',
+      'validatingadmissionpolicybindings.admissionregistration.k8s.io',
+      'mutatingadmissionpolicies.admissionregistration.k8s.io',
+      'mutatingadmissionpolicybindings.admissionregistration.k8s.io',
+      'clusterpolicies.kyverno.io',
+      'policies.kyverno.io',
+      'constrainttemplates.templates.gatekeeper.sh',
+    ])
+  })
+
+  it('a constraint kind seen, and a policy of a served engine already listed', () => {
+    const engines: AdmissionEngine[] = [{ id: 'gatekeeper', served: true, apiVersion: 'templates.gatekeeper.sh/v1' }]
+    const policies = [
+      { group: 'constraints.gatekeeper.sh', resource: 'k8srequiredlabels' },
+      { group: 'templates.gatekeeper.sh', resource: 'constrainttemplates' },
+    ]
+    assert.deepEqual(overviewTopics(overview(engines, policies)), [
+      'mutatingwebhookconfigurations',
+      'validatingwebhookconfigurations',
+      'constrainttemplates.templates.gatekeeper.sh',
+      'k8srequiredlabels.constraints.gatekeeper.sh',
+    ])
+  })
 })
 
-test('tones of states and actions', () => {
-  assert.deepEqual(['Ready', 'NotReady', 'Unbound', 'Unknown'].map((s) => stateTone(s as never)), ['success', 'error', 'warning', 'neutral'])
-  assert.deepEqual(['Deny', 'Enforce', 'warn', 'dryrun', 'Audit'].map(actionTone), ['error', 'error', 'warning', 'neutral', 'neutral'])
+describe('stateTone', () => {
+  it('Ready', () => {
+    assert.equal(stateTone('Ready'), 'success')
+  })
+
+  it('NotReady', () => {
+    assert.equal(stateTone('NotReady'), 'error')
+  })
+
+  it('Unbound', () => {
+    assert.equal(stateTone('Unbound'), 'warning')
+  })
+
+  it('Unknown', () => {
+    assert.equal(stateTone('Unknown'), 'neutral')
+  })
+})
+
+describe('actionTone', () => {
+  it('Deny', () => {
+    assert.equal(actionTone('Deny'), 'error')
+  })
+
+  it('Enforce', () => {
+    assert.equal(actionTone('Enforce'), 'error')
+  })
+
+  it('deny in lower case', () => {
+    assert.equal(actionTone('deny'), 'error')
+  })
+
+  it('Warn', () => {
+    assert.equal(actionTone('Warn'), 'warning')
+  })
+
+  it('a dry run', () => {
+    assert.equal(actionTone('dryrun'), 'neutral')
+  })
+
+  it('Audit', () => {
+    assert.equal(actionTone('Audit'), 'neutral')
+  })
+
+  it('an empty action', () => {
+    assert.equal(actionTone(''), 'neutral')
+  })
 })

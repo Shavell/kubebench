@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 )
@@ -61,6 +62,18 @@ func (c catalog) constraints() []resourceInfo {
 	return out
 }
 
+// versionsOf is the order in which a group's versions are read: the
+// preferred version first, then the others as discovery lists them.
+func versionsOf(g metav1.APIGroup) []string {
+	versions := []string{g.PreferredVersion.GroupVersion}
+	for _, v := range g.Versions {
+		if v.GroupVersion != g.PreferredVersion.GroupVersion {
+			versions = append(versions, v.GroupVersion)
+		}
+	}
+	return versions
+}
+
 // discover reads the served resources of the plugin's groups.
 func discover(d discovery.DiscoveryInterface) (catalog, error) {
 	groups, err := d.ServerGroups()
@@ -72,13 +85,7 @@ func discover(d discovery.DiscoveryInterface) (catalog, error) {
 		if !discoveredGroups[g.Name] {
 			continue
 		}
-		versions := []string{g.PreferredVersion.GroupVersion}
-		for _, v := range g.Versions {
-			if v.GroupVersion != g.PreferredVersion.GroupVersion {
-				versions = append(versions, v.GroupVersion)
-			}
-		}
-		for _, gvText := range versions {
+		for _, gvText := range versionsOf(g) {
 			list, err := d.ServerResourcesForGroupVersion(gvText)
 			if apierrors.IsNotFound(err) {
 				continue

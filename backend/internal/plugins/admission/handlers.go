@@ -36,6 +36,21 @@ func sortPolicies(ps []Policy) {
 	})
 }
 
+// sortBindings sorts bindings by name.
+func sortBindings(bs []Binding) {
+	sort.Slice(bs, func(i, j int) bool { return bs[i].Name < bs[j].Name })
+}
+
+// sortWebhooks sorts webhook configurations by kind, then name.
+func sortWebhooks(ws []Webhook) {
+	sort.Slice(ws, func(i, j int) bool {
+		if ws[i].Kind != ws[j].Kind {
+			return ws[i].Kind < ws[j].Kind
+		}
+		return ws[i].Name < ws[j].Name
+	})
+}
+
 // getOverview serves GET /overview: every engine's policies, the
 // bindings, the webhook configurations and the policy report summaries.
 // An engine whose list fails reports the error; the others are shown.
@@ -68,13 +83,8 @@ func getOverview(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	out.Engines = append(out.Engines, eng)
 	out.Policies = append(out.Policies, policies...)
 	sortPolicies(out.Policies)
-	sort.Slice(out.Bindings, func(i, j int) bool { return out.Bindings[i].Name < out.Bindings[j].Name })
-	sort.Slice(out.Webhooks, func(i, j int) bool {
-		if out.Webhooks[i].Kind != out.Webhooks[j].Kind {
-			return out.Webhooks[i].Kind < out.Webhooks[j].Kind
-		}
-		return out.Webhooks[i].Name < out.Webhooks[j].Name
-	})
+	sortBindings(out.Bindings)
+	sortWebhooks(out.Webhooks)
 	plugin.WriteJSON(w, out)
 }
 
@@ -153,11 +163,7 @@ func getPolicy(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 			d.Violations = nil // unknown, not zero
 			break
 		}
-		for _, res := range failed {
-			if reportedFor(res, d.Policy) {
-				d.ViolationList = append(d.ViolationList, res.violation)
-			}
-		}
+		d.ViolationList = violationsOf(failed, d.Policy)
 		n := int64(len(d.ViolationList))
 		d.Violations = &n
 	case groupTemplates:
@@ -185,8 +191,15 @@ func getPolicy(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		d.Policy = toConstraint(info, obj.Object)
 		d.ViolationList = constraintViolations(obj.Object)
 	}
-	if len(d.ViolationList) > maxViolations {
-		d.ViolationList, d.Truncated = d.ViolationList[:maxViolations], true
-	}
+	d.ViolationList, d.Truncated = limitViolations(d.ViolationList)
 	plugin.WriteJSON(w, d)
+}
+
+// limitViolations keeps the first maxViolations violations; truncated
+// says there were more.
+func limitViolations(vs []Violation) (kept []Violation, truncated bool) {
+	if len(vs) > maxViolations {
+		return vs[:maxViolations], true
+	}
+	return vs, false
 }

@@ -1,6 +1,7 @@
 import { ApiError } from '@/data/apiClient'
 import { delay, delayReject } from '@/data/mock/delay'
 import { reasonError } from '@/data/reasonError'
+import { bindingsOf, constraintsOf, findPolicy } from './mockJoin.ts'
 import type { AdmissionProvider } from './provider'
 import type {
   AdmissionBinding,
@@ -124,13 +125,13 @@ export function mockAdmission(): AdmissionProvider {
       if (group === NATIVE && resource === 'mutatingadmissionpolicies') {
         return delayReject(reasonError(503, 'capability_unavailable', 'admission.not_served', { group, resource }))
       }
-      const p = POLICIES.find((x) => x.group === group && x.resource === resource && x.name === name && (!x.namespace || x.namespace === namespace))
+      const p = findPolicy(POLICIES, group, resource, name, namespace)
       if (!p) return delayReject(new ApiError(404, 'kubernetes', `${resource}.${group} "${name}" not found`))
       const detail: PolicyDetail = {
         ...p,
         ruleList: RULES[name] ?? [],
-        bindingList: BINDINGS.filter((b) => p.engine === b.engine && b.policy === name),
-        constraintList: p.resource === 'constrainttemplates' ? POLICIES.filter((c) => c.group === CONSTRAINTS && p.targets.includes(c.kind)) : [],
+        bindingList: bindingsOf(BINDINGS, p),
+        constraintList: constraintsOf(POLICIES, p),
         violationList: VIOLATIONS[name] ?? [],
         truncated: false,
       }
