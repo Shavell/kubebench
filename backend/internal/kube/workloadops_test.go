@@ -2,184 +2,235 @@ package kube
 
 import (
 	"context"
-	"slices"
+	"reflect"
+	"regexp"
 	"testing"
-	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/kube/kubetest"
+	"kubebench/internal/reason"
 	"kubebench/internal/store"
 )
 
+// restartPatch is the patch RestartWorkload sends: the restartedAt stamp
+// of the pod template, at the time of the call (RFC 3339).
+var restartPatch = regexp.MustCompile(`^\{"spec":\{"template":\{"metadata":\{"annotations":\{"kubectl\.kubernetes\.io/restartedAt":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)"\}\}\}\}\}$`)
+
 func TestRestartWorkload(t *testing.T) {
-	meta := func(name string) metav1.ObjectMeta { return metav1.ObjectMeta{Name: name, Namespace: "shop"} }
-	rt, cs := opsRuntime(t,
-		&appsv1.Deployment{ObjectMeta: meta("web")},
-		&appsv1.StatefulSet{ObjectMeta: meta("db")},
-		&appsv1.DaemonSet{ObjectMeta: meta("agent")},
-	)
-	ctx := context.Background()
-	before := time.Now().Add(-time.Second)
-	for kind, name := range map[string]string{"Deployment": "web", "StatefulSet": "db", "DaemonSet": "agent"} {
-		if err := rt.RestartWorkload(ctx, kind, "shop", name); err != nil {
-			t.Fatalf("%s: %v", kind, err)
-		}
-	}
-	stamps := map[string]string{}
-	d, _ := cs.AppsV1().Deployments("shop").Get(ctx, "web", metav1.GetOptions{})
-	stamps["Deployment"] = d.Spec.Template.Annotations[restartedAtAnnotation]
-	s, _ := cs.AppsV1().StatefulSets("shop").Get(ctx, "db", metav1.GetOptions{})
-	stamps["StatefulSet"] = s.Spec.Template.Annotations[restartedAtAnnotation]
-	ds, _ := cs.AppsV1().DaemonSets("shop").Get(ctx, "agent", metav1.GetOptions{})
-	stamps["DaemonSet"] = ds.Spec.Template.Annotations[restartedAtAnnotation]
-	for kind, stamp := range stamps {
-		at, err := time.Parse(time.RFC3339, stamp)
-		if err != nil || at.Before(before) {
-			t.Errorf("%s restartedAt = %q", kind, stamp)
-		}
-	}
+	for _, kind := range []string{"Deployment", "StatefulSet", "DaemonSet"} {
+		t.Run("a "+kind, func(t *testing.T) {
+			meta := metav1.ObjectMeta{Name: "app", Namespace: "shop"}
+			rt, cs := opsRuntime(t, &appsv1.Deployment{ObjectMeta: meta}, &appsv1.StatefulSet{ObjectMeta: meta}, &appsv1.DaemonSet{ObjectMeta: meta})
 
-	expectOpError(t, rt.RestartWorkload(ctx, "ReplicaSet", "shop", "web"), OpInvalid)
-	expectOpError(t, rt.RestartWorkload(ctx, "", "shop", "web"), OpInvalid)
-}
-
-func TestScaleWorkloadUsesTheScaleSubresource(t *testing.T) {
-	scalable := func(kind, name string) *unstructured.Unstructured {
-		return &unstructured.Unstructured{Object: map[string]any{
-			"apiVersion": "apps/v1", "kind": kind,
-			"metadata": map[string]any{"name": name, "namespace": "shop"},
-			"spec":     map[string]any{"replicas": int64(1)},
-		}}
+			if err := rt.RestartWorkload(context.Background(), kind, "shop", "app"); err != nil {
+				t.Fatal(err)
+			}
+			w := writes(cs.Actions())
+			if len(w) != 1 {
+				t.Fatalf("writes = %v", w)
+			}
+			patch := w[0].(k8stesting.PatchAction)
+			if patch.GetResource().Resource != map[string]string{"Deployment": "deployments", "StatefulSet": "statefulsets", "DaemonSet": "daemonsets"}[kind] ||
+				patch.GetNamespace() != "shop" || patch.GetName() != "app" || !restartPatch.Match(patch.GetPatch()) {
+				t.Fatalf("patch = %s %s/%s %s", patch.GetResource(), patch.GetNamespace(), patch.GetName(), patch.GetPatch())
+			}
+		})
 	}
-	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(),
-		scalable("StatefulSet", "db"), scalable("ReplicaSet", "web-abc"), scalable("Deployment", "web"))
-	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, fake.NewClientset(), dyn)
-	ctx := context.Background()
+	for name, kind := range map[string]string{"a ReplicaSet": "ReplicaSet", "no kind": ""} {
+		t.Run(name, func(t *testing.T) {
+			rt, cs := opsRuntime(t)
 
-	for kind, name := range map[string]string{"StatefulSet": "db", "ReplicaSet": "web-abc", "Deployment": "web"} {
-		if err := rt.ScaleWorkload(ctx, "", kind, "shop", name, 4); err != nil {
-			t.Fatalf("%s: %v", kind, err)
-		}
-		obj, err := dyn.Resource(scalableKinds[kind]).Namespace("shop").Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); n != 4 {
-			t.Fatalf("%s replicas = %d", kind, n)
-		}
-	}
-	for _, a := range dyn.Actions() {
-		if patch, ok := a.(k8stesting.PatchAction); ok && patch.GetSubresource() != "scale" {
-			t.Fatalf("scaled through %q instead of the scale subresource", patch.GetSubresource())
-		}
-	}
+			err := rt.RestartWorkload(context.Background(), kind, "shop", "app")
 
-	before := len(dyn.Actions())
-	expectOpError(t, rt.ScaleWorkload(ctx, "", "DaemonSet", "shop", "agent", 2), OpInvalid)
-	expectOpError(t, rt.ScaleWorkload(ctx, "", "StatefulSet", "shop", "db", -1), OpInvalid)
-	if len(dyn.Actions()) != before {
-		t.Fatal("an invalid scale reached the cluster")
+			if want := (&OpError{Kind: OpInvalid, Code: reasonRestartKind, Params: reason.Params{"kind": kind}}); !reflect.DeepEqual(err, want) {
+				t.Fatalf("error = %#v", err)
+			}
+			if w := writes(cs.Actions()); len(w) != 0 {
+				t.Fatalf("writes = %v", w)
+			}
+		})
 	}
 }
 
-// With an apiVersion any kind whose API has a scale subresource scales,
-// found through discovery: a custom resource like an Argo Rollout.
-func TestScaleWorkloadDiscoversTheScaleSubresource(t *testing.T) {
-	rollouts := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "argoproj.io", Version: "v1alpha1", Kind: "Rollout"}, Resource: "rollouts", Namespaced: true}
-	widgets := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "argoproj.io", Version: "v1alpha1", Kind: "Widget"}, Resource: "widgets", Namespaced: true}
-	daemonSets := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "DaemonSet"}, Resource: "daemonsets", Namespaced: true}
-	statefulSets := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: "StatefulSet"}, Resource: "statefulsets", Namespaced: true}
-	kinds := []kubetest.Kind{rollouts, widgets, daemonSets, statefulSets}
+// scaleCluster serves the apps/v1 workloads (all but DaemonSet with a
+// scale subresource), Rollout (namespaced, scalable), Widget (namespaced,
+// not scalable) and Pool (cluster-scoped, scalable), one object of each
+// at one replica.
+func scaleCluster() (*Runtime, *fake.Clientset, *dynamicfake.FakeDynamicClient) {
+	kind := func(group, version, kind, resource string, namespaced bool) kubetest.Kind {
+		return kubetest.Kind{GVK: schema.GroupVersionKind{Group: group, Version: version, Kind: kind}, Resource: resource, Namespaced: namespaced}
+	}
+	kinds := []kubetest.Kind{
+		kind("apps", "v1", "Deployment", "deployments", true),
+		kind("apps", "v1", "StatefulSet", "statefulsets", true),
+		kind("apps", "v1", "ReplicaSet", "replicasets", true),
+		kind("apps", "v1", "DaemonSet", "daemonsets", true),
+		kind("argoproj.io", "v1alpha1", "Rollout", "rollouts", true),
+		kind("argoproj.io", "v1alpha1", "Widget", "widgets", true),
+		kind("example.com", "v1", "Pool", "pools", false),
+	}
 	resources := kubetest.Resources(kinds)
 	for _, list := range resources {
-		for _, scaled := range []string{"rollouts", "statefulsets"} {
-			if slices.ContainsFunc(list.APIResources, func(r metav1.APIResource) bool { return r.Name == scaled }) {
-				list.APIResources = append(list.APIResources, metav1.APIResource{Name: scaled + "/scale", Kind: "Scale", Namespaced: true, Verbs: metav1.Verbs{"get", "patch", "update"}})
+		for _, r := range list.APIResources {
+			if r.Name != "daemonsets" && r.Name != "widgets" {
+				list.APIResources = append(list.APIResources, metav1.APIResource{Name: r.Name + "/scale", Kind: "Scale", Namespaced: r.Namespaced, Verbs: metav1.Verbs{"get", "patch", "update"}})
 			}
 		}
-	}
-	cs := fake.NewClientset()
-	cs.Fake.Resources = resources
-	object := func(k kubetest.Kind, name string) *unstructured.Unstructured {
-		return kubetest.Object(k.GVK.GroupVersion().String(), k.GVK.Kind, "shop", name, map[string]any{"spec": map[string]any{"replicas": int64(1)}})
-	}
-	dyn := kubetest.NewDynamic(kinds, object(rollouts, "canary"), object(widgets, "w"), object(daemonSets, "agent"), object(statefulSets, "db"))
-	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dyn)
-	ctx := context.Background()
-
-	for _, k := range []kubetest.Kind{rollouts, statefulSets} {
-		name := map[string]string{"Rollout": "canary", "StatefulSet": "db"}[k.GVK.Kind]
-		if err := rt.ScaleWorkload(ctx, k.GVK.GroupVersion().String(), k.GVK.Kind, "shop", name, 5); err != nil {
-			t.Fatalf("%s: %v", k.GVK.Kind, err)
-		}
-		obj, err := dyn.Resource(k.GVR()).Namespace("shop").Get(ctx, name, metav1.GetOptions{})
-		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 5 {
-			t.Fatalf("%s replicas = %d, %v", k.GVK.Kind, n, err)
-		}
-	}
-	patches := 0
-	for _, a := range dyn.Actions() {
-		if patch, ok := a.(k8stesting.PatchAction); ok {
-			patches++
-			if patch.GetSubresource() != "scale" {
-				t.Fatalf("scaled through %q instead of the scale subresource", patch.GetSubresource())
-			}
-		}
-	}
-	if patches != 2 {
-		t.Fatalf("%d patches, want 2", patches)
-	}
-
-	// Kinds without the subresource, and unknown kinds, are refused before anything is sent.
-	before := len(dyn.Actions())
-	expectOpError(t, rt.ScaleWorkload(ctx, "argoproj.io/v1alpha1", "Widget", "shop", "w", 2), OpInvalid)
-	expectOpError(t, rt.ScaleWorkload(ctx, "apps/v1", "DaemonSet", "shop", "agent", 2), OpInvalid)
-	if err := rt.ScaleWorkload(ctx, "example.com/v1", "Gadget", "shop", "g", 2); err == nil {
-		t.Fatal("an unknown kind was scaled")
-	}
-	if len(dyn.Actions()) != before {
-		t.Fatal("a refused scale reached the cluster")
-	}
-}
-
-// A cluster-scoped kind with a scale subresource scales without a
-// namespace; a namespaced one is refused without one.
-func TestScaleWorkloadClusterScoped(t *testing.T) {
-	pools := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "v09.example.com", Version: "v1", Kind: "Pool"}, Resource: "pools"}
-	rollouts := kubetest.Kind{GVK: schema.GroupVersionKind{Group: "argoproj.io", Version: "v1alpha1", Kind: "Rollout"}, Resource: "rollouts", Namespaced: true}
-	kinds := []kubetest.Kind{pools, rollouts}
-	resources := kubetest.Resources(kinds)
-	for _, list := range resources {
-		name := list.APIResources[0].Name
-		list.APIResources = append(list.APIResources, metav1.APIResource{Name: name + "/scale", Kind: "Scale", Namespaced: list.APIResources[0].Namespaced, Verbs: metav1.Verbs{"get", "patch", "update"}})
 	}
 	cs := fake.NewClientset()
 	cs.Fake.Resources = resources
 	spec := map[string]any{"spec": map[string]any{"replicas": int64(1)}}
-	dyn := kubetest.NewDynamic(kinds,
-		kubetest.Object("v09.example.com/v1", "Pool", "", "edge", spec),
-		kubetest.Object("argoproj.io/v1alpha1", "Rollout", "shop", "canary", spec))
-	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dyn)
-	ctx := context.Background()
+	var objects []*unstructured.Unstructured
+	for _, k := range kinds {
+		ns := "shop"
+		if !k.Namespaced {
+			ns = ""
+		}
+		objects = append(objects, kubetest.Object(k.GVK.GroupVersion().String(), k.GVK.Kind, ns, "app", spec))
+	}
+	dyn := kubetest.NewDynamic(kinds, objects...)
+	return NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dyn), cs, dyn
+}
 
-	if err := rt.ScaleWorkload(ctx, "v09.example.com/v1", "Pool", "", "edge", 3); err != nil {
-		t.Fatal(err)
+// patchCall is one patch request the cluster received.
+type patchCall struct {
+	Resource           schema.GroupVersionResource
+	Namespace, Name    string
+	Subresource, Patch string
+}
+
+func patchCalls(dyn *dynamicfake.FakeDynamicClient) []patchCall {
+	var out []patchCall
+	for _, a := range dyn.Actions() {
+		if p, ok := a.(k8stesting.PatchAction); ok {
+			out = append(out, patchCall{p.GetResource(), p.GetNamespace(), p.GetName(), p.GetSubresource(), string(p.GetPatch())})
+		}
 	}
-	obj, err := dyn.Resource(pools.GVR()).Get(ctx, "edge", metav1.GetOptions{})
-	if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 3 {
-		t.Fatalf("replicas = %d, %v", n, err)
+	return out
+}
+
+func TestScaleWorkload(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		apiVersion, kind, ns string
+		replicas             int32
+		want                 patchCall
+	}{
+		{"a Deployment by kind", "", "Deployment", "shop", 4,
+			patchCall{gvr("apps", "v1", "deployments"), "shop", "app", "scale", `{"spec":{"replicas":4}}`}},
+		{"a StatefulSet by kind", "", "StatefulSet", "shop", 4,
+			patchCall{gvr("apps", "v1", "statefulsets"), "shop", "app", "scale", `{"spec":{"replicas":4}}`}},
+		{"a ReplicaSet by kind", "", "ReplicaSet", "shop", 4,
+			patchCall{gvr("apps", "v1", "replicasets"), "shop", "app", "scale", `{"spec":{"replicas":4}}`}},
+		{"zero replicas", "", "Deployment", "shop", 0,
+			patchCall{gvr("apps", "v1", "deployments"), "shop", "app", "scale", `{"spec":{"replicas":0}}`}},
+		{"a custom resource with a scale subresource", "argoproj.io/v1alpha1", "Rollout", "shop", 5,
+			patchCall{gvr("argoproj.io", "v1alpha1", "rollouts"), "shop", "app", "scale", `{"spec":{"replicas":5}}`}},
+		{"a built-in kind by apiVersion", "apps/v1", "StatefulSet", "shop", 5,
+			patchCall{gvr("apps", "v1", "statefulsets"), "shop", "app", "scale", `{"spec":{"replicas":5}}`}},
+		{"a cluster-scoped kind", "example.com/v1", "Pool", "", 3,
+			patchCall{gvr("example.com", "v1", "pools"), "", "app", "scale", `{"spec":{"replicas":3}}`}},
+		{"a cluster-scoped kind named with a namespace", "example.com/v1", "Pool", "shop", 3,
+			patchCall{gvr("example.com", "v1", "pools"), "", "app", "scale", `{"spec":{"replicas":3}}`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt, _, dyn := scaleCluster()
+
+			if err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas); err != nil {
+				t.Fatal(err)
+			}
+			if got := patchCalls(dyn); !reflect.DeepEqual(got, []patchCall{tc.want}) {
+				t.Fatalf("patches = %+v, want %+v", got, []patchCall{tc.want})
+			}
+			obj, err := dyn.Resource(tc.want.Resource).Namespace(tc.want.Namespace).Get(context.Background(), "app", metav1.GetOptions{})
+			if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != int64(tc.replicas) {
+				t.Fatalf("replicas = %d, %v", n, err)
+			}
+		})
 	}
-	before := len(dyn.Actions())
-	expectOpError(t, rt.ScaleWorkload(ctx, "argoproj.io/v1alpha1", "Rollout", "", "canary", 2), OpInvalid)
-	if len(dyn.Actions()) != before {
-		t.Fatal("a scale without a namespace reached the cluster")
+
+	for _, tc := range []struct {
+		name                 string
+		apiVersion, kind, ns string
+		replicas             int32
+		want                 error
+	}{
+		{"negative replicas", "", "StatefulSet", "shop", -1,
+			&OpError{Kind: OpInvalid, Code: reasonReplicasNegative}},
+		{"a kind it cannot scale by kind", "", "DaemonSet", "shop", 2,
+			&OpError{Kind: OpInvalid, Code: reasonScaleKind, Params: reason.Params{"kind": "DaemonSet"}}},
+		{"a built-in kind without a scale subresource", "apps/v1", "DaemonSet", "shop", 2,
+			&OpError{Kind: OpInvalid, Code: reasonScaleKind, Params: reason.Params{"kind": "DaemonSet"}}},
+		{"a custom resource without a scale subresource", "argoproj.io/v1alpha1", "Widget", "shop", 2,
+			&OpError{Kind: OpInvalid, Code: reasonScaleKind, Params: reason.Params{"kind": "Widget"}}},
+		{"a built-in kind without a namespace", "", "Deployment", "", 2,
+			&OpError{Kind: OpInvalid, Code: reasonNamespacedKind, Params: reason.Params{"kind": "Deployment"}}},
+		{"a namespaced custom resource without a namespace", "argoproj.io/v1alpha1", "Rollout", "", 2,
+			&OpError{Kind: OpInvalid, Code: reasonNamespacedKind, Params: reason.Params{"kind": "Rollout"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rt, _, dyn := scaleCluster()
+
+			err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas)
+
+			if !reflect.DeepEqual(err, tc.want) {
+				t.Fatalf("error = %#v, want %#v", err, tc.want)
+			}
+			if got := patchCalls(dyn); len(got) != 0 {
+				t.Fatalf("patches = %+v", got)
+			}
+		})
 	}
+
+	t.Run("a kind the cluster does not serve", func(t *testing.T) {
+		rt, _, dyn := scaleCluster()
+
+		err := rt.ScaleWorkload(context.Background(), "example.com/v1", "Gadget", "shop", "app", 2)
+
+		if !meta.IsNoMatchError(err) {
+			t.Fatalf("error = %v", err)
+		}
+		if got := patchCalls(dyn); len(got) != 0 {
+			t.Fatalf("patches = %+v", got)
+		}
+	})
+	t.Run("a scale subresource enabled after discovery was cached", func(t *testing.T) {
+		rt, cs, dyn := scaleCluster()
+		if _, _, err := rt.ResolveKind("argoproj.io/v1alpha1", "Widget"); err != nil { // caches discovery
+			t.Fatal(err)
+		}
+		// New discovery documents: the cached ones are the fake's own.
+		for i, list := range cs.Fake.Resources {
+			if list.GroupVersion == "argoproj.io/v1alpha1" {
+				changed := list.DeepCopy()
+				changed.APIResources = append(changed.APIResources, metav1.APIResource{Name: "widgets/scale", Kind: "Scale", Namespaced: true})
+				cs.Fake.Resources[i] = changed
+			}
+		}
+
+		if err := rt.ScaleWorkload(context.Background(), "argoproj.io/v1alpha1", "Widget", "shop", "app", 2); err != nil {
+			t.Fatal(err)
+		}
+		want := []patchCall{{gvr("argoproj.io", "v1alpha1", "widgets"), "shop", "app", "scale", `{"spec":{"replicas":2}}`}}
+		if got := patchCalls(dyn); !reflect.DeepEqual(got, want) {
+			t.Fatalf("patches = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("an object that does not exist", func(t *testing.T) {
+		rt, _, _ := scaleCluster()
+
+		err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "ghost", 2)
+
+		if want := `deployments.apps "ghost" not found`; err == nil || err.Error() != want {
+			t.Fatalf("error = %v, want %s", err, want)
+		}
+	})
 }
