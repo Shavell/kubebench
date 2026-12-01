@@ -59,7 +59,7 @@ func (s *Server) stillAllowed(c *call, level access) error {
 	}
 	// A stream keeps the identity it was opened as (§7.20): once that is
 	// no longer whom the user's requests would be sent as, it ends.
-	if cluster.Impersonation != c.cluster.Impersonation || (cluster.Impersonation.Enabled && role != c.role) {
+	if impersonationChanged(c.cluster.Impersonation, c.role, cluster.Impersonation, role) {
 		return fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
 	}
 	if level == accessWrite || level == accessExec {
@@ -137,4 +137,12 @@ func (l *streamLimiter) acquire(user int64, kind streamKind) (release func(), er
 // accessEnded is why a stream ends when stillAllowed refused it with err.
 func accessEnded(err error) error {
 	return reason.Wrap(err, reasonStreamClosed, reason.Params{"cause": reason.MessageOf(err)})
+}
+
+// impersonationChanged reports whether a stream opened on a cluster with
+// the settings opened and the role openedRole would now be sent as
+// another identity: the settings changed, or, with impersonation on,
+// the role (its role group).
+func impersonationChanged(opened store.Impersonation, openedRole string, current store.Impersonation, role string) bool {
+	return current != opened || (current.Enabled && role != openedRole)
 }
