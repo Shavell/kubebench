@@ -60,7 +60,7 @@ export function GatewaySidebar() {
       id: routesTabId(),
       label: t('sidebar.routes'),
       icon: 'arrow-swap',
-      children: routeKinds.map((k) => ({ id: routesTabId(k.resource), label: k.kind, icon: 'arrow-right' })),
+      children: routeKinds.map((k) => ({ id: routesTabId(k.resource), label: t(`routes.titles.${k.resource}`, { defaultValue: k.kind }), icon: 'arrow-right' })),
     },
     ...(served.has('referencegrants') ? [{ id: TAB_KINDS.grants, label: t('sidebar.grants'), icon: 'pass' }] : []),
     ...(served.has('backendtlspolicies') ? [{ id: TAB_KINDS.tlsPolicies, label: t('sidebar.tlsPolicies'), icon: 'lock' }] : []),
