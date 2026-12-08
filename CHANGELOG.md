@@ -75,6 +75,8 @@ those commits.
   version count as pasted unless their stored kubeconfig equals the
   current `KUBECONFIG` files; add such a cluster by path again to record
   its origin.
+- The YAML editor's bundled DOMPurify (through Monaco) is 3.5.1, which
+  fixes a `SAFE_FOR_TEMPLATES` sanitizer bypass (GHSA-hrxw-jjj6-2g2j).
 
 ## [0.8.4] - 2026-11-26
 
