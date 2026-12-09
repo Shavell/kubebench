@@ -16,6 +16,8 @@ those commits.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
 ### Added
 
 - Kubernetes impersonation per user (opt-in per cluster, Clusters >
@@ -75,6 +77,9 @@ those commits.
   version count as pasted unless their stored kubeconfig equals the
   current `KUBECONFIG` files; add such a cluster by path again to record
   its origin.
+
+### Security
+
 - The YAML editor's bundled DOMPurify (through Monaco) is 3.5.1, which
   fixes a `SAFE_FOR_TEMPLATES` sanitizer bypass (GHSA-hrxw-jjj6-2g2j).
 
@@ -675,7 +680,8 @@ resource names, the forced password change, the moved Helm routes).
 - Container image and Helm chart for running KubeBench inside the cluster it
   manages.
 
-[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Shavell/kubebench/compare/v0.8.4...v0.9.0
 [0.8.4]: https://github.com/Shavell/kubebench/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/Shavell/kubebench/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/Shavell/kubebench/compare/v0.8.1...v0.8.2
