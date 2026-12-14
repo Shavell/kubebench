@@ -147,12 +147,14 @@ func getPolicy(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		if resource == mutating.policies {
 			e = mutating
 		}
-		_, _, bindings := listNative(ctx, c.Runtime, cat, e)
-		d.Policy = toNativePolicy(e, info, obj.Object, bindings)
+		bindings, err := listNativeBindings(ctx, c.Runtime, cat, e)
+		d.Policy = toNativePolicy(e, info, obj.Object, bindings, err == nil)
 		d.PolicyRules = nativeRules(e, obj.Object)
-		for _, b := range bindings {
-			if b.Policy == name {
-				d.BindingList = append(d.BindingList, b)
+		if err == nil {
+			for _, b := range bindings {
+				if b.Policy == name {
+					d.BindingList = append(d.BindingList, b)
+				}
 			}
 		}
 	case groupKyverno:

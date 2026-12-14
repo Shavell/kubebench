@@ -16,6 +16,10 @@ those commits.
 
 ## [Unreleased]
 
+### Fixed
+
+- Admission policy details report unreadable bindings as unknown instead of unbound with zero bindings.
+
 ## [0.9.0] - 2026-12-09
 
 ### Added

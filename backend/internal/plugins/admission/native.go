@@ -65,7 +65,7 @@ func toBinding(e nativeEngine, info resourceInfo, obj map[string]any) Binding {
 	return b
 }
 
-func toNativePolicy(e nativeEngine, info resourceInfo, obj map[string]any, bindings []Binding) Policy {
+func toNativePolicy(e nativeEngine, info resourceInfo, obj map[string]any, bindings []Binding, bindingsKnown bool) Policy {
 	p := Policy{
 		Engine: e.id, Group: groupNative, Resource: e.policies, Kind: info.Kind, APIVersion: info.apiVersion(),
 		Name: str(obj, "metadata", "name"), Targets: ruleTargets(obj, "spec", "matchConstraints", "resourceRules"),
@@ -76,18 +76,21 @@ func toNativePolicy(e nativeEngine, info resourceInfo, obj map[string]any, bindi
 	} else {
 		p.Rules = len(objects(obj, "spec", "mutations"))
 	}
-	n := 0
-	var actions []string
-	for _, b := range bindings {
-		if b.Policy == p.Name {
-			n++
-			actions = append(actions, b.Actions...)
+	p.Actions, p.Status = []string{}, stateUnknown
+	if bindingsKnown {
+		n := 0
+		var actions []string
+		for _, b := range bindings {
+			if b.Policy == p.Name {
+				n++
+				actions = append(actions, b.Actions...)
+			}
 		}
-	}
-	p.Bindings, p.Actions = &n, unique(actions)
-	p.Status = stateReady
-	if n == 0 {
-		p.Status = stateUnbound
+		p.Bindings, p.Actions = &n, unique(actions)
+		p.Status = stateReady
+		if n == 0 {
+			p.Status = stateUnbound
+		}
 	}
 	var warnings []string
 	for _, w := range objects(obj, "status", "typeChecking", "expressionWarnings") {
@@ -121,6 +124,24 @@ func nativeRules(e nativeEngine, obj map[string]any) []Rule {
 	return out
 }
 
+// listNativeBindings lists one engine's bindings; an error means the
+// bindings are unknown, while a missing binding resource means none.
+func listNativeBindings(ctx context.Context, rt *kube.Runtime, cat catalog, e nativeEngine) ([]Binding, error) {
+	binfo, ok := cat.get(groupNative, e.bindings)
+	if !ok {
+		return nil, nil
+	}
+	list, err := rt.Dyn.Resource(binfo.GVR).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var bindings []Binding
+	for _, item := range list.Items {
+		bindings = append(bindings, toBinding(e, binfo, item.Object))
+	}
+	return bindings, nil
+}
+
 // listNative lists one engine's policies and bindings; served is false when
 // the cluster does not serve its policy resource.
 func listNative(ctx context.Context, rt *kube.Runtime, cat catalog, e nativeEngine) (eng Engine, policies []Policy, bindings []Binding) {
@@ -130,15 +151,10 @@ func listNative(ctx context.Context, rt *kube.Runtime, cat catalog, e nativeEngi
 		return eng, nil, nil
 	}
 	eng.Served, eng.APIVersion = true, pinfo.apiVersion()
-	if binfo, ok := cat.get(groupNative, e.bindings); ok {
-		list, err := rt.Dyn.Resource(binfo.GVR).List(ctx, metav1.ListOptions{})
-		if err != nil {
-			setError(&eng, err)
-			return eng, nil, nil
-		}
-		for _, item := range list.Items {
-			bindings = append(bindings, toBinding(e, binfo, item.Object))
-		}
+	bindings, err := listNativeBindings(ctx, rt, cat, e)
+	if err != nil {
+		setError(&eng, err)
+		return eng, nil, nil
 	}
 	list, err := rt.Dyn.Resource(pinfo.GVR).List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -146,7 +162,7 @@ func listNative(ctx context.Context, rt *kube.Runtime, cat catalog, e nativeEngi
 		return eng, nil, nil
 	}
 	for _, item := range list.Items {
-		policies = append(policies, toNativePolicy(e, pinfo, item.Object, bindings))
+		policies = append(policies, toNativePolicy(e, pinfo, item.Object, bindings, true))
 	}
 	return eng, policies, bindings
 }

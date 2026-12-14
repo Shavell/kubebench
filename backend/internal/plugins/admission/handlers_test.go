@@ -134,6 +134,10 @@ var (
 	}})
 	limitProd   = vapBindingRes.object("", "limit-prod", map[string]any{"spec": map[string]any{"policyName": "limit", "validationActions": []any{"Deny"}}})
 	otherProd   = vapBindingRes.object("", "other-prod", map[string]any{"spec": map[string]any{"policyName": "other"}})
+	mapDefaults = mapRes.object("", "defaults", map[string]any{"spec": map[string]any{"mutations": []any{
+		map[string]any{"patchType": "JSONPatch", "jsonPatch": map[string]any{"expression": "[]"}},
+	}}})
+	defaultsAll = mapBindingRes.object("", "defaults-all", map[string]any{"spec": map[string]any{"policyName": "defaults"}})
 	requireTeam = clusterPolRes.object("", "require-team", map[string]any{"spec": map[string]any{"rules": []any{
 		map[string]any{"name": "check", "validate": map[string]any{"message": "label team required"}},
 	}}})
@@ -273,11 +277,7 @@ func TestGETPolicy(t *testing.T) {
 		equal(t, "detail", body[PolicyDetail](t, rec), want)
 	})
 	t.Run("200: a MutatingAdmissionPolicy with its mutations and bindings", func(t *testing.T) {
-		defaults := mapRes.object("", "defaults", map[string]any{"spec": map[string]any{"mutations": []any{
-			map[string]any{"patchType": "JSONPatch", "jsonPatch": map[string]any{"expression": "[]"}},
-		}}})
-		defaultsAll := mapBindingRes.object("", "defaults-all", map[string]any{"spec": map[string]any{"policyName": "defaults"}})
-		c := newCluster(t, []res{vapRes, vapBindingRes, mapRes, mapBindingRes}, defaults, defaultsAll, limitProd)
+		c := newCluster(t, []res{vapRes, vapBindingRes, mapRes, mapBindingRes}, mapDefaults, defaultsAll, limitProd)
 
 		rec := get(c, "/policies/admissionregistration.k8s.io/mutatingadmissionpolicies/defaults", groupNative, "mutatingadmissionpolicies", "defaults")
 
@@ -362,11 +362,20 @@ func TestGETPolicy(t *testing.T) {
 		equal(t, "truncated", got.Truncated, true)
 	})
 	// The bindings of a native policy are read to count them; a credential
-	// that may not list them makes the policy read as unbound.
-	t.Run("200: a ValidatingAdmissionPolicy whose bindings cannot be listed (today: Unbound)", func(t *testing.T) {
+	// that may not list them makes the policy's bindings unknown, not zero.
+	t.Run("200: a ValidatingAdmissionPolicy whose bindings cannot be listed has unknown bindings", func(t *testing.T) {
 		c := newCluster(t, everyEngine, limitPolicy, limitProd)
 		c.forbid(vapBindingRes)
+		rec := get(c, "/policies/admissionregistration.k8s.io/validatingadmissionpolicies/limit", groupNative, "validatingadmissionpolicies", "limit")
 
+		want := detail(limitPolicyRead)
+		want.Status, want.Actions, want.Bindings = "Unknown", []string{}, nil
+		want.PolicyRules = []Rule{{Name: "validations[0]", Type: "validation", Detail: "object.spec.replicas <= 5", Message: "too many"}}
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "detail", body[PolicyDetail](t, rec), want)
+	})
+	t.Run("200: a ValidatingAdmissionPolicy with an empty binding list is unbound", func(t *testing.T) {
+		c := newCluster(t, []res{vapRes, vapBindingRes}, limitPolicy)
 		rec := get(c, "/policies/admissionregistration.k8s.io/validatingadmissionpolicies/limit", groupNative, "validatingadmissionpolicies", "limit")
 
 		want := detail(limitPolicyRead)
@@ -375,16 +384,30 @@ func TestGETPolicy(t *testing.T) {
 		equal(t, "status", rec.Code, http.StatusOK)
 		equal(t, "detail", body[PolicyDetail](t, rec), want)
 	})
-	t.Run("200: a ValidatingAdmissionPolicy whose bindings cannot be listed (bug: should have unknown bindings)", func(t *testing.T) {
-		t.Skip("bug: getPolicy ignores the bindings list error of listNative, so the policy reads as Unbound with 0 bindings instead of unknown bindings (as a Kyverno policy's unknown violations are)")
-		c := newCluster(t, everyEngine, limitPolicy, limitProd)
-		c.forbid(vapBindingRes)
+	t.Run("200: a MutatingAdmissionPolicy whose bindings cannot be listed has unknown bindings", func(t *testing.T) {
+		c := newCluster(t, []res{mapRes, mapBindingRes}, mapDefaults, defaultsAll)
+		c.forbid(mapBindingRes)
+		rec := get(c, "/policies/admissionregistration.k8s.io/mutatingadmissionpolicies/defaults", groupNative, "mutatingadmissionpolicies", "defaults")
 
-		rec := get(c, "/policies/admissionregistration.k8s.io/validatingadmissionpolicies/limit", groupNative, "validatingadmissionpolicies", "limit")
+		want := detail(Policy{
+			Engine: "map", Group: groupNative, Resource: "mutatingadmissionpolicies", Kind: "MutatingAdmissionPolicy",
+			APIVersion: "admissionregistration.k8s.io/v1beta1", Name: "defaults", Status: "Unknown", Actions: []string{}, Rules: 1,
+			Targets: []string{}, Bindings: nil, Age: "—",
+		})
+		want.PolicyRules = []Rule{{Name: "mutations[0]", Type: "JSONPatch", Detail: "[]"}}
+		equal(t, "status", rec.Code, http.StatusOK)
+		equal(t, "detail", body[PolicyDetail](t, rec), want)
+	})
+	t.Run("200: a MutatingAdmissionPolicy with an empty binding list is unbound", func(t *testing.T) {
+		c := newCluster(t, []res{mapRes, mapBindingRes}, mapDefaults)
+		rec := get(c, "/policies/admissionregistration.k8s.io/mutatingadmissionpolicies/defaults", groupNative, "mutatingadmissionpolicies", "defaults")
 
-		want := detail(limitPolicyRead)
-		want.Status, want.Actions, want.Bindings = "Unknown", []string{}, nil
-		want.PolicyRules = []Rule{{Name: "validations[0]", Type: "validation", Detail: "object.spec.replicas <= 5", Message: "too many"}}
+		want := detail(Policy{
+			Engine: "map", Group: groupNative, Resource: "mutatingadmissionpolicies", Kind: "MutatingAdmissionPolicy",
+			APIVersion: "admissionregistration.k8s.io/v1beta1", Name: "defaults", Status: "Unbound", Actions: []string{}, Rules: 1,
+			Targets: []string{}, Bindings: ptr(0), Age: "—",
+		})
+		want.PolicyRules = []Rule{{Name: "mutations[0]", Type: "JSONPatch", Detail: "[]"}}
 		equal(t, "status", rec.Code, http.StatusOK)
 		equal(t, "detail", body[PolicyDetail](t, rec), want)
 	})

@@ -116,7 +116,7 @@ func TestToNativePolicy(t *testing.T) {
 			{Name: "b", Policy: "limit", Actions: []string{"Warn", "Deny"}},
 			{Name: "c", Policy: "other", Actions: []string{"Audit"}},
 		}
-		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, nil), bindings), Policy{
+		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, nil), bindings, true), Policy{
 			Engine: "vap", Group: groupNative, Resource: "validatingadmissionpolicies", Kind: "ValidatingAdmissionPolicy",
 			APIVersion: "admissionregistration.k8s.io/v1", Name: "limit", Status: "Ready", Actions: []string{"Deny", "Warn"},
 			Rules: 2, Targets: []string{"apps/deployments"}, Bindings: ptr(2), Age: "—",
@@ -127,7 +127,7 @@ func TestToNativePolicy(t *testing.T) {
 			map[string]any{"fieldRef": "spec.validations[0].expression", "warning": "no such key"},
 			map[string]any{"fieldRef": "spec.validations[1].expression", "warning": "always false"},
 		}}}
-		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, status), nil), Policy{
+		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, status), nil, true), Policy{
 			Engine: "vap", Group: groupNative, Resource: "validatingadmissionpolicies", Kind: "ValidatingAdmissionPolicy",
 			APIVersion: "admissionregistration.k8s.io/v1", Name: "limit", Status: "Unbound",
 			Message: "spec.validations[0].expression: no such key; spec.validations[1].expression: always false",
@@ -136,7 +136,7 @@ func TestToNativePolicy(t *testing.T) {
 	})
 	t.Run("a mutating policy counts its mutations", func(t *testing.T) {
 		obj := vapObject(map[string]any{"mutations": []any{map[string]any{}}, "validations": []any{map[string]any{}, map[string]any{}}}, nil)
-		equal(t, "rules", toNativePolicy(mutating, mapRes.info(), obj, nil).Rules, 1)
+		equal(t, "rules", toNativePolicy(mutating, mapRes.info(), obj, nil, true).Rules, 1)
 	})
 }
 
