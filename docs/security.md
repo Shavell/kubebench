@@ -65,6 +65,21 @@ Every route declares its access level in one table (`routes.go`, plugin
 `Routes`), and the router checks session, role, read-only flag and plugin
 state before any handler or cluster call ([api.md](api.md#access-levels)).
 
+## Switching clusters across windows
+
+The active cluster belongs to the user and is shared across sessions.
+Each page sends its original cluster ID (or `none` if it had no cluster) in
+`X-KubeBench-Cluster` (or `cluster` on stream handshakes). The server
+compares it with the authorized cluster before building a runtime or user
+view. A mismatch returns 409 and follows the route's usual audit rules.
+The ID grants no access and cannot select another cluster.
+
+Write, exec, service browser session creation and non-GET plugin requests
+require the ID. Older clients that omit it on reads can still read the
+user's newly active cluster. [Pin reads too](api.md#expected-cluster).
+Open streams and service browser grants retain their original cluster
+and their access checks.
+
 ## Kubernetes impersonation per user
 
 By default every user's requests reach a cluster as KubeBench's stored
@@ -115,29 +130,67 @@ Kubernetes impersonation headers naming them:
 - **Audit.** KubeBench's audit log records whom each request was sent as
   (user and groups, also for refused ones), and the cluster's own audit
   log shows the user, with KubeBench's ServiceAccount as the impersonator.
-- **Revocation.** Changing a cluster's impersonation settings, or a user's
-  role on it, ends that user's live streams; RBAC changes in the cluster
+- **Revocation.** Changing a cluster's impersonation settings ends its live
+  streams. With impersonation enabled, a change to the user's role,
+  impersonated name or effective groups ends their watch, log and terminal
+  streams at the next heartbeat. RBAC changes in the cluster
   apply to the next request (KubeBench's cached answers for the UI expire
   within a minute, the per-user connections within 5 minutes).
 
 ## Secrets
 
-- Secret values are **redacted on every read path**: lists, single objects,
-  YAML, Helm release manifests (also dry-run and upgrade diffs), and
-  kubectl's `last-applied-configuration` annotation, which repeats them.
-  The credentials other kinds hold in their own fields are redacted the
-  same way: an OpenShift Route's TLS private key (`spec.tls.key`) and the
-  inline webhook secrets of BuildConfigs and Builds. Applying or editing
-  a redaction placeholder back into them is refused.
+- Secret values are redacted on every route that returns objects:
+  `/api/resource` lists and single objects, the YAML views (`/api/yaml`,
+  by apiVersion or by kind alone, custom resources included), Helm release
+  manifests (also dry-run and upgrade diffs), and kubectl's
+  `last-applied-configuration` annotation, which repeats them. The
+  `/api/k8s` passthrough cannot redact the bytes it relays, so it refuses
+  these kinds instead (below).
+- The credentials other kinds hold in their own fields are redacted the
+  same way, including last-applied annotations on embedded objects such
+  as the VM in a snapshot. CRD printer columns and replica counts are
+  evaluated after redaction. The following fields are protected.
+
+  - an OpenShift Route's TLS private key (`spec.tls.key`) and the inline
+    webhook secrets of BuildConfigs and Builds;
+  - KubeVirt's inline cloud-init data (`userData`, `userDataBase64`,
+    `networkData`, `networkDataBase64` of `cloudInitNoCloud` and
+    `cloudInitConfigDrive` volumes), which often holds passwords and SSH
+    keys, in VirtualMachines, VirtualMachineInstances,
+    VirtualMachineInstanceReplicaSets, VirtualMachinePools and
+    VirtualMachineSnapshotContents. References to Secrets
+    (`userDataSecretRef`, `networkDataSecretRef`) stay visible; prefer them
+    over inline data;
+  - the whole `data` of ControllerRevisions with an owner in a KubeVirt
+    group (`kubevirt.io` or a subgroup such as `pool.kubevirt.io`, any
+    kind), where KubeVirt keeps copies of a VirtualMachine's or a
+    VirtualMachinePool's spec.
+  There is no reveal route for them. Applying or editing a redaction
+  placeholder back into them is refused; an edit of a VirtualMachine that
+  changes its volumes list while cloud-init data in it is redacted must
+  enter the real value again (or reference a Secret).
 - Revealing values is a separate `exec` route, audited, answered with
   `Cache-Control: no-store`; the UI keeps them in the dialog only.
 - Helm release values often contain credentials, so reading them needs
-  `exec` and is audited. Dry runs of apply/edit that touch a Secret (or a
-  Route, BuildConfig or Build) are treated like the change itself (write, audited), because their outcome
-  would confirm guessed values.
-- The `/api/k8s` passthrough used by external plugins refuses Secrets,
-  watches, and the `proxy`, `exec`, `attach` and `portforward`
-  subresources.
+  `exec` and is audited. Dry runs of apply/edit that touch a Secret (or
+  one of the kinds above) are treated like the change itself (write,
+  audited), because their outcome would confirm guessed values.
+- The `/api/k8s` passthrough used by external plugins refuses Secrets and
+  every kind above (`passthrough.credentials`; ControllerRevisions of any
+  owner, since a list mixes them), watches, and the subresources that do
+  not read cluster data: `proxy`, `exec`, `attach`, `portforward`, and
+  KubeVirt's `console`, `vnc` (which also covers `vnc/screenshot`, a
+  picture of the guest's screen), `usbredir`, `vsock`, `userlist`,
+  `filesystemlist` and `expand-spec` (a VM's expanded spec, cloud-init
+  data included). Of KubeVirt's aggregated API
+  (`subresources.kubevirt.io`) it serves only discovery, `version`,
+  `guestfs` and a VMI's `guestosinfo`; every other path there is refused.
+  External plugins can use `/api/resource` and `/api/resource/get` for
+  Secrets, Routes, BuildConfigs and Builds. For VM kinds, discover the
+  CRD through `/api/crds` and list summaries through `/api/crds/instances?crd=<name>`.
+  Use `/api/yaml` with `apiVersion`, `kind`, `ns` and `name` for a single
+  object, including a ControllerRevision (`apps/v1`). Revisions have no
+  catalog or CRD list route.
 
 ## Audit log
 

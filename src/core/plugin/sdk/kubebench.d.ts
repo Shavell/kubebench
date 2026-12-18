@@ -296,7 +296,11 @@ export interface KubeBenchSdk {
     /** JSON request to `/api<path>`; rejects with ApiError. */
     apiFetch<T>(path: string, init?: ApiRequestInit): Promise<T>
     pluginApi(pluginId: string): PluginApi
-    /** Read-only Kubernetes API, e.g. `k8sGet('/api/v1/namespaces')`. Secrets are not readable this way. */
+    /**
+     * Read-only Kubernetes API, e.g. `k8sGet('/api/v1/namespaces')`. Secrets and the other kinds that can
+     * hold credentials (OpenShift Routes and builds, KubeVirt VMs, ControllerRevisions) are not readable this way, nor
+     * is KubeVirt's subresource API beyond discovery, `version`, `guestfs` and `guestosinfo`.
+     */
     k8sGet<T = unknown>(path: string, params?: QueryParams): Promise<T>
   }
   readonly data: {

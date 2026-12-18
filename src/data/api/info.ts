@@ -1,6 +1,8 @@
 import { PLATFORM_NS } from '@/core/locales'
+import { englishReason } from '@/core/reasons'
 import { i18n } from '@/i18n'
 import { ApiError, apiGet } from '../apiClient'
+import { clusterPin } from '../clusterPin'
 import type {
   ActiveCluster,
   AuthSource,
@@ -107,5 +109,12 @@ function parseServerInfo(body: unknown): ServerInfo {
 /** GET /api/info. Rejects with ApiError (401 when signed out, status 0 when unreachable). */
 export async function fetchServerInfo(): Promise<ServerInfo> {
   const body = await apiGet<unknown>('/info', undefined, { signal: AbortSignal.timeout(INFO_TIMEOUT_MS) })
-  return parseServerInfo(body)
+  const info = parseServerInfo(body)
+  if (!clusterPin.observe(info.cluster) && info.cluster) {
+    // Keep the original permissions, context and status bar together.
+    const reason = 'cluster.changed'
+    const params = { cluster: info.cluster.name }
+    throw new ApiError(409, 'conflict', englishReason(reason, params), { reason, params })
+  }
+  return info
 }

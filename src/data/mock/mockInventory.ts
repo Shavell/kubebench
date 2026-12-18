@@ -161,8 +161,15 @@ export function createMockInventory(): InventoryProvider {
       save(load().filter((c) => c.name !== name))
       return delay(undefined)
     },
-    activateCluster: (name) => {
-      save(load().map((c) => ({ ...c, active: c.name === name })))
+    activateCluster: (target) => {
+      const clusters = load()
+      const selected = clusters.find((c) => typeof target === 'number' ? c.id === target : c.name === target)
+      if (!selected) {
+        return delayReject(typeof target === 'number'
+          ? reasonError(404, 'not_found', 'clusters.id_not_found', { id: target })
+          : reasonError(404, 'not_found', 'clusters.not_found', { name: target }))
+      }
+      save(clusters.map((c) => ({ ...c, active: c === selected })))
       return delay(undefined)
     },
     updateCluster: (id, update) => {

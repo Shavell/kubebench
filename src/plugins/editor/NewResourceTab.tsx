@@ -5,6 +5,7 @@ import { openYamlTab } from '@/core/plugin/editorTabs'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { ALL_NAMESPACES, useContextStore } from '@/core/store/contextStore'
 import { useLayoutStore } from '@/core/store/layoutStore'
+import { useTabSession } from '@/core/store/tabSessions'
 import { Button } from '@/shared/Button'
 import { ConfirmDialog } from '@/shared/ConfirmDialog'
 import { CodeEditor } from '@/shared/editor/CodeEditor'
@@ -17,7 +18,6 @@ import { outcomeFailed, summarize, useApplyRunner, type ApplyOutcome } from './a
 import { DiscardDialog } from './DiscardDialog'
 import { useEditorTranslation } from './i18n'
 import { draggingFiles, MAX_MANIFEST_BYTES, readManifestFiles } from './manifestFiles'
-import { useTabSession } from './tabSessions'
 import { templateById, templateFor, TEMPLATES } from './templates'
 import './editor.css'
 
@@ -51,7 +51,7 @@ export function NewResourceTab({ tab }: { tab: TabDescriptor }) {
   const setTabDirty = useLayoutStore((s) => s.setTabDirty)
   const globalNamespace = useContextStore((s) => s.namespace)
   const props = tab.props ?? {}
-  const [session, update] = useTabSession<NewResourceSession>(tab.id, () => {
+  const { session, update, busy, start } = useTabSession<NewResourceSession, 'dryRun' | 'apply'>(tab.id, () => {
     const namespace =
       (typeof props.namespace === 'string' && props.namespace) ||
       (globalNamespace !== ALL_NAMESPACES ? globalNamespace : 'default')
@@ -60,7 +60,7 @@ export function NewResourceTab({ tab }: { tab: TabDescriptor }) {
     return { templateId: template.id, namespace, text, baseline: text, files: [], outcome: null }
   })
   const { templateId, namespace, text, baseline, files, outcome } = session
-  const { busy, run } = useApplyRunner()
+  const { run } = useApplyRunner()
   const [pending, setPending] = useState<Replacement | null>(null)
   const [dropping, setDropping] = useState(false)
   const [forcing, setForcing] = useState(false)
@@ -117,12 +117,14 @@ export function NewResourceTab({ tab }: { tab: TabDescriptor }) {
   }
 
   const execute = async (dryRun: boolean, force = false) => {
+    const operation = start(dryRun ? 'dryRun' : 'apply')
+    if (!operation) return
     const result = await run(text, { namespace, dryRun, force })
     if (dryRun || outcomeFailed(result)) {
-      update({ outcome: result })
+      operation.finish({ outcome: result })
       return
     }
-    update({ outcome: result, baseline: text })
+    if (!operation.finish({ outcome: result, baseline: text })) return
     const first = result.results.find((r) => r.action)
     notify.success(t('newResource.applied'), {
       detail: summarize(result.results, false),

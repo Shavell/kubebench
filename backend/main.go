@@ -137,7 +137,7 @@ func serve(cfg *config.Config) error {
 	}
 
 	build := api.BuildInfo{Version: version, Commit: commit, Date: date}
-	apiServer := api.New(cfg, st, kube.NewManagerFor(kube.Options{Monitoring: kube.MonitoringOptions{
+	apiServer := api.New(cfg, st, kube.NewManagerFor(st, kube.Options{Monitoring: kube.MonitoringOptions{
 		Address:            cfg.Monitoring.Address,
 		InsecureSkipVerify: cfg.Monitoring.InsecureSkipVerify,
 	}}), build, plugins)

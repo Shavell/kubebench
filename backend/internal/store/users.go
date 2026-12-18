@@ -231,6 +231,7 @@ func (s *Store) guardedChange(res sql.Result, id int64) error {
 }
 
 func (s *Store) SetActiveCluster(userID, clusterID int64) error {
-	_, err := s.db.Exec(`UPDATE users SET active_cluster_id = ? WHERE id = ?`, clusterID, userID)
-	return err
+	// Deletion can race the runtime check during activation.
+	return affectedOne(s.db.Exec(`UPDATE users SET active_cluster_id = ?
+		WHERE id = ? AND EXISTS (SELECT 1 FROM clusters WHERE id = ?)`, clusterID, userID, clusterID))
 }

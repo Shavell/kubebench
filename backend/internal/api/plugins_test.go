@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -169,7 +170,7 @@ func TestDetectSurvivesASlowProbe(t *testing.T) {
 // the caller meant as a preview.
 func TestPluginDryRunFlagIsValidated(t *testing.T) {
 	e := newTestEnv(t, nil, newFakePlugin("fake"))
-	for _, spelling := range []string{"1", "True", "yes", "TRUE", "0"} {
+	for _, spelling := range []string{"1", "True", "yes", "TRUE", "0", "true%ZZ", "true;extra", "", "false&dryRun=true"} {
 		expect(t, e.do(http.MethodPost, "/api/plugins/fake/items/a?dryRun="+spelling, "alice", nil),
 			http.StatusBadRequest, plugin.CodeBadRequest)
 	}
@@ -187,6 +188,7 @@ func TestCrossSiteGetOfWriteRoutesIsRefused(t *testing.T) {
 	e.srv.register("GET /api/plugins/fake/probe", accessWrite, nil, func(w http.ResponseWriter, _ *http.Request, _ *call) { writeOK(w) })
 	get := func(path, site string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(e.cluster))
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens["alice"]})
 		if site != "" {
 			req.Header.Set("Sec-Fetch-Site", site)

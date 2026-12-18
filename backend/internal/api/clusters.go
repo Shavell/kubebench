@@ -437,6 +437,7 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 		changes["impersonation"] = "invalid"
 	} else if settings != nil {
 		next, err := settings.apply(cluster.Impersonation)
+		update.ExpectedImpersonation = &cluster.Impersonation
 		update.Impersonation, impersonationErr = &next, err
 		changes["impersonation"] = next // settings only, no secrets
 	}
@@ -489,6 +490,9 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 		}
 	}
 	if err := s.store.UpdateCluster(id, update); err != nil {
+		if errors.Is(err, store.ErrImpersonationChanged) {
+			err = fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
+		}
 		writeErr(w, err)
 		return
 	}
@@ -497,16 +501,33 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 }
 
 func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c *call) {
-	name := r.URL.Query().Get("name")
-	cluster, err := s.store.ClusterByName(name)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterNotFound, reason.Params{"name": name}))
-		return
+	query := r.URL.Query()
+	name := query.Get("name")
+	var cluster *store.Cluster
+	var err error
+	if query.Has("id") {
+		id, parseErr := strconv.ParseInt(query.Get("id"), 10, 64)
+		if parseErr != nil || id <= 0 || len(query["id"]) != 1 || query.Has("name") {
+			writeErr(w, badRequest(reasonClusterID, reason.Params{"id": query.Get("id")}))
+			return
+		}
+		cluster, err = s.store.GetCluster(id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": id}))
+			return
+		}
+	} else {
+		cluster, err = s.store.ClusterByName(name)
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterNotFound, reason.Params{"name": name}))
+			return
+		}
 	}
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	name = cluster.Name
 	if cluster.Source == store.SourceAddress {
 		writeErr(w, badRequest(reasonAddressOnly, nil))
 		return
@@ -520,11 +541,15 @@ func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c
 		writeErr(w, fail(http.StatusForbidden, plugin.CodeForbidden, reasonNoAccess, reason.Params{"name": name}))
 		return
 	}
-	if _, err := s.manager.Runtime(cluster); err != nil {
-		writeErr(w, badRequest(reasonConnectFailed, reason.Params{"name": name, "detail": err.Error()}))
-		return
+	if _, err = s.manager.Runtime(cluster); err == nil {
+		err = s.store.SetActiveCluster(c.user.ID, cluster.ID)
+	} else if !errors.Is(err, kube.ErrClusterRemoved) {
+		err = badRequest(reasonConnectFailed, reason.Params{"name": name, "detail": err.Error()})
 	}
-	if err := s.store.SetActiveCluster(c.user.ID, cluster.ID); err != nil {
+	if errors.Is(err, kube.ErrClusterRemoved) || errors.Is(err, store.ErrNotFound) {
+		err = fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": cluster.ID})
+	}
+	if err != nil {
 		writeErr(w, err)
 		return
 	}

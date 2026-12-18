@@ -171,6 +171,7 @@ func dial(t *testing.T, e *testEnv, srv *httptest.Server, user, query string, he
 		}
 		h[k] = v
 	}
+	query += "&cluster=" + fmt.Sprint(e.cluster)
 	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/exec/ws?" + query
 	conn, resp, err := websocket.DefaultDialer.Dial(url, h)
 	if conn != nil {

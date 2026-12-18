@@ -15,9 +15,8 @@ import (
 func setError(e *Engine, err error) {
 	err = plugin.ForbiddenReason(err)
 	e.Error = err.Error()
-	if code, params, ok := reason.Of(err); ok {
-		e.ErrorReason, e.ErrorParams = code.String(), params
-	}
+	code, params, _ := reason.Of(err)
+	e.ErrorReason, e.ErrorParams = code.String(), params
 }
 
 func sortPolicies(ps []Policy) {
@@ -147,12 +146,14 @@ func getPolicy(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		if resource == mutating.policies {
 			e = mutating
 		}
-		_, _, bindings := listNative(ctx, c.Runtime, cat, e)
-		d.Policy = toNativePolicy(e, info, obj.Object, bindings)
+		bindings, err := listNativeBindings(ctx, c.Runtime, cat, e)
+		d.Policy = toNativePolicy(e, info, obj.Object, bindings, err == nil)
 		d.PolicyRules = nativeRules(e, obj.Object)
-		for _, b := range bindings {
-			if b.Policy == name {
-				d.BindingList = append(d.BindingList, b)
+		if err == nil {
+			for _, b := range bindings {
+				if b.Policy == name {
+					d.BindingList = append(d.BindingList, b)
+				}
 			}
 		}
 	case groupKyverno:

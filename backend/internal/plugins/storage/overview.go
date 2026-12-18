@@ -7,6 +7,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -88,7 +89,7 @@ type PVCSummary struct {
 	AccessModes    []string `json:"accessModes"`
 	VolumeMode     string   `json:"volumeMode"`
 	// ExpandBlocker says why the claim cannot be expanded
-	// (not_bound, no_class, class_missing, not_allowed); "" when it can.
+	// (not_bound, no_class, class_missing, class_unreadable, not_allowed); "" when it can.
 	ExpandBlocker string `json:"expandBlocker"`
 	// Resizing: an expansion is in progress (Resizing or
 	// FileSystemResizePending condition).
@@ -260,7 +261,7 @@ func listPVCs(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	classes, err := classExpansion(r.Context(), c.Runtime)
+	classes, err := classExpansion(r.Context(), c.Runtime, list.Items)
 	if err != nil {
 		plugin.WriteK8sError(w, err)
 		return
@@ -278,20 +279,24 @@ func listPVCs(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	plugin.WriteJSON(w, out)
 }
 
-// classExpansion maps every StorageClass to whether it allows expansion.
-func classExpansion(ctx context.Context, rt *kube.Runtime) (map[string]bool, error) {
+// classExpansion maps each StorageClass to its expansion blocker.
+// If listing is forbidden, read the classes named by the claims individually.
+func classExpansion(ctx context.Context, rt *kube.Runtime, claims []corev1.PersistentVolumeClaim) (map[string]string, error) {
 	list, err := rt.CS.StorageV1().StorageClasses().List(ctx, metav1.ListOptions{})
+	if apierrors.IsForbidden(err) {
+		return claimedClassExpansion(ctx, rt, claims)
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]bool, len(list.Items))
+	out := make(map[string]string, len(list.Items))
 	for _, sc := range list.Items {
-		out[sc.Name] = sc.AllowVolumeExpansion != nil && *sc.AllowVolumeExpansion
+		out[sc.Name] = classBlocker(sc.AllowVolumeExpansion)
 	}
 	return out, nil
 }
 
-func summarizePVC(pvc *corev1.PersistentVolumeClaim, classes map[string]bool) PVCSummary {
+func summarizePVC(pvc *corev1.PersistentVolumeClaim, classes map[string]string) PVCSummary {
 	req := requested(pvc)
 	capacity := pvc.Status.Capacity[corev1.ResourceStorage]
 	s := PVCSummary{
@@ -418,4 +423,30 @@ func quantityText(q resource.Quantity) string {
 		return ""
 	}
 	return q.String()
+}
+
+// claimedClassExpansion is classExpansion for the classes claims name.
+func claimedClassExpansion(ctx context.Context, rt *kube.Runtime, claims []corev1.PersistentVolumeClaim) (map[string]string, error) {
+	out := map[string]string{}
+	for i := range claims {
+		name := claims[i].Spec.StorageClassName
+		if name == nil || *name == "" {
+			continue
+		}
+		if _, seen := out[*name]; seen {
+			continue
+		}
+		sc, err := rt.CS.StorageV1().StorageClasses().Get(ctx, *name, metav1.GetOptions{})
+		switch {
+		case err == nil:
+			out[*name] = classBlocker(sc.AllowVolumeExpansion)
+		case apierrors.IsForbidden(err):
+			out[*name] = blockerClassUnreadable
+		case apierrors.IsNotFound(err):
+			out[*name] = blockerClassMissing
+		default:
+			return nil, err
+		}
+	}
+	return out, nil
 }

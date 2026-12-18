@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -21,9 +23,30 @@ const (
 	passthroughTimeout  = 60 * time.Second
 )
 
-// blockedSubresources would turn a GET into something other than a read:
-// streams into containers or HTTP requests to workloads (proxy).
-var blockedSubresources = []string{"attach", "exec", "portforward", "proxy"}
+// blockedSubresources would turn a GET into something other than a read
+// of cluster data: streams into containers or virtual machines (KubeVirt's
+// console, vnc, usbredir and vsock), HTTP requests to workloads (proxy),
+// and what a virtual machine's guest agent reports about its logged-in
+// users and file systems (userlist, filesystemlist). "vnc" also covers
+// "vnc/screenshot", a plain GET that answers a picture of the guest's
+// screen taken on the stored credential. "expand-spec" answers a
+// VirtualMachine's whole spec, cloud-init data included, that the
+// passthrough cannot redact.
+var blockedSubresources = []string{
+	"attach", "exec", "portforward", "proxy",
+	"console", "vnc", "usbredir", "vsock", "userlist", "filesystemlist", "expand-spec",
+}
+
+// kubeVirtSubresourcesGroup is KubeVirt's aggregated API. Its endpoints
+// stream into virtual machines, act on them or echo their specs, so the
+// passthrough serves only its discovery documents and the reads in
+// kubeVirtSubresourceReads and refuses every other path below it.
+const kubeVirtSubresourcesGroup = "subresources.kubevirt.io"
+
+// kubeVirtSubresourceReads are the paths below kubeVirtSubresourcesGroup
+// the passthrough serves, as resource or resource/subresource: virt-api's
+// version and the guest OS a VMI's guest agent reports.
+var kubeVirtSubresourceReads = []string{"version", "guestfs", "virtualmachineinstances/guestosinfo"}
 
 // handlePassthrough proxies a read to the cluster API for external plugins
 // (§4.5): GET /api/k8s/api/v1/namespaces returns the API server's JSON for
@@ -85,7 +108,10 @@ func passthroughContentType(upstream string) string {
 }
 
 // checkPassthrough allows reads below /api, /apis and /version, except
-// Secrets, watches, followed logs and the subresources that do not read.
+// Secrets and the other kinds that can hold credentials
+// (kube.HoldsCredentials: the passthrough returns upstream bytes and
+// cannot redact them), watches, followed logs, the subresources that do
+// not read, and KubeVirt's aggregated API but for a few plain reads.
 func checkPassthrough(path string, q url.Values) error {
 	segs := strings.Split(path, "/")
 	for _, seg := range segs {
@@ -94,12 +120,13 @@ func checkPassthrough(path string, q url.Values) error {
 		}
 	}
 	var rest []string // the path after the group version
+	group := ""       // the API group of rest ("" for the core group)
 	switch {
 	case path == "version":
 	case segs[0] == "api" && len(segs) > 2:
 		rest = segs[2:]
 	case segs[0] == "apis" && len(segs) > 3:
-		rest = segs[3:]
+		group, rest = strings.ToLower(segs[1]), segs[3:]
 	case segs[0] == "api" || segs[0] == "apis": // discovery documents
 	default:
 		return badRequest(reasonPassthroughPrefix, nil)
@@ -114,12 +141,37 @@ func checkPassthrough(path string, q url.Values) error {
 	if strings.EqualFold(resource, "secrets") {
 		return fail(http.StatusForbidden, plugin.CodeForbidden, reasonPassthroughSecrets, nil)
 	}
+	if kube.HoldsCredentials(schema.GroupResource{Group: group, Resource: strings.ToLower(resource)}) {
+		return fail(http.StatusForbidden, plugin.CodeForbidden, reasonPassthroughCreds, reason.Params{"resource": resource})
+	}
 	for _, blocked := range blockedSubresources {
 		if strings.EqualFold(subresource, blocked) {
 			return fail(http.StatusForbidden, plugin.CodeForbidden, reasonPassthroughSubres, reason.Params{"subresource": subresource})
 		}
 	}
+	if group == kubeVirtSubresourcesGroup && resource != "" && !kubeVirtSubresourceRead(resource, subresource) {
+		name := subresource
+		if name == "" {
+			name = resource
+		}
+		return fail(http.StatusForbidden, plugin.CodeForbidden, reasonPassthroughSubres, reason.Params{"subresource": name})
+	}
 	return nil
+}
+
+// kubeVirtSubresourceRead reports whether resource (and subresource) of
+// KubeVirt's aggregated API is one of kubeVirtSubresourceReads.
+func kubeVirtSubresourceRead(resource, subresource string) bool {
+	path := strings.ToLower(resource)
+	if subresource != "" {
+		path += "/" + strings.ToLower(subresource)
+	}
+	for _, read := range kubeVirtSubresourceReads {
+		if path == read {
+			return true
+		}
+	}
+	return false
 }
 
 // splitResourcePath finds the resource and subresource in the path after

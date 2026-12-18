@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"helm.sh/helm/v3/pkg/action"
 	"helm.sh/helm/v3/pkg/chart"
+
+	"kubebench/internal/kube"
 )
 
 // upload stores ch as an uploaded archive and returns its id.
@@ -205,5 +208,41 @@ func TestResetAfterReuseRestoresChartDefaults(t *testing.T) {
 	all := ok[map[string]string](t, h.do(http.MethodGet, "/releases/shop/web/values?all=true", nil))["values"]
 	if all != "greeting: hello\nreplicas: 1\n" {
 		t.Fatalf("all values after the reset = %q", all)
+	}
+}
+
+func TestReleaseBooleanQueries(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path string
+	}{
+		{"400: install dryRun", http.MethodPost, "/install?dryRun=tru"},
+		{"400: upgrade dryRun", http.MethodPost, "/releases/shop/web/upgrade?dryRun=1"},
+		{"400: uninstall keepHistory", http.MethodDelete, "/releases/shop/web?keepHistory=yes"},
+		{"400: values all", http.MethodGet, "/releases/shop/web/values?all=TRUE"},
+		{"400: repeated dryRun", http.MethodPost, "/install?dryRun=false&dryRun=tru"},
+		{"400: empty dryRun", http.MethodPost, "/install?dryRun="},
+		{"400: malformed dryRun", http.MethodPost, "/install?dryRun=true%ZZ"},
+		{"400: malformed upgrade query", http.MethodPost, "/releases/shop/web/upgrade?dryRun=true;extra"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			id := h.upload(testChart("demo", "0.1.0"))
+			install := InstallRequest{Name: "web", Namespace: "shop", Chart: ChartRef{UploadID: id}}
+			var body any
+			if strings.HasPrefix(tc.path, "/install") {
+				body = install
+			} else {
+				ok[InstallResult](t, h.do(http.MethodPost, "/install?dryRun=false", install))
+				if tc.method == http.MethodPost {
+					body = UpgradeRequest{Values: "replicas: 2\n"}
+				}
+			}
+			actions := h.p.actions
+			h.p.actions = func(rt *kube.Runtime, ns string) (*action.Configuration, error) {
+				t.Error("invalid flag reached release actions")
+				return actions(rt, ns)
+			}
+			fails(t, h.do(tc.method, tc.path, body), http.StatusBadRequest, "bad_request")
+		})
 	}
 }

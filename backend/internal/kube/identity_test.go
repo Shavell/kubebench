@@ -170,8 +170,6 @@ func TestIdentityForRefuses(t *testing.T) {
 			Subject{Username: "bob", Source: store.UserSourceOIDC}, reserved("system:bob")},
 		{"an empty user name (today: refused as the prefix alone)", on, Subject{Source: store.UserSourceLocal},
 			reserved("kubebench:")},
-		{"a user name with a space (today: refused as reserved)", on, Subject{Username: "John Smith", Source: store.UserSourceOIDC},
-			reserved("John Smith")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := IdentityFor(tc.settings, tc.subject)
@@ -181,11 +179,10 @@ func TestIdentityForRefuses(t *testing.T) {
 		})
 	}
 
-	t.Run("a user name with a space (bug: should not be explained as a system: name)", func(t *testing.T) {
-		t.Skip("bug: IdentityFor refuses an unprintable user name with impersonation.reserved_user, whose text blames the system: prefix")
+	t.Run("a user name with a space", func(t *testing.T) {
 		_, err := IdentityFor(on, Subject{Username: "John Smith", Source: store.UserSourceOIDC})
-		if code, _, _ := reason.Of(err); code == reasonImpersonationReserved {
-			t.Fatalf("refused as reserved: %v", err)
+		if code, _, _ := reason.Of(err); code != reasonImpersonationUnprintable {
+			t.Fatalf("reason = %q, want %q (%v)", code, reasonImpersonationUnprintable, err)
 		}
 	})
 }

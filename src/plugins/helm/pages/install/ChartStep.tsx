@@ -139,6 +139,7 @@ function UploadChart({ session, change }: { session: InstallSession; change: (pa
 
   const upload = async (file: File | undefined) => {
     if (!file) return
+    change({ upload: null })
     setBusy(true)
     setFailure(null)
     try {

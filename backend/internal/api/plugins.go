@@ -35,7 +35,7 @@ type pluginCatalog struct {
 
 // handleListPlugins lists the backend and external plugins with their
 // availability on the caller's active cluster (§4.6).
-func (s *Server) handleListPlugins(w http.ResponseWriter, _ *http.Request, c *call) {
+func (s *Server) handleListPlugins(w http.ResponseWriter, r *http.Request, c *call) {
 	settings, err := s.store.PluginSettings()
 	if err != nil {
 		writeErr(w, err)
@@ -46,7 +46,15 @@ func (s *Server) handleListPlugins(w http.ResponseWriter, _ *http.Request, c *ca
 		catalog.Settings[id] = pluginSetting{Enabled: enabled}
 	}
 
-	rt, clusterErr := s.statusRuntime(c.user)
+	cluster, role, clusterErr := s.activeCluster(c.user)
+	var rt *kube.Runtime
+	if clusterErr == nil {
+		if err := checkExpectedCluster(r, cluster, false); err != nil {
+			writeErr(w, err)
+			return
+		}
+		rt, clusterErr = s.statusRuntime(c.user, cluster, role)
+	}
 	for _, p := range s.plugins {
 		m := p.Manifest()
 		enabled, set := settings[m.ID]
@@ -74,11 +82,7 @@ func (s *Server) handleListPlugins(w http.ResponseWriter, _ *http.Request, c *ca
 }
 
 // statusRuntime is the runtime plugin availability is reported for.
-func (s *Server) statusRuntime(user *store.User) (*kube.Runtime, error) {
-	cluster, role, err := s.activeCluster(user)
-	if err != nil {
-		return nil, err
-	}
+func (s *Server) statusRuntime(user *store.User, cluster *store.Cluster, role string) (*kube.Runtime, error) {
 	rt, err := s.manager.Runtime(cluster)
 	if err != nil {
 		return nil, err

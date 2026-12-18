@@ -8,6 +8,7 @@
  * status 0.
  */
 import { reasonText } from '@/core/reasons'
+import { clusterPin } from './clusterPin'
 import type { ListResult, ReasonParams } from './types'
 
 /** Machine codes the backend uses (§3.3), plus `network` for transport failures. */
@@ -95,6 +96,17 @@ export function apiUrl(path: string, params?: QueryParams): string {
   return `/api${path}${qs(params)}`
 }
 
+export function streamUrl(path: string, params: QueryParams): string {
+  return apiUrl(path, { ...params, cluster: clusterPin.expected() })
+}
+
+function apiHeaders(headers?: HeadersInit): Headers {
+  const result = new Headers(headers)
+  const id = clusterPin.expected()
+  if (id != null) result.set('X-KubeBench-Cluster', String(id))
+  return result
+}
+
 export interface ApiRequestInit extends Omit<RequestInit, 'body'> {
   /** Serialised as JSON unless it is a string, FormData, Blob or URLSearchParams. */
   body?: unknown
@@ -158,7 +170,7 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
 /** apiFetch, with the response headers. */
 async function apiFetchWithHeaders<T>(path: string, init: ApiRequestInit = {}): Promise<{ payload: T; headers: Headers }> {
   const { body, params, headers, ...rest } = init
-  const requestHeaders = new Headers(headers)
+  const requestHeaders = apiHeaders(headers)
   requestHeaders.set('Accept', 'application/json')
   let requestBody: BodyInit | undefined
   if (body !== undefined) {
@@ -200,7 +212,11 @@ function refusal(path: string, res: Response, payload: unknown): ApiError {
   if ((res.status === 401 && !path.startsWith('/auth/')) || code === 'password_change_required') {
     sessionListeners.forEach((listener) => listener(code))
   }
-  return new ApiError(res.status, code, failureMessage(res, payload), explanationOf(payload))
+  const explanation = explanationOf(payload)
+  if (res.status === 409 && explanation?.reason === 'cluster.changed' && typeof explanation.params?.cluster === 'string') {
+    clusterPin.changed(explanation.params.cluster)
+  }
+  return new ApiError(res.status, code, failureMessage(res, payload), explanation)
 }
 
 /**
@@ -213,7 +229,7 @@ export async function apiRefusal(path: string, params?: QueryParams): Promise<Ap
   const controller = new AbortController()
   let res: Response
   try {
-    res = await fetch(apiUrl(path, params), { signal: controller.signal })
+    res = await fetch(apiUrl(path, params), { signal: controller.signal, headers: apiHeaders() })
   } catch (err) {
     return new ApiError(0, 'network', errorMessage(err))
   }

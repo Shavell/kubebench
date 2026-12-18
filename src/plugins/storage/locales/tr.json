@@ -154,6 +154,7 @@
       "not_bound": "Yalnızca Bound durumundaki bir claim genişletilebilir",
       "no_class": "Claim'in StorageClass'ı yok, bu yüzden genişletilemez",
       "class_missing": "Claim'in StorageClass'ı mevcut değil",
+      "class_unreadable": "Claim'in StorageClass'ını okuma yetkiniz yok",
       "not_allowed": "StorageClass, allowVolumeExpansion ayarlamıyor"
     }
   },

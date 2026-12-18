@@ -54,6 +54,9 @@ var (
 	reasonRoleNoChange     = reason.Define("role.cannot_change", "your role on cluster \"{{cluster}}\" is {{role}}, which cannot change resources")
 	reasonRoleNoContribute = reason.Define("role.cannot_contribute", "your role on cluster \"{{cluster}}\" is {{role}}, which cannot change what every user of the cluster sees")
 	reasonRoleNoBrowse     = reason.Define("role.cannot_browse", "your role on cluster \"{{cluster}}\" is {{role}}, which cannot open services in the browser")
+	reasonClusterChanged   = reason.Define("cluster.changed", "The active cluster was changed in another window to {{cluster}}.")
+	reasonExpectedCluster  = reason.Define("cluster.expected_required", "The X-KubeBench-Cluster header is required.")
+	reasonInvalidClusterID = reason.Define("cluster.invalid_expected", "The expected cluster ID must be a single positive integer.")
 	reasonNoActive         = reason.Define("cluster.none_active", "no cluster is active; choose one in the Clusters view")
 	reasonActiveRemoved    = reason.Define("cluster.active_removed", "the active cluster was removed; choose another one")
 	reasonAccessRevoked    = reason.Define("cluster.access_revoked", "you no longer have access to cluster \"{{cluster}}\"; choose another one")
@@ -147,6 +150,7 @@ var (
 	reasonPassthroughWatch    = reason.Define("passthrough.no_watch", "watch requests are not proxied; use the live-updates stream")
 	reasonPassthroughFollow   = reason.Define("passthrough.no_follow", "followed logs are not proxied; use the log stream")
 	reasonPassthroughSecrets  = reason.Define("passthrough.no_secrets", "secrets cannot be read through /api/k8s; use /api/resource")
+	reasonPassthroughCreds    = reason.Define("passthrough.credentials", "{{resource}} can hold credentials and cannot be read through /api/k8s. Use /api/yaml with apiVersion, kind, ns and name for one object")
 	reasonPassthroughSubres   = reason.Define("passthrough.subresource", "the {{subresource}} subresource cannot be used through /api/k8s")
 
 	// Service browser.

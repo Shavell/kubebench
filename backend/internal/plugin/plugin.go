@@ -11,6 +11,7 @@ package plugin
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"regexp"
 
 	"kubebench/internal/kube"
@@ -46,10 +47,35 @@ const (
 // perform a dry run (e.g. metav1.DryRunAll).
 const DryRunnable Access = 1 << 8
 
-// IsDryRun reports whether r asks for a dry run: exactly dryRun=true. The
-// router uses it to relax DryRunnable routes; their handlers must use it
-// too, so both always agree.
-func IsDryRun(r *http.Request) bool { return r.URL.Query().Get("dryRun") == "true" }
+// ParseBoolFlag accepts only the literal query values "true" and "false".
+// The second result reports whether the spelling is valid.
+func ParseBoolFlag(raw string) (value, valid bool) {
+	return raw == "true", raw == "true" || raw == "false"
+}
+
+// QueryBoolFlag reads an optional boolean flag. A malformed query may
+// hide a flag, so never use the partial values returned by ParseQuery.
+func QueryBoolFlag(r *http.Request, key string) (value, valid bool) {
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return false, false
+	}
+	values, present := q[key]
+	if !present {
+		return false, true
+	}
+	if len(values) != 1 {
+		return false, false
+	}
+	return ParseBoolFlag(values[0])
+}
+
+// IsDryRun reports whether the request asks for a dry run. The router
+// rejects invalid flags before dispatching DryRunnable requests.
+func IsDryRun(r *http.Request) bool {
+	dryRun, _ := QueryBoolFlag(r, "dryRun")
+	return dryRun
+}
 
 // Level is the access level without the DryRunnable flag.
 func (a Access) Level() Access { return a &^ DryRunnable }

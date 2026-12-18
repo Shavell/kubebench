@@ -1,4 +1,4 @@
-import { ApiError, apiRefusal, apiUrl } from '../apiClient'
+import { ApiError, apiRefusal, streamUrl } from '../apiClient'
 import type { LiveProvider } from '../providers'
 import type { WatchHandlers, WatchStream } from '../streams'
 import type { WatchChange, WatchTopicStatus } from '../types'
@@ -13,7 +13,7 @@ import { streamReasonText } from './streamReason'
  */
 function watch(topics: readonly string[], handlers: WatchHandlers): WatchStream {
   const params = { topics: topics.join(',') }
-  const source = new EventSource(apiUrl('/watch', params))
+  const source = new EventSource(streamUrl('/watch', params))
   let opened = false
   let finished = false // the end or a failure was reported, or the caller closed the stream
   let cancelled = false // the caller closed the stream

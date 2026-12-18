@@ -7,9 +7,10 @@ import { ErrorNotice } from '@/shared/ErrorNotice'
 import { Checkbox, Field, TextInput } from '@/shared/form'
 import { notify } from '@/shared/notify'
 import { argoCd } from '../data'
-import type { ArgoApplicationDetail, ArgoResource, ArgoSyncRequest } from '../data/types'
+import type { ArgoApplicationDetail, ArgoSyncRequest } from '../data/types'
 import { NS } from '../i18n'
 import { StateBadge } from './StatusBadges'
+import { effectiveSelection, resourceKey } from './syncSelection'
 
 /** Sync options offered as checkboxes, besides the ones the application sets. */
 const COMMON_OPTIONS = [
@@ -19,8 +20,6 @@ const COMMON_OPTIONS = [
   'PruneLast=true',
   'Replace=true',
 ]
-
-const resourceKey = (r: ArgoResource) => `${r.group}/${r.kind}/${r.namespace}/${r.name}`
 
 interface SyncDialogProps {
   app: ArgoApplicationDetail
@@ -53,7 +52,8 @@ export function SyncDialog({ app, onClose }: SyncDialogProps) {
     return next
   }
   const optionsChanged = options.size !== appOptions.length || appOptions.some((o) => !options.has(o))
-  const nothingSelected = selective && selected.size === 0
+  const chosen = selective ? effectiveSelection(app.resources, selected) : []
+  const nothingSelected = selective && chosen.length === 0
 
   const submit = async () => {
     if (nothingSelected) return
@@ -64,9 +64,7 @@ export function SyncDialog({ app, onClose }: SyncDialogProps) {
       // Keep the application's options unless the user changed them (the backend copies them in).
       syncOptions: optionsChanged ? allOptions.filter((o) => options.has(o)) : undefined,
       resources: selective
-        ? app.resources
-            .filter((r) => selected.has(resourceKey(r)))
-            .map((r) => ({ group: r.group, kind: r.kind, namespace: r.namespace, name: r.name }))
+        ? chosen.map((r) => ({ group: r.group, kind: r.kind, namespace: r.namespace, name: r.name }))
         : undefined,
     }
     setBusy(true)

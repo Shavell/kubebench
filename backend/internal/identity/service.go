@@ -56,7 +56,7 @@ func (s *Service) SignIn(id *Identity) (*store.User, error) {
 		ClusterRoles: grants.Clusters,
 	})
 	if errors.Is(err, store.ErrUsernameTaken) {
-		return nil, Fail(ClassUsernameConflict, "username %q belongs to another account", id.Username)
+		return nil, s.refuse(id, Fail(ClassUsernameConflict, "username %q belongs to another account", id.Username))
 	}
 	return user, err
 }

@@ -1,4 +1,4 @@
-import { ApiError, apiRefusal, apiUrl, type QueryParams } from '../apiClient'
+import { ApiError, apiRefusal, streamUrl, type QueryParams } from '../apiClient'
 import type { LogStream, LogStreamHandlers, LogStreamRequest } from '../streams'
 import { streamReasonText } from './streamReason'
 
@@ -20,7 +20,7 @@ export function streamLogs(request: LogStreamRequest, handlers: LogStreamHandler
     timestamps: request.timestamps || undefined,
     sinceSeconds: request.sinceSeconds,
   }
-  const source = new EventSource(apiUrl('/logs/stream', params))
+  const source = new EventSource(streamUrl('/logs/stream', params))
   let opened = false
   let finished = false // the end or a failure was reported, or the caller closed the stream
   let cancelled = false // the caller closed the stream

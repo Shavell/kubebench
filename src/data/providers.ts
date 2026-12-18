@@ -30,6 +30,7 @@ import type {
   KubeObject,
   ListOptions,
   ListResult,
+  LiveCapabilities,
   MetricKind,
   MetricPoint,
   MetricsSourceInfo,
@@ -106,7 +107,8 @@ export interface ClusterProvider {
   openTerminal(target: TerminalTarget, handlers: TerminalHandlers): TerminalConnection
   /**
    * Read-only Kubernetes API passthrough (GET /api/k8s/<path>), e.g.
-   * `k8sGet('/api/v1/namespaces')`. Secrets are not readable this way.
+   * `k8sGet('/api/v1/namespaces')`. Secrets and the other kinds that can
+   * hold credentials (design §4.5) are not readable this way.
    */
   k8sGet<T = unknown>(path: string, params?: QueryParams): Promise<T>
   /** Workload mutations (in mock mode they change the in-memory dataset). */
@@ -174,8 +176,8 @@ export interface InventoryProvider {
     credentials?: CloudCredentials
   }): Promise<void>
   removeCluster(name: string): Promise<void>
-  /** Switches the backend to another cluster; the app reloads afterwards. */
-  activateCluster(name: string): Promise<void>
+  /** Activates a cluster by name or by its stable inventory ID. */
+  activateCluster(target: string | number): Promise<void>
   /** Admin: rename a cluster, set its environment or read-only flag. */
   updateCluster(id: number, update: ClusterUpdate): Promise<void>
 }
@@ -212,6 +214,8 @@ export interface PluginsProvider {
 }
 
 export interface DataProviders {
+  /** Refresh live capability gates without replacing the mounted workbench. */
+  updateCapabilities?: (capabilities: LiveCapabilities) => void
   cluster: ClusterProvider
   crd: CrdProvider
   metrics: MetricsProvider

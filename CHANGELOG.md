@@ -18,8 +18,69 @@ those commits.
 
 ### Security
 
+- A browser tab can no longer change a cluster other than the one it shows.
+  The active cluster belongs to the user, so switching it in one window also
+  redirected the requests of the others. Requests now name the cluster they
+  were made for, and a page whose cluster is no longer the active one shows
+  a notice to reload or switch back.
+- KubeVirt cloud-init data (user data and network data, often holding
+  passwords and SSH keys) is redacted like Secret values in
+  VirtualMachines, VirtualMachineInstances, their replica sets, pools and
+  snapshot contents, and in the ControllerRevisions that keep copies of
+  them: in lists, custom columns, YAML views, last-applied annotations and
+  Helm manifests. YAML opened by kind alone (from an event's object link,
+  for example) redacts custom resources too.
+- The `/api/k8s` passthrough for external plugins refuses the kinds that
+  can hold credentials (OpenShift Routes and builds, the KubeVirt kinds
+  above, ControllerRevisions), which it could not redact, and everything of
+  KubeVirt's subresource API but discovery, `version`, `guestfs` and
+  `guestosinfo`.
+- Watch, log and terminal streams end when a new sign-in changes the user
+  name or groups the user is impersonated with, not only the role.
+- A sign-in refused because the user name belongs to another account ends
+  the refused account's sessions, like the other refusals.
+- A request that was under way while a cluster was edited can no longer
+  bring back its old credentials.
 - KubeBench is built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which
   fix vulnerabilities in the Go standard library and in host name handling.
+
+### Changed
+
+- **API clients must name the cluster.** Requests that write, run commands,
+  open the service browser or send anything but a `GET` to a plugin need the
+  header `X-KubeBench-Cluster: <id>`; without it they answer `428`, and
+  `409` when another cluster is active. WebSocket clients can send
+  `cluster=<id>` instead. `GET /api/info` returns the id
+  ([docs/api.md](docs/api.md)). External UI plugins need no change.
+
+### Fixed
+
+- Argo CD: a selective sync no longer becomes a full sync when the selected
+  resources disappear from the application while the dialog is open; the
+  server refuses an empty resource list.
+- Helm: a misspelled or malformed `dryRun`, `keepHistory` or `all` is refused
+  instead of running the real operation, and a dry run preview is shown and
+  installed only for the inputs it was made for.
+- YAML editor: it is locked while an apply runs, also after switching tabs,
+  and text changed in the meantime is kept as a draft.
+- Storage: users who may not list StorageClasses can open the volume claims
+  page and expand claims; a claim whose class they may not read says so.
+- Custom resources: clicking a row right after the list opened works.
+- Node, Deployment and Service pages say that the object no longer exists
+  instead of loading forever.
+- Admission policies: bindings that cannot be read are reported as unknown
+  instead of "Unbound", bindings with only empty selectors no longer read
+  as scoped, and an engine's error no longer keeps the reason of an earlier
+  one.
+- Gateway API: pages say that Gateways are not served instead of showing an
+  empty list; reference grants and backend TLS policies sort by namespace,
+  then name.
+- Live updates: views shown again after being hidden read the change that
+  was waiting, and the first status of notes arrives at once.
+- Impersonation: concurrent edits of a cluster's settings answer with a
+  conflict instead of losing one of them, a failed access review reports the
+  cluster's error, and user names with invisible characters are refused with
+  the real reason.
 
 ## [0.9.0] - 2026-12-09
 

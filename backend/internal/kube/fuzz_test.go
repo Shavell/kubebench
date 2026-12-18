@@ -95,6 +95,10 @@ func FuzzRedactManifestObject(f *testing.F) {
 		`{"apiVersion":"build.openshift.io/v1","kind":"BuildConfig","metadata":{"name":"b"},"spec":{"triggers":[{"github":{"secret":"s1"}},{"generic":{"secret":2}},"x"]}}`,
 		`{"apiVersion":"build.openshift.io/v1","kind":"Build","metadata":{"name":"b"},"spec":{"triggeredBy":[{"githubWebHook":{"secret":"s"}}]}}`,
 		`{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"c"},"data":{"a":"visible"}}`,
+		`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","metadata":{"name":"vm"},"spec":{"template":{"spec":{"volumes":[{"name":"c","cloudInitNoCloud":{"userData":"#cloud-config\npassword: x","networkDataBase64":"eA=="}},{"name":"d","cloudInitConfigDrive":{"userDataBase64":3}}]}}}}`,
+		`{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachineInstance","metadata":{"name":"vmi"},"spec":{"volumes":[{"cloudInitNoCloud":{"userDataSecretRef":{"name":"s"}}}]}}`,
+		`{"apiVersion":"apps/v1","kind":"ControllerRevision","metadata":{"name":"r","ownerReferences":[{"apiVersion":"kubevirt.io/v1","kind":"VirtualMachine","name":"vm","uid":"u"}]},"data":{"spec":{"x":1}},"revision":1}`,
+		`{"apiVersion":"apps/v1","kind":"ControllerRevision","metadata":{"name":"r"},"data":{"spec":{"x":1}},"revision":1}`,
 	} {
 		f.Add([]byte(seed))
 	}
@@ -107,6 +111,7 @@ func FuzzRedactManifestObject(f *testing.F) {
 		kind, _ := obj["kind"].(string)
 		secret := apiVersion == "v1" && kind == "Secret"
 		ck, credential := credentialKindByKind(apiVersion, kind)
+		credential = credential && ck.holds(obj)
 		if got := RedactManifestObject(obj); got != (secret || credential) {
 			t.Fatalf("RedactManifestObject(%s) = %v", data, got)
 		}

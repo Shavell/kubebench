@@ -22,7 +22,7 @@ CHANGELOG says how.
   `kubebench_session` (SameSite=Lax; `Secure` per
   `KUBEBENCH_SECURE_COOKIES`). Every route except the public ones needs it.
 - **Active cluster.** Each user has one active cluster. Routes of level
-  `read`, `write` and `exec`, and every plugin route, act on it. Only
+  `read`, `write`, `exec` and `browse`, and every plugin route, act on it. Only
   `POST /api/clusters/activate` changes it, and `GET /api/info` picks the
   first usable cluster when none is active.
 - **Origin check.** A non-GET request (and a WebSocket upgrade) whose
@@ -47,6 +47,36 @@ CHANGELOG says how.
   real server-side dry run (§3.2). Exception: a dry run of `apply` or
   `edit` that touches a Secret needs `write` and is audited.
 
+### Expected cluster
+
+Read `cluster.id` from the first `GET /api/info` and keep it for the page
+or operation. Send `X-KubeBench-Cluster: <id>` on cluster requests. The UI
+plugin SDK supplies it automatically. For example, with a session cookie
+file and an expected ID of 42, list Deployments with
+
+```sh
+curl --fail-with-body --cookie cookies.txt \
+  --header 'X-KubeBench-Cluster: 42' "$BASE_URL/api/deployments?ns=default"
+```
+
+If the first response has no active cluster, send `X-KubeBench-Cluster: none`
+and use `cluster=none` on streams.
+Once a cluster is active, even reads with this value return `409 conflict`.
+Sign-in, initial selection by `/api/info` and explicit activation still work.
+
+The pin is required on write and exec routes (including dry runs), service
+browser session creation and non-GET plugin routes. Reads allow omission.
+For EventSource and WebSocket clients, use `cluster=<id>` in the query
+instead on `/api/watch`, `/api/logs/stream` and `/api/exec/ws`. Keep the
+same ID on reconnect. Administration, authentication and explicit cluster
+activation ignore the header.
+
+- A missing required pin returns `428 bad_request` (`cluster.expected_required`).
+- A malformed or repeated pin returns `400 bad_request` (`cluster.invalid_expected`).
+- A different active cluster returns `409 conflict` (`cluster.changed`).
+  Stop and ask the user which cluster to use. Never retry a mutation
+  automatically with a new ID.
+
 ### Access levels
 
 | Level | Needs | Audited |
@@ -64,7 +94,7 @@ While a user must change their password, every `read`, `write`, `exec` and
 `admin` route answers `403 password_change_required`. The router checks, in
 this order, before a handler runs: `password_change_required` →
 `admin_required` → `plugin_disabled` (plugin routes) → `no_cluster` →
-`cluster_read_only` (admins included) → `forbidden_role` →
+expected cluster → `cluster_read_only` (admins included) → `forbidden_role` →
 `plugin_unavailable` (plugin routes). Refused attempts on audited routes are
 audited too.
 
@@ -120,7 +150,7 @@ Codes:
 | `admin_required` | 403 | the route is for global admins |
 | `no_cluster` | 409 / 503 | no usable active cluster (409), or its connection cannot be built (503) |
 | `not_found` | 404 | unknown object, kind or API path |
-| `bad_request` | 400 / 405 / 413 | invalid input; `405` with an `Allow` header for a known path with the wrong method |
+| `bad_request` | 400 / 405 / 413 / 428 | invalid input; `405` with an `Allow` header for a known path with the wrong method |
 | `conflict` | 409 | state does not allow it (paused rollout, running Argo CD operation, last admin, …) |
 | `rate_limited` | 429 | too many attempts or streams; see `Retry-After` |
 | `plugin_disabled` | 404 | the backend plugin is disabled |
@@ -237,9 +267,9 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
 | GET | `/api/clusters` | authed | — | `ClusterEntry[]`: `{"id","name","source","active","context"?,"server"?,"address"?,"error"?,"readOnly","environment","role","platform","allowedNamespaces"}`; admins also get `kubeconfigPath`, `cloudAuth`, `cloudCredentials` (the provider only, never the secrets), `impersonation` (the settings below) and `origin`: how the cluster was added (`pasted`, `path`, `environment` = seeded from `KUBECONFIG`, `incluster`, `address`, or `unknown` for kubeconfigs stored before v0.9). Listing never connects to a cluster |
-| POST | `/api/clusters/activate` | authed | `?name=` | `{"ok":true}`; `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
+| POST | `/api/clusters/activate` | authed | `?name=` or `?id=` | `{"ok":true}`; `404` for a missing cluster, `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
 | POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` (the v0.4 query form `?name=&path=&address=&context=` still works) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
-| PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names], "impersonation"?: object}` | `{"ok":true}`; `impersonation` changes only the fields given; `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
+| PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names], "impersonation"?: object}` | `{"ok":true}`; `impersonation` changes only the fields given (a concurrent change to those settings during the merge returns `409 conflict`, retry with fresh settings); `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
 | DELETE | `/api/clusters` | admin | `?name=` | `{"ok":true}`; sessions' active cluster and assignments go with it |
 
 Cloud `credentials` (§7.12) are one of
@@ -298,31 +328,63 @@ A list cut at its limit answers the same JSON array with the header
 | POST | `/api/access/review` | `{"checks":[{"verb","group"?,"resource","subresource"?,"namespace"?,"name"?}]}` (1–64) | `{"enforced","user"?,"results":[{"allowed"}]}`: whether the impersonated user may do each (SelfSubjectAccessReview as them, cached 60 s; §7.20). Without impersonation `enforced` is false and every answer is allowed |
 | GET | `/api/resource` | `?key=<catalog key>&ns=&limit=` | generic list of a built-in kind (`configmaps`, `secrets`, `statefulsets`, `ingresses`, `persistentvolumeclaims`, `clusterroles`, …; see `backend/internal/kube/catalog.go`); OpenShift's `routes`, `projects`, `securitycontextconstraints`, `deploymentconfigs`, `buildconfigs`, `builds`, `imagestreams`, `imagestreamtags` (§7.15) list as empty on clusters that do not serve them. The kinds whose API version depends on the Kubernetes release are read at the newest version the cluster serves — `deviceclasses`, `resourceclaims`, `resourceclaimtemplates`, `resourceslices` (`resource.k8s.io` `v1`, `v1beta2`, `v1beta1`), `volumeattributesclasses` (`storage.k8s.io` `v1`, `v1beta1`, `v1alpha1`), `mutatingadmissionpolicies`, `mutatingadmissionpolicybindings` (`admissionregistration.k8s.io` `v1`, `v1beta1`, `v1alpha1`) — and a cluster that serves none of these versions answers `503 capability_unavailable` (reason `resource.not_served`) |
 | GET | `/api/resource/get` | `?key=&ns=&name=` | one object of that kind (`503 capability_unavailable` as for the list) |
-| GET | `/api/yaml` | `?apiVersion=&kind=&ns=&name=&neat=true` | `{"yaml","resourceVersion"}`; without `apiVersion` only the kinds v0.4 knew; `neat` strips server-maintained fields (`resourceVersion` is still returned beside the YAML) |
+| GET | `/api/yaml` | `?apiVersion=&kind=&ns=&name=&neat=true` | `{"yaml","resourceVersion"}`; without `apiVersion`, lookup by kind supports Pod, Deployment, Service, Node, Namespace, catalog kinds and discoverable CRDs; `neat` strips server-maintained fields (`resourceVersion` is still returned beside the YAML) |
 | GET | `/api/events` | `?kind=&ns=&name=&uid=` (`uid` optional: defaults to the current object's UID) | `K8sEvent[]` about that object (that namespace and incarnation), newest first; `count` and `age` follow an event `series` |
 | GET | `/api/logs` | `?ns=&pod=&container=&tail=` (default 300, max 5000) `&previous=&sinceSeconds=` | `string[]` (lines) |
 | GET | `/api/crds` | — | `CrdDefinition[]`; `printerColumns` `[{name, type, description?, priority}]` are the `additionalPrinterColumns` of the listed (first served) version in order, without Name, Namespace and Age; `scale` `{specReplicasPath, statusReplicasPath, labelSelectorPath?}` is that version's `scale` subresource, omitted when it has none (the kind cannot be scaled) |
-| GET | `/api/crds/instances` | `?crd=<name>&limit=` | `CustomResource[]`; `extra` maps each printer column to its value, evaluated with full JSONPath (filters, indexes) and formatted by type like `kubectl get` (a `date` as an age); a column without a value is missing; for a CRD with `scale`, `replicas` is the integer at its `specReplicasPath` (omitted when there is none) |
+| GET | `/api/crds/instances` | `?crd=<name>&limit=` | `CustomResource[]`; `extra` maps each printer column to its value, evaluated on the redacted object with full JSONPath (filters, indexes) and formatted by type like `kubectl get` (a `date` as an age); a column without a value is missing; for a CRD with `scale`, `replicas` is the integer at its `specReplicasPath` (omitted when there is none) |
 | GET | `/api/k8s/{path...}` | the Kubernetes API's own query | raw JSON (passthrough, below) |
 
 Secret values are redacted on every read route: `data` and `stringData`
 values and kubectl's `last-applied-configuration` annotation. Revealing them
-is `POST /api/secrets/reveal`. The credentials of OpenShift kinds are
+is `POST /api/secrets/reveal`. The credentials of other kinds are
 redacted the same way and cannot be revealed: a Route's `spec.tls.key`,
 the `secret` of a BuildConfig's `spec.triggers[].github|generic|gitlab|bitbucket`
-and of a Build's `spec.triggeredBy[].*WebHook` (§7.15).
+and of a Build's `spec.triggeredBy[].*WebHook` (§7.15); KubeVirt's inline
+cloud-init data (`userData`, `userDataBase64`, `networkData`,
+`networkDataBase64` of the `cloudInitNoCloud` and `cloudInitConfigDrive`
+volumes) of VirtualMachines, VirtualMachineInstances,
+VirtualMachineInstanceReplicaSets, VirtualMachinePools and
+VirtualMachineSnapshotContents; and the whole `data` of ControllerRevisions
+with an owner in a KubeVirt group (`kubevirt.io` or a subgroup such as
+`pool.kubevirt.io`: a VirtualMachine's or a VirtualMachinePool's revisions)
+(`<redacted>`).
 
 ### Kubernetes read passthrough
 
 `GET /api/k8s/{path...}` (§4.5) forwards a GET to the cluster's API
 (`/api/...`, `/apis/...`, `/version`) with the stored credential and returns
-the raw JSON (16 MiB at most). It refuses Secrets (`403`), `watch=true`,
-`/watch/` paths and `follow=true` (`400`), and the `proxy`, `exec`, `attach`
-and `portforward` subresources (`403`). Booleans are read the way the API
-server reads them. Redirects are never followed; answers are
+the raw JSON (16 MiB at most). It refuses Secrets (`403
+passthrough.no_secrets`) and the other kinds whose objects can hold
+credentials, which it cannot redact (`403 passthrough.credentials
+{resource}`: `routes`, `buildconfigs` and `builds` of OpenShift,
+`virtualmachines`, `virtualmachineinstances`,
+`virtualmachineinstancereplicasets`, `virtualmachinepools` and
+`virtualmachinesnapshotcontents` of KubeVirt, and `apps` `controllerrevisions`),
+`watch=true`, `/watch/` paths and `follow=true` (`400`), and the `proxy`, `exec`, `attach`, `portforward`,
+`console`, `vnc` (and so `vnc/screenshot`), `usbredir`, `vsock`, `userlist`,
+`filesystemlist` and `expand-spec` subresources (`403
+passthrough.subresource`). Below KubeVirt's aggregated API
+(`/apis/subresources.kubevirt.io/...`) it serves only the discovery
+documents, `version`, `guestfs` and `virtualmachineinstances/{name}/guestosinfo`;
+every other path there is refused (`403 passthrough.subresource`), since
+those endpoints stream, act or echo a VM's spec with its cloud-init data. Booleans
+are read the way the API server reads them. Redirects are never followed; answers are
 `application/json`, `text/plain` or `application/octet-stream` with
 `X-Content-Type-Options: nosniff` and a sandboxing CSP. External plugins
 use it through `KubeBench.api.k8sGet`.
+
+For redacted reads, external plugins can call `KubeBench.api.apiFetch`
+with the paths below, omitting the `/api` prefix.
+
+- Use `/api/resource` and `/api/resource/get` with catalog keys
+  `secrets`, `routes`, `buildconfigs` or `builds`.
+- Discover CRDs through `/api/crds` and list instance summaries through
+  `/api/crds/instances?crd=<name>`, for example `crd=virtualmachines.kubevirt.io`.
+- Read one object through `/api/yaml?apiVersion=<group/version>&kind=<kind>&ns=<namespace>&name=<name>`.
+  Use a served version for a VM and `apiVersion=apps/v1&kind=ControllerRevision`
+  for a revision. Neither has a catalog key. ControllerRevisions have no
+  CRD or dedicated list route.
 
 ## Metrics
 
@@ -488,6 +550,10 @@ Available when the credential can list the Helm release Secrets.
 | POST | `/charts/oci/values` | write | `{"ref":"oci://…","version"}` | `{"chart","values"}` |
 | POST | `/charts/upload` | write | multipart field `chart` (`.tgz`, ≤ 20 MiB) | `{"uploadId","chart","expiresAt"}` (24 h) |
 
+The optional query flags `dryRun` (install and upgrade), `keepHistory` (uninstall)
+and `all` (values) each accept a single `true` or `false`. Invalid flags return
+`400 bad_request` before the operation starts.
+
 Install and upgrade dry runs need `write` and are audited: Helm's
 server-side dry run reads objects for template `lookup`s with KubeBench's
 own credential.
@@ -501,7 +567,7 @@ Works through the CRDs; no Argo CD API token.
 |---|---|---|---|---|
 | GET | `/applications` | read | `?ns=` | application summaries |
 | GET | `/applications/{ns}/{name}` | read | — | detail: sources, resources, conditions, history, operation state |
-| POST | `/applications/{ns}/{name}/sync` | write | `{"revision"?,"prune"?,"dryRun"?,"resources"?,"syncOptions"?}` | the detail; `409` while an operation runs |
+| POST | `/applications/{ns}/{name}/sync` | write | `{"revision"?,"prune"?,"dryRun"?,"resources"?,"syncOptions"?}` | the detail. Omit `resources` or send `null` to sync everything. An empty array returns `400 bad_request`. A running operation returns `409` |
 | POST | `/applications/{ns}/{name}/refresh` | write | `?hard=` | the detail |
 | POST | `/applications/{ns}/{name}/rollback` | write | `{"historyId","prune"?}` | the detail; `409` with automated sync |
 | DELETE | `/applications/{ns}/{name}` | write | `?cascade=` (default true) | `{"deleted":true,"cascade"}` |
@@ -522,7 +588,7 @@ Always available.
 | POST | `/pvcs` | write, dry-run | `{"namespace","name","storageClassName"?,"accessModes","size","volumeMode"?,"volumeName"?,"dataSource"?,"labels"?}` | `{"apiVersion","kind","namespace"?,"name","dryRun","warnings"?,"warningReasons"?}` |
 | POST | `/pvs` | write, dry-run | `{"name","capacity","accessModes",…,"hostPath"\|"nfs"\|"local"\|"csi"}` | as above |
 | POST | `/storageclasses` | write, dry-run | `{"name","provisioner",…}` | as above |
-| PATCH | `/pvcs/{ns}/{name}/resize` | write | `{"size"}` | the claim summary; `409` when not Bound or the class does not allow expansion |
+| PATCH | `/pvcs/{ns}/{name}/resize` | write | `{"size"}` | the claim summary without needing to list StorageClasses. `409` when not Bound or the class does not allow expansion |
 
 ### Security — `/api/plugins/security` (§7.7)
 

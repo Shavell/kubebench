@@ -33,7 +33,7 @@ FRONTEND_SRC  := index.html vite.config.ts package.json CHANGELOG.md $(wildcard 
                  $(shell find src public -type f 2>/dev/null)
 SHELL_SCRIPTS := install.sh $(wildcard scripts/*.sh packaging/scripts/*.sh)
 
-.PHONY: help version deps frontend embed build run test lint chart-lint manifests \
+.PHONY: help version deps frontend embed build run test e2e lint chart-lint manifests \
         image snapshot deb offline-bundle release-check clean
 
 ##@ General
@@ -83,6 +83,9 @@ test: node_modules/.package-lock.json ## Run Go tests and the frontend checks (t
 	npm run i18n:check
 	npm test
 	go -C backend test ./...
+
+e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)
+	scripts/e2e.sh
 
 lint: node_modules/.package-lock.json ## Static analysis: gofmt, go vet, oxlint, shellcheck, actionlint
 	@unformatted="$$(gofmt -l backend)"; \

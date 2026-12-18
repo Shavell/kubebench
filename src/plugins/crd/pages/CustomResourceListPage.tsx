@@ -32,7 +32,7 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
   const [scaling, setScaling] = useState<CustomResource | null>(null)
   const write = usePermission('write')
 
-  const { data: crds } = useProviderQuery((p) => p.crd.listCrds(), [], { topics: ['customresourcedefinitions.apiextensions.k8s.io'] })
+  const definitions = useProviderQuery((p) => p.crd.listCrds(), [], { topics: ['customresourcedefinitions.apiextensions.k8s.io'] })
   const { limit, loadMore } = useListLimit(crdName)
   const { data, loading, error, errorCode, errorReason } = useProviderQuery(
     (p) => p.crd.listCustomResources(crdName, { limit }),
@@ -41,9 +41,17 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
     { topics: [crdName] },
   )
 
-  const crd = crds?.find((c) => c.name === crdName)
+  const crd = definitions.data?.find((c) => c.name === crdName)
+  if (definitions.error || (!definitions.loading && !crd)) {
+    return (
+      <Unavailable code={definitions.errorCode} reasonCode={definitions.errorReason}
+        reason={definitions.error} title={t('definitions.unavailable')} />
+    )
+  }
   // A refresh keeps showing the rows it replaces.
-  if (loading && !data) return <div className="page-loading">{t('instances.loading', { crd: crdName })}</div>
+  if (!crd || (loading && !data)) {
+    return <div className="page-loading">{t('instances.loading', { crd: crdName })}</div>
+  }
 
   const rows = data ?? []
   // The CRD's printer columns; their headers are the CRD's own column names.
@@ -72,26 +80,25 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
 
   // The editor's YAML tab (view, edit, apply), once the CRD's group and version are known.
   const viewYaml = (r: CustomResource) => {
-    if (!crd) return
     openYamlTab({ apiVersion: `${crd.group}/${crd.versions[0]}`, kind: crd.kind, namespace: r.namespace, name: r.name })
   }
 
   // Scale (write) for kinds whose listed version has a scale subresource, like the workloads' Scale…;
   // a cluster-scoped kind is scaled without a namespace.
-  const canScale = !!crd?.scale && write.allowed
+  const canScale = !!crd.scale && write.allowed
 
   // YAML, copy name/YAML, Scale and the actions other plugins contribute for this kind (design §6.4).
   const rowMenu = (r: CustomResource, e: React.MouseEvent) => {
     const ref = {
-      kind: crd?.kind ?? r.crdName,
-      apiVersion: crd ? `${crd.group}/${crd.versions[0]}` : undefined,
+      kind: crd.kind,
+      apiVersion: `${crd.group}/${crd.versions[0]}`,
       namespace: r.namespace,
       name: r.name,
     }
     showContextMenu(e, [
       { label: t('instances.viewYaml'), icon: 'file-code', onClick: () => viewYaml(r) },
       ...(canScale ? [{ label: t('instances.scale'), icon: 'arrow-both', onClick: () => setScaling(r) }] : []),
-      ...(ref.apiVersion ? copyMenuItems({ ...ref, apiVersion: ref.apiVersion }, providers.cluster) : []),
+      ...copyMenuItems(ref, providers.cluster),
       ...resourceActionItems(ref),
     ])
   }
@@ -114,12 +121,12 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
 
   return (
     <div className="page">
-      <Toolbar title={`${crd?.kind ?? crdName} · ${crdName}`}>
+      <Toolbar title={`${crd.kind} · ${crdName}`}>
         {hasWide && <Checkbox className="crd-toolbar-check" checked={wide} onChange={setWide} label={t('instances.allColumns')} />}
       </Toolbar>
       {!error && <ListTruncatedNotice truncated={data?.truncated} loaded={rows.length} onLoadMore={loadMore} />}
       {content}
-      {scaling && crd && (
+      {scaling && (
         <ScaleDialog
           kind={crd.kind}
           apiVersion={`${crd.group}/${crd.versions[0]}`}

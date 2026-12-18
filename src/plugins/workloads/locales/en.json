@@ -198,8 +198,8 @@
   "detail": {
     "loading": "Loading {{name}}…",
     "loadFailed": "Could not load {{name}}",
-    "podGone": "Pod {{name}} no longer exists",
-    "podGoneHint": "It may have been deleted",
+    "gone": "{{kind}} {{name}} no longer exists",
+    "goneHint": "It may have been deleted",
     "unknownKind": "Unknown resource kind {{kind}}",
     "serviceActive": "Active",
     "utilization": "Utilization · last {{minutes}}m",

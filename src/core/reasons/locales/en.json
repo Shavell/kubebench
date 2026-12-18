@@ -40,6 +40,7 @@
     "no_history_entry": "the application has no history entry {{id}}",
     "not_installed": "Argo CD is not installed: the cluster does not serve {{groupVersion}}",
     "operation_running": "another operation is already running on application {{namespace}}/{{name}}; wait for it to finish",
+    "empty_resources": "select at least one resource for a selective sync",
     "resource_kind_name": "every selected resource needs a kind and a name",
     "rollback_auto_sync": "rollback is not possible while automated sync is enabled; disable it first",
     "several_json_values": "invalid request body: more than one JSON value"
@@ -94,6 +95,9 @@
     "access_revoked": "you no longer have access to cluster \"{{cluster}}\"; choose another one",
     "active_removed": "the active cluster was removed; choose another one",
     "gone": "the cluster was removed",
+    "changed": "The active cluster was changed in another window to {{cluster}}.",
+    "expected_required": "The X-KubeBench-Cluster header is required.",
+    "invalid_expected": "The expected cluster ID must be a single positive integer.",
     "none_active": "no cluster is active; choose one in the Clusters view",
     "none_added": "no cluster has been added yet; add one in the Clusters view",
     "none_assigned": "no cluster is assigned to you; ask an administrator",
@@ -222,7 +226,8 @@
     "invalid_prefix": "{{field}} \"{{value}}\" is not a valid prefix: {{detail}}",
     "invalid_settings": "invalid impersonation settings: {{detail}}",
     "not_permitted": "impersonation is enabled for cluster {{cluster}}, but its stored credential may not impersonate {{resource}} \"{{name}}\"; grant it the impersonate verb on {{resource}}",
-    "reserved_user": "KubeBench does not impersonate the Kubernetes user \"{{user}}\": names starting with system: belong to the cluster itself"
+    "reserved_user": "KubeBench does not impersonate the Kubernetes user \"{{user}}\": names starting with system: belong to the cluster itself",
+    "unprintable_user": "KubeBench does not impersonate the Kubernetes user \"{{user}}\": names must not contain white space or control characters"
   },
   "kubernetes": {
     "forbidden": "{{detail}}",
@@ -320,6 +325,7 @@
     "version_required": "{{field}}: must name the version the edit is based on"
   },
   "passthrough": {
+    "credentials": "{{resource}} can hold credentials and cannot be read through /api/k8s. Use /api/yaml with apiVersion, kind, ns and name for one object",
     "invalid_path": "invalid path \"{{path}}\"",
     "no_follow": "followed logs are not proxied; use the log stream",
     "no_secrets": "secrets cannot be read through /api/k8s; use /api/resource",

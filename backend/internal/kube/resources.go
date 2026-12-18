@@ -165,8 +165,9 @@ func (r *Runtime) objectUID(ctx context.Context, kind, namespace, name string) s
 }
 
 // objectByKind fetches an object by kind alone, as the YAML views of
-// v0.4 asked for it: a typed object, a generic catalog kind (Secrets
-// redacted) or a custom resource whose CRD has that kind.
+// v0.4 asked for it: a typed object, a generic catalog kind or a custom
+// resource whose CRD has that kind (both with Secret values and
+// credentials redacted).
 func (r *Runtime) objectByKind(ctx context.Context, kind, namespace, name string) (map[string]any, error) {
 	var obj runtime.Object
 	var err error
@@ -184,9 +185,9 @@ func (r *Runtime) objectByKind(ctx context.Context, kind, namespace, name string
 	default:
 		// Catalog kinds (configmaps, secrets, ingresses, …) via dynamic get.
 		if rt, ok := catalogByKind[kind]; ok {
-			return r.GetGeneric(ctx, rt.Key, namespace, name) // redacts secrets
+			return r.GetGeneric(ctx, rt.Key, namespace, name) // redacted
 		}
-		unstr, err := r.GetCustomResourceByKind(ctx, kind, namespace, name)
+		unstr, err := r.GetCustomResourceByKind(ctx, kind, namespace, name) // redacted
 		if err != nil {
 			return nil, err
 		}

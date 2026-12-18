@@ -10,6 +10,7 @@ var (
 	reasonOperationRunning = reason.Define("argocd.operation_running", "another operation is already running on application {{namespace}}/{{name}}; wait for it to finish")
 	reasonOrphanDeleting   = reason.Define("argocd.deleting_without_cascade", "application {{namespace}}/{{name}} is already being deleted without cascade")
 	reasonMultiSource      = reason.Define("argocd.multi_source_revision", "a revision cannot be chosen for an application with several sources")
+	reasonEmptyResources   = reason.Define("argocd.empty_resources", "select at least one resource for a selective sync")
 	reasonResourceName     = reason.Define("argocd.resource_kind_name", "every selected resource needs a kind and a name")
 	reasonAutoSync         = reason.Define("argocd.rollback_auto_sync", "rollback is not possible while automated sync is enabled; disable it first")
 	reasonNoHistoryEntry   = reason.Define("argocd.no_history_entry", "the application has no history entry {{id}}")

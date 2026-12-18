@@ -175,6 +175,10 @@
   },
   "session": {
     "signOut": "Abmelden",
+    "clusterChanged": "Aktiver Cluster geändert",
+    "reload": "Neu laden",
+    "switchBack": "Zurückwechseln",
+    "clusterGone": "Der ursprüngliche Cluster ist nicht mehr verfügbar.",
     "lostTitle": "Ihre Sitzung ist beendet",
     "lostHint": "Der Server akzeptiert diese Sitzung nicht mehr: Sie ist abgelaufen, oder Sie haben sich an anderer Stelle abgemeldet oder Ihr Kennwort geändert. Melden Sie sich erneut an, um fortzufahren.",
     "passwordChangeTitle": "Kennwortänderung erforderlich",

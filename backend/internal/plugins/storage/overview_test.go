@@ -1,14 +1,20 @@
 package storage
 
 import (
+	"errors"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/plugin"
 )
@@ -135,5 +141,30 @@ func TestSnapshots(t *testing.T) {
 	}
 	if only := decode[[]Snapshot](t, expect(t, e.do(http.MethodGet, "/snapshots?ns=a", nil), http.StatusOK, "")); len(only) != 1 {
 		t.Fatalf("ns filter = %+v", only)
+	}
+}
+
+func TestListPVCsWithoutListingClasses(t *testing.T) {
+	e := newEnv(t, envOptions{},
+		class("fast", "hostpath.csi.k8s.io", true, false),
+		class("fixed", "rancher.io/local-path", false, false),
+		class("hidden", "hostpath.csi.k8s.io", false, false),
+		claim("apps", "a", "fast", "1Gi", corev1.ClaimBound),
+		claim("apps", "b", "fixed", "1Gi", corev1.ClaimBound),
+		claim("apps", "c", "gone", "1Gi", corev1.ClaimBound),
+		claim("apps", "d", "hidden", "1Gi", corev1.ClaimBound),
+	)
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "storage.k8s.io", Resource: "storageclasses"}, "", errors.New("denied"))
+	e.cs.PrependReactor("list", "storageclasses", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, forbidden })
+	e.cs.PrependReactor("get", "storageclasses", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		return a.(k8stesting.GetAction).GetName() == "hidden", nil, forbidden
+	})
+	got := map[string]string{}
+	for _, p := range decode[[]PVCSummary](t, expect(t, e.do(http.MethodGet, "/pvcs?ns=apps", nil), http.StatusOK, "")) {
+		got[p.Name] = p.ExpandBlocker
+	}
+	want := map[string]string{"a": "", "b": blockerNotAllowed, "c": blockerClassMissing, "d": "class_unreadable"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("expand blockers = %v, want %v", got, want)
 	}
 }

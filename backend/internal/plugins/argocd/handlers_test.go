@@ -193,6 +193,38 @@ func TestSyncSetsTheOperation(t *testing.T) {
 	expectStatus(t, rec, http.StatusConflict, plugin.CodeConflict)
 }
 
+func TestSyncResourceSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		body       map[string]any
+		wantStatus int
+	}{
+		{"400: empty selection", map[string]any{"resources": []ResourceKey{}}, http.StatusBadRequest},
+		{"omitted syncs everything", map[string]any{}, http.StatusOK},
+		{"null syncs everything", map[string]any{"resources": nil}, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, application("web", nil))
+			rec := e.do(syncApplication, http.MethodPost, "/applications/argocd/web/sync", tc.body, "ns", "argocd", "name", "web")
+			if tc.wantStatus == http.StatusBadRequest {
+				expectStatus(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+				if got := decodeJSON[plugin.ErrorBody](t, rec).Reason; got != "argocd.empty_resources" {
+					t.Fatalf("reason = %q", got)
+				}
+				if m := e.mutations(); len(m) != 0 {
+					t.Fatalf("empty selection sent %v", m)
+				}
+				return
+			}
+			expectStatus(t, rec, http.StatusOK, "")
+			sync := object(object(e.app("web").Object, "operation"), "sync")
+			if _, selected := sync["resources"]; selected || sync == nil {
+				t.Fatalf("expected full sync, got %v", sync)
+			}
+		})
+	}
+}
+
 func TestSyncConflictsWithARunningOperation(t *testing.T) {
 	e := newEnv(t, application("web", func(o map[string]any) {
 		setPath(o, "Running", "status", "operationState", "phase")

@@ -14,6 +14,7 @@ import { admissionData } from '../data'
 import type { AdmissionBinding, PolicyRule, PolicyViolation } from '../data/types'
 import { NS } from '../i18n'
 import { openYaml, type PolicyTabProps } from '../tabs'
+import { bindingDisplay } from './bindingDisplay'
 import '@/shared/tabPage.css'
 import '../admission.css'
 
@@ -71,6 +72,7 @@ export function PolicyDetailPage({ tab }: { tab: TabDescriptor }) {
   }
 
   const bound = p.engine === 'vap' || p.engine === 'map'
+  const bindings = bindingDisplay(p.bindings, p.bindingList)
   return (
     <Page
       title={t('policy.title', { kind: p.kind, name: qualified })}
@@ -119,8 +121,10 @@ export function PolicyDetailPage({ tab }: { tab: TabDescriptor }) {
         </PageSection>
       )}
       {bound && (
-        <PageSection title={t('overview.bindings', { count: p.bindingList.length })}>
-          {p.bindingList.length === 0 ? (
+        <PageSection title={bindings.kind === 'unknown' ? `${t('columns.bindings')} · ${t('states.Unknown')}` : t('overview.bindings', { count: bindings.count })}>
+          {bindings.kind === 'unknown' ? (
+            <p className="admission-muted">{t('states.Unknown')}</p>
+          ) : bindings.kind === 'empty' ? (
             <p className="admission-muted">{t('policy.noBindings')}</p>
           ) : (
             <Table columns={bindingColumns} rows={p.bindingList} rowKey={(b) => b.name}

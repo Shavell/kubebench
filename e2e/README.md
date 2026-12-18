@@ -1,0 +1,53 @@
+# End-to-end tests
+
+Playwright (Chromium only) against a real KubeBench and a disposable
+Kubernetes cluster, signing in as real users whose Kubernetes access comes
+from per-user impersonation. Every UI statement is checked with `kubectl`
+under the same identity.
+
+```bash
+KUBECONFIG=<disposable cluster, cluster admin> \
+KUBEBENCH_URL=http://127.0.0.1:9876 \
+KUBEBENCH_ADMIN_PASSWORD=<bootstrap admin password> make e2e   # or scripts/e2e.sh
+```
+
+KubeBench must be a fresh instance (bootstrap admin, the cluster seeded from
+`KUBECONFIG`). Set `KUBECONFIG2` (a second disposable cluster) for the two-tab
+scenario, which skips without it. `E2E_IMAGE` (default `busybox:1.37`) must
+already be on the cluster's nodes; run `npm ci` first. Nothing is downloaded,
+and no cluster is created or deleted. The script refuses contexts that are not
+k3d, kind or minikube unless `E2E_ALLOW_ANY_CLUSTER=1`.
+
+Scenarios: sign-in, Pod list parity, namespace isolation, Admission bindings
+shown as Unknown when unreadable, `?demo`, and (two clusters) a scale from a
+stale tab. The scale must be refused on both clusters. After switching back,
+retrying it must change only the original cluster.
+
+The remaining scenarios run on the first cluster.
+
+- 07 checks empty and selective Application syncs, then removes the selected
+  resource while the dialog is open. Plugin discovery can take a minute.
+- 08 builds a local chart with `tar` and gzip, checks malformed dry-run flags,
+  and compares the preview with the installed ConfigMap.
+- 09 expands a pre-bound claim as an operator who can get its StorageClass
+  but cannot list classes. Only the requested size changes. No driver runs.
+- 10 checks cloud-init redaction in printer columns and YAML, including an
+  orphaned ControllerRevision, and verifies that raw reads are refused.
+- 11 opens a live watch, observes a ConfigMap change, and changes a local
+  user's role group. The original stream must end with the identity-change
+  reason. Changes to external group membership require an identity provider
+  and are outside this scenario.
+
+Start without `applications.argoproj.io`, `virtualmachines.kubevirt.io` or
+`virtualmachinesnapshotcontents.snapshot.kubevirt.io`. The suite creates
+these fixed-name CRDs and fails on collisions. It checks UIDs on deletion,
+removes instances before definitions and refuses to delete a definition
+that still has instances.
+
+The suite creates run-labelled (`kubebench-e2e/run`) namespaces, RBAC, a
+ValidatingAdmissionPolicy and binding, storage fixtures, custom resources,
+a chart release, local users, and impersonation settings;
+it removes them and restores the cluster's settings afterwards, also after a
+failure, and fails if anything is left. The bootstrap admin's password is
+changed during the run and restored at the end. Output (git-ignored):
+`e2e/results.json` and `e2e/screenshots/`.

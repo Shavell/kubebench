@@ -76,11 +76,14 @@ func listNamespaced(w http.ResponseWriter, r *http.Request, c *plugin.Context, r
 	return out, true
 }
 
-// sortObjects sorts objects by "namespace/name".
+// sortObjects sorts objects by namespace, then name.
 func sortObjects(out []map[string]any) {
 	sort.Slice(out, func(i, j int) bool {
-		a := str(out[i], "metadata", "namespace") + "/" + str(out[i], "metadata", "name")
-		return a < str(out[j], "metadata", "namespace")+"/"+str(out[j], "metadata", "name")
+		nsA, nsB := str(out[i], "metadata", "namespace"), str(out[j], "metadata", "namespace")
+		if nsA != nsB {
+			return nsA < nsB
+		}
+		return str(out[i], "metadata", "name") < str(out[j], "metadata", "name")
 	})
 }
 

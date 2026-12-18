@@ -157,6 +157,15 @@ cd backend && test -z "$(gofmt -l .)" && go vet ./... && go test ./... && go bui
 Or `make test lint build` (`make build` builds the frontend and the
 binary).
 
+`npm test` runs the unit tests of pure modules (`src/**/*.test.ts`, `node
+--test`) and the component tests (`src/**/*.test.tsx`, Vitest with jsdom);
+`npm run test:components` runs only the latter. Component tests render with
+`renderWithApp` from `src/test/render.tsx` (fake providers with deferred
+answers, a role, English, stores reset between tests; Monaco is stubbed).
+
+Before opening a pull request, run the real-cluster end-to-end suite against a build of your change on a disposable cluster.
+`make e2e` (`scripts/e2e.sh`) never creates or deletes a cluster; setup and variables are in [e2e/README.md](e2e/README.md).
+
 The backend has Go fuzz tests (`func FuzzXxx` in `fuzz_test.go` next to
 the code that parses untrusted input: manifests, Secret redaction, the
 service proxy's paths and redirects, LDAP filters, OIDC claims, the

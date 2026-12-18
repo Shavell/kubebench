@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -101,6 +102,12 @@ func TestActivateCluster(t *testing.T) {
 	expect(t, e.do(http.MethodPost, "/api/clusters/activate?name=other", "admin", nil), http.StatusOK, "")
 	if u, _ := e.store.GetUser(e.users["admin"]); u.ActiveClusterID == nil || *u.ActiveClusterID != other {
 		t.Fatal("the active cluster did not change")
+	}
+	activate := fmt.Sprintf("/api/clusters/activate?id=%d", e.cluster)
+	expect(t, e.do(http.MethodPost, activate, "admin", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/clusters/activate?id=99999", "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
+	if u, _ := e.store.GetUser(e.users["admin"]); u.ActiveClusterID == nil || *u.ActiveClusterID != e.cluster {
+		t.Fatal("activation by ID failed")
 	}
 }
 

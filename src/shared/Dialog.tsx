@@ -23,8 +23,8 @@ export interface DialogProps {
   open: boolean
   /** Heading; also the dialog's accessible name. */
   title: ReactNode
-  /** Asks the owner to close (Esc, the close button, a backdrop click). Not called while `busy`. */
-  onClose: () => void
+  /** Omit for a blocking notice. Asks the owner to close (Esc, the close button, a backdrop click). Not called while `busy`. */
+  onClose?: () => void
   children?: ReactNode
   /** Text under the title, announced as the dialog's description. */
   description?: ReactNode
@@ -92,7 +92,7 @@ function DialogPanel({
   }, [])
 
   const requestClose = () => {
-    if (!busy) onClose()
+    if (!busy) onClose?.()
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -166,16 +166,18 @@ function DialogPanel({
           <h2 id={titleId} className="kb-dialog__title">
             {title}
           </h2>
-          <button
-            type="button"
-            className="kb-dialog__close"
-            aria-label={t('ui.dialog.close')}
-            title={t('ui.dialog.close')}
-            disabled={busy}
-            onClick={requestClose}
-          >
-            <Icon name="close" size={16} />
-          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="kb-dialog__close"
+              aria-label={t('ui.dialog.close')}
+              title={t('ui.dialog.close')}
+              disabled={busy}
+              onClick={requestClose}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          )}
         </div>
         {onSubmit ? (
           <form className="kb-dialog__content" noValidate onSubmit={submit}>

@@ -54,12 +54,6 @@ type applyResult struct {
 // access and nothing is persisted.
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
-	// The router went by plugin.IsDryRun; refuse spellings it did not take
-	// as a dry run rather than apply what was meant as one.
-	if _, err := flagParam(q, "dryRun"); err != nil {
-		writeErr(w, err)
-		return
-	}
 	force, err := flagParam(q, "force")
 	if err != nil {
 		writeErr(w, err)
@@ -123,10 +117,6 @@ type editRequest struct {
 // from original to edited (kube.EditObject), so that removed fields are
 // removed. The answer has the shape of an apply's, with one result.
 func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request, c *call) {
-	if _, err := flagParam(r.URL.Query(), "dryRun"); err != nil {
-		writeErr(w, err)
-		return
-	}
 	obj, err := objectParam(c.rt, r.URL.Query())
 	if err != nil {
 		writeClusterErr(w, err)
@@ -420,15 +410,14 @@ func writeClusterErr(w http.ResponseWriter, err error) {
 	}
 }
 
-// flagParam reads an optional boolean query flag. Only "true" and "false"
-// are accepted, the spelling plugin.IsDryRun relies on, so that a flag
-// never means one thing to the router and another to the handler.
+// flagParam reads an optional boolean query flag.
 func flagParam(q url.Values, key string) (bool, error) {
-	switch q.Get(key) {
-	case "", "false":
+	raw := q.Get(key)
+	if raw == "" {
 		return false, nil
-	case "true":
-		return true, nil
+	}
+	if value, valid := plugin.ParseBoolFlag(raw); valid {
+		return value, nil
 	}
 	return false, badRequest(reason.FieldBoolean, reason.Params{"field": key})
 }

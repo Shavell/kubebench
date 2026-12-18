@@ -521,15 +521,7 @@ func TestAccessReviewRoute(t *testing.T) {
 		return ie
 	}
 
-	t.Run("500: the cluster cannot answer (today)", func(t *testing.T) {
-		ie := failingReview(t)
-		rec := ie.do(http.MethodPost, "/api/access/review", "alice",
-			map[string]any{"checks": []map[string]string{{"verb": "get", "resource": "secrets", "namespace": "default"}}})
-		expect(t, rec, http.StatusInternalServerError, plugin.CodeInternal)
-	})
-
-	t.Run("503: the cluster cannot answer (bug: should be the cluster's error, not 500)", func(t *testing.T) {
-		t.Skip("bug: handleAccessReview answers a failed SelfSubjectAccessReview with writeErr, which makes a Kubernetes 503 an internal 500")
+	t.Run("503: the cluster cannot answer", func(t *testing.T) {
 		ie := failingReview(t)
 		rec := ie.do(http.MethodPost, "/api/access/review", "alice",
 			map[string]any{"checks": []map[string]string{{"verb": "get", "resource": "secrets", "namespace": "default"}}})
@@ -652,4 +644,39 @@ func TestImpersonatedWatch(t *testing.T) {
 			t.Fatalf("end = %s, want impersonation.changed", got)
 		}
 	})
+}
+
+// Commit another edit after the handler reads the cluster but before it
+// finishes reading the patch.
+type concurrentPatchBody struct {
+	*strings.Reader
+	edit func()
+}
+
+func (b *concurrentPatchBody) Read(p []byte) (int, error) {
+	if b.edit != nil {
+		b.edit()
+		b.edit = nil
+	}
+	return b.Reader.Read(p)
+}
+
+func TestPatchClusterConflictingImpersonationEdit(t *testing.T) {
+	e := newTestEnv(t, nil)
+	path := fmt.Sprintf("/api/clusters/%d", e.cluster)
+	body := &concurrentPatchBody{Reader: strings.NewReader(`{"impersonation":{"roleGroup":true}}`), edit: func() {
+		expect(t, e.do(http.MethodPatch, path, "admin", map[string]any{"impersonation": map[string]any{"enabled": true}}), http.StatusOK, "")
+	}}
+	req := httptest.NewRequest(http.MethodPatch, path, body)
+	req.SetPathValue("id", fmt.Sprint(e.cluster))
+	rec := httptest.NewRecorder()
+	e.srv.handleUpdateCluster(rec, req, &call{})
+	expect(t, rec, http.StatusConflict, plugin.CodeConflict)
+	cluster, err := e.store.GetCluster(e.cluster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cluster.Impersonation.Enabled || cluster.Impersonation.RoleGroup {
+		t.Fatal("conflicting patch overwrote the committed settings")
+	}
 }

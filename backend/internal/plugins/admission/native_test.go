@@ -81,16 +81,11 @@ func TestToBinding(t *testing.T) {
 		obj := bindingObject(map[string]any{"matchResources": map[string]any{"resourceRules": []any{map[string]any{"resources": []any{"pods"}}}}})
 		equal(t, "scoped", toBinding(vap, vapBindingRes.info(), obj).Scoped, true)
 	})
-	// The API server stores matchResources with namespaceSelector: {} and
-	// objectSelector: {}, which match everything.
-	t.Run("matchResources with the API server's empty selectors (today: scoped)", func(t *testing.T) {
-		obj := bindingObject(map[string]any{"matchResources": map[string]any{
-			"matchPolicy": "Equivalent", "namespaceSelector": map[string]any{}, "objectSelector": map[string]any{},
-		}})
+	t.Run("matchResources with excludeResourceRules", func(t *testing.T) {
+		obj := bindingObject(map[string]any{"matchResources": map[string]any{"excludeResourceRules": []any{map[string]any{"resources": []any{"pods"}}}}})
 		equal(t, "scoped", toBinding(vap, vapBindingRes.info(), obj).Scoped, true)
 	})
-	t.Run("matchResources with the API server's empty selectors (bug: should not be scoped)", func(t *testing.T) {
-		t.Skip("bug: an empty namespaceSelector or objectSelector matches everything, but toBinding counts any selector as a scope, and the API server stores both as {} on every binding with matchResources")
+	t.Run("matchResources with the API server's empty selectors", func(t *testing.T) {
 		obj := bindingObject(map[string]any{"matchResources": map[string]any{
 			"matchPolicy": "Equivalent", "namespaceSelector": map[string]any{}, "objectSelector": map[string]any{},
 		}})
@@ -116,7 +111,7 @@ func TestToNativePolicy(t *testing.T) {
 			{Name: "b", Policy: "limit", Actions: []string{"Warn", "Deny"}},
 			{Name: "c", Policy: "other", Actions: []string{"Audit"}},
 		}
-		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, nil), bindings), Policy{
+		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, nil), bindings, true), Policy{
 			Engine: "vap", Group: groupNative, Resource: "validatingadmissionpolicies", Kind: "ValidatingAdmissionPolicy",
 			APIVersion: "admissionregistration.k8s.io/v1", Name: "limit", Status: "Ready", Actions: []string{"Deny", "Warn"},
 			Rules: 2, Targets: []string{"apps/deployments"}, Bindings: ptr(2), Age: "—",
@@ -127,7 +122,7 @@ func TestToNativePolicy(t *testing.T) {
 			map[string]any{"fieldRef": "spec.validations[0].expression", "warning": "no such key"},
 			map[string]any{"fieldRef": "spec.validations[1].expression", "warning": "always false"},
 		}}}
-		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, status), nil), Policy{
+		equal(t, "policy", toNativePolicy(vap, vapRes.info(), vapObject(limitSpec, status), nil, true), Policy{
 			Engine: "vap", Group: groupNative, Resource: "validatingadmissionpolicies", Kind: "ValidatingAdmissionPolicy",
 			APIVersion: "admissionregistration.k8s.io/v1", Name: "limit", Status: "Unbound",
 			Message: "spec.validations[0].expression: no such key; spec.validations[1].expression: always false",
@@ -136,7 +131,7 @@ func TestToNativePolicy(t *testing.T) {
 	})
 	t.Run("a mutating policy counts its mutations", func(t *testing.T) {
 		obj := vapObject(map[string]any{"mutations": []any{map[string]any{}}, "validations": []any{map[string]any{}, map[string]any{}}}, nil)
-		equal(t, "rules", toNativePolicy(mutating, mapRes.info(), obj, nil).Rules, 1)
+		equal(t, "rules", toNativePolicy(mutating, mapRes.info(), obj, nil, true).Rules, 1)
 	})
 }
 

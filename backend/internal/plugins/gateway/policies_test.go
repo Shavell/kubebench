@@ -83,14 +83,7 @@ func TestSortObjects(t *testing.T) {
 		sortObjects(items)
 		equal(t, "sorted", items, []map[string]any{named("infra", "b"), named("infra", "z"), named("shop", "a")})
 	})
-	// "a-b/x" sorts before "a/x" because "-" sorts before "/".
-	t.Run("a namespace that is a prefix of another (today: the longer one first)", func(t *testing.T) {
-		items := []map[string]any{named("shop", "x"), named("shop-eu", "x")}
-		sortObjects(items)
-		equal(t, "sorted", items, []map[string]any{named("shop-eu", "x"), named("shop", "x")})
-	})
-	t.Run("a namespace that is a prefix of another (bug: should sort by namespace first)", func(t *testing.T) {
-		t.Skip("bug: objects sort by the \"namespace/name\" string, so shop-eu comes before shop; Gateways and routes sort by namespace first")
+	t.Run("a namespace that is a prefix of another", func(t *testing.T) {
 		items := []map[string]any{named("shop-eu", "x"), named("shop", "x")}
 		sortObjects(items)
 		equal(t, "sorted", items, []map[string]any{named("shop", "x"), named("shop-eu", "x")})

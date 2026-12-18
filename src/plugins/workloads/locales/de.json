@@ -198,8 +198,8 @@
   "detail": {
     "loading": "{{name}} wird geladen…",
     "loadFailed": "{{name}} konnte nicht geladen werden",
-    "podGone": "Pod {{name}} existiert nicht mehr",
-    "podGoneHint": "Er wurde möglicherweise gelöscht",
+    "gone": "{{kind}} {{name}} existiert nicht mehr",
+    "goneHint": "Es wurde möglicherweise gelöscht",
     "unknownKind": "Unbekannter Ressourcentyp {{kind}}",
     "serviceActive": "Aktiv",
     "utilization": "Auslastung · letzte {{minutes}} min",

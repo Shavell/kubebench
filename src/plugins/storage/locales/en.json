@@ -154,6 +154,7 @@
       "not_bound": "Only a Bound claim can be expanded",
       "no_class": "The claim has no StorageClass, so it cannot be expanded",
       "class_missing": "The claim's StorageClass does not exist",
+      "class_unreadable": "You do not have permission to read the claim's StorageClass",
       "not_allowed": "The StorageClass does not set allowVolumeExpansion"
     }
   },

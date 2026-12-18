@@ -21,7 +21,12 @@ import { createApiIdentity } from './identity'
  * provider reject with `capability_unavailable` — never mock data.
  */
 export function createApiProviders(capabilities: LiveCapabilities): DataProviders {
-  return {
+  const providers: DataProviders = {
+    updateCapabilities(next) {
+      if (next.crds !== capabilities.crds) providers.crd = createApiCrd(next.crds)
+      if (next.exec !== capabilities.exec) providers.cluster = createApiCluster(next)
+      capabilities = next
+    },
     cluster: createApiCluster(capabilities),
     crd: createApiCrd(capabilities.crds),
     metrics: createApiMetrics(),
@@ -35,4 +40,5 @@ export function createApiProviders(capabilities: LiveCapabilities): DataProvider
     live: createApiLive(),
     identity: createApiIdentity(),
   }
+  return providers
 }

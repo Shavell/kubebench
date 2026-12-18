@@ -72,6 +72,11 @@ func TestAccessFlags(t *testing.T) {
 	if !IsDryRun(r) || IsDryRun(httptest.NewRequest(http.MethodPost, "/x?dryRun=1", nil)) {
 		t.Fatal("only dryRun=true is a dry run")
 	}
+	for _, query := range []string{"dryRun=true&dryRun=false", "dryRun=true&dryRun=%ZZ"} {
+		if IsDryRun(httptest.NewRequest(http.MethodPost, "/x?"+query, nil)) {
+			t.Errorf("accepted invalid query %q as a dry run", query)
+		}
+	}
 }
 
 func errorOf(t *testing.T, write func(http.ResponseWriter)) (int, ErrorBody) {

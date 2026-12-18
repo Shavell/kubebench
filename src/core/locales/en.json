@@ -175,6 +175,10 @@
   },
   "session": {
     "signOut": "Sign out",
+    "clusterChanged": "Active cluster changed",
+    "reload": "Reload",
+    "switchBack": "Switch back",
+    "clusterGone": "The original cluster is no longer available.",
     "lostTitle": "Your session has ended",
     "lostHint": "The server no longer accepts this session: it expired, or you signed out or changed your password elsewhere. Sign in again to continue.",
     "passwordChangeTitle": "Password change required",

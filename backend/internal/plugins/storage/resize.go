@@ -23,16 +23,21 @@ type ResizeRequest struct {
 
 // Why a claim cannot be expanded (PVCSummary.ExpandBlocker); "" means it can.
 const (
-	blockerNotBound     = "not_bound"
-	blockerNoClass      = "no_class"
-	blockerClassMissing = "class_missing"
-	blockerNotAllowed   = "not_allowed"
+	blockerNotBound        = "not_bound"
+	blockerNoClass         = "no_class"
+	blockerClassMissing    = "class_missing"
+	blockerClassUnreadable = "class_unreadable"
+	blockerNotAllowed      = "not_allowed"
 )
 
-// expandBlocker says why pvc cannot be expanded: expansion needs a bound
-// claim whose StorageClass sets allowVolumeExpansion. classes maps class
-// names to whether they allow it.
-func expandBlocker(pvc *corev1.PersistentVolumeClaim, classes map[string]bool) string {
+func classBlocker(allowExpansion *bool) string {
+	if allowExpansion == nil || !*allowExpansion {
+		return blockerNotAllowed
+	}
+	return ""
+}
+
+func expandBlocker(pvc *corev1.PersistentVolumeClaim, classes map[string]string) string {
 	if pvc.Status.Phase != corev1.ClaimBound {
 		return blockerNotBound
 	}
@@ -43,14 +48,11 @@ func expandBlocker(pvc *corev1.PersistentVolumeClaim, classes map[string]bool) s
 	if class == "" {
 		return blockerNoClass
 	}
-	allowed, ok := classes[class]
-	switch {
-	case !ok:
+	blocker, ok := classes[class]
+	if !ok {
 		return blockerClassMissing
-	case !allowed:
-		return blockerNotAllowed
 	}
-	return ""
+	return blocker
 }
 
 // blockerReason explains a blocker to API clients.
@@ -90,16 +92,11 @@ func resizePVC(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	if c.SetAudit != nil {
 		c.SetAudit("", auditJSON(map[string]any{"from": from.String(), "to": size.String()}))
 	}
-	classes, err := classExpansion(r.Context(), c.Runtime)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	plugin.WriteJSON(w, summarizePVC(updated, classes))
+	plugin.WriteJSON(w, updated)
 }
 
-// resize checks and patches the claim, returning it and its former request.
-func resize(ctx context.Context, rt *kube.Runtime, ns, name string, size resource.Quantity) (*corev1.PersistentVolumeClaim, resource.Quantity, error) {
+// resize checks and patches the claim, returning its summary and former request.
+func resize(ctx context.Context, rt *kube.Runtime, ns, name string, size resource.Quantity) (*PVCSummary, resource.Quantity, error) {
 	claims := rt.CS.CoreV1().PersistentVolumeClaims(ns)
 	pvc, err := claims.Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -112,12 +109,12 @@ func resize(ctx context.Context, rt *kube.Runtime, ns, name string, size resourc
 	if capacity, ok := pvc.Status.Capacity[corev1.ResourceStorage]; ok && size.Cmp(capacity) <= 0 {
 		return nil, current, invalidField("size", reasonShrinkCapacity, reason.Params{"size": capacity.String()})
 	}
-	classes := map[string]bool{}
+	classes := map[string]string{}
 	if class := pvc.Spec.StorageClassName; class != nil && *class != "" {
 		sc, err := rt.CS.StorageV1().StorageClasses().Get(ctx, *class, metav1.GetOptions{})
 		switch {
 		case err == nil:
-			classes[sc.Name] = sc.AllowVolumeExpansion != nil && *sc.AllowVolumeExpansion
+			classes[sc.Name] = classBlocker(sc.AllowVolumeExpansion)
 		case !apierrors.IsNotFound(err):
 			return nil, current, err
 		}
@@ -135,5 +132,9 @@ func resize(ctx context.Context, rt *kube.Runtime, ns, name string, size resourc
 		return nil, current, err
 	}
 	updated, err := claims.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{FieldManager: fieldManager})
-	return updated, current, err
+	if err != nil {
+		return nil, current, err
+	}
+	summary := summarizePVC(updated, classes)
+	return &summary, current, nil
 }

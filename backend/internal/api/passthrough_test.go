@@ -1,13 +1,17 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"kubebench/internal/plugin"
+	"kubebench/internal/reason"
 )
 
 // fakeAPIServer answers like the Kubernetes API and records what reached it.
@@ -75,6 +79,33 @@ func TestPassthrough(t *testing.T) {
 		{"/api/k8s/api/v1/namespaces/default/pods/web-1/exec?command=sh", http.StatusForbidden, plugin.CodeForbidden},
 		{"/api/k8s/api/v1/namespaces/default/services/web:80/proxy/admin", http.StatusForbidden, plugin.CodeForbidden},
 		{"/api/k8s/api/v1/nodes/n1/proxy/metrics", http.StatusForbidden, plugin.CodeForbidden},
+		// KubeVirt's streams and guest data, and the picture of the guest's screen.
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/console", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/vnc", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/vnc/screenshot", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/VNC/screenshot?moveCursor=true", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/usbredir", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/vsock?port=1", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/userlist", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora/filesystemlist", http.StatusForbidden, plugin.CodeForbidden},
+		// The VM's expanded spec, cloud-init data included, and the rest of
+		// KubeVirt's aggregated API.
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/fedora/expand-spec", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/fedora/Expand-Spec", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1alpha3/namespaces/vms/virtualmachines/fedora/expand-spec", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/fedora/sev/fetchcertchain", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/fedora", http.StatusForbidden, plugin.CodeForbidden},
+		// Kinds that can hold credentials: the bytes would pass unredacted.
+		{"/api/k8s/apis/kubevirt.io/v1/virtualmachines", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/kubevirt.io/v1/namespaces/vms/virtualmachines/fedora", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/kubevirt.io/v1/namespaces/vms/virtualmachines/fedora/status", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/kubevirt.io/v1/namespaces/vms/VirtualMachineInstances", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/KubeVirt.io/v1/virtualmachineinstancereplicasets", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/pool.kubevirt.io/v1alpha1/virtualmachinepools", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/snapshot.kubevirt.io/v1beta1/virtualmachinesnapshotcontents", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/apps/v1/namespaces/vms/controllerrevisions", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/route.openshift.io/v1/routes", http.StatusForbidden, plugin.CodeForbidden},
+		{"/api/k8s/apis/build.openshift.io/v1/namespaces/ci/buildconfigs/api", http.StatusForbidden, plugin.CodeForbidden},
 
 		{"/api/k8s/api/v1/pods?watch=true", http.StatusBadRequest, plugin.CodeBadRequest},
 		{"/api/k8s/api/v1/pods?watch=1", http.StatusBadRequest, plugin.CodeBadRequest},
@@ -162,5 +193,63 @@ func TestPassthroughServesOnlyData(t *testing.T) {
 	expect(t, rec, http.StatusBadGateway, plugin.CodeKubernetes)
 	if rec.Header().Get("Location") != "" || sinkHits.Load() != 0 {
 		t.Fatalf("the redirect was followed or passed on (sink hits %d, Location %q)", sinkHits.Load(), rec.Header().Get("Location"))
+	}
+}
+
+// The passthrough cannot redact the bytes it returns, so kinds that can
+// hold credentials are refused with their own reason, and the KubeVirt
+// subresources that stream or show the guest with the subresource reason;
+// KubeVirt's other kinds and data subresources stay readable.
+func TestCheckPassthroughKubeVirt(t *testing.T) {
+	for path, want := range map[string]reason.Code{
+		"apis/kubevirt.io/v1/namespaces/vms/virtualmachines":                                           reasonPassthroughCreds,
+		"apis/kubevirt.io/v1/virtualmachineinstances":                                                  reasonPassthroughCreds,
+		"apis/apps/v1/controllerrevisions":                                                             reasonPassthroughCreds,
+		"apis/route.openshift.io/v1/namespaces/shop/routes/web":                                        reasonPassthroughCreds,
+		"api/v1/namespaces/vms/secrets":                                                                reasonPassthroughSecrets,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/a/vnc/screenshot":     reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/a/console":            reasonPassthroughSubres,
+		"apis/kubevirt.io/v1/namespaces/vms/virtualmachineinstancemigrations":                          {},
+		"apis/cdi.kubevirt.io/v1beta1/namespaces/vms/datavolumes":                                      {},
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/a/guestosinfo":        {},
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/a/expand-spec":                reasonPassthroughSubres,
+		"apis/Subresources.KubeVirt.io/v1/namespaces/vms/virtualmachines/a/expand-spec":                reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/a/sev/fetchcertchain":         reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachineinstances/a/sev/fetchcertchain": reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/a/start":                      reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/expand-vm-spec":                               reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/namespaces/vms/virtualmachines/a":                            reasonPassthroughSubres,
+		"apis/example.com/v1/namespaces/vms/widgets/a/expand-spec":                                     reasonPassthroughSubres,
+		"apis/subresources.kubevirt.io/v1/version":                                                     {},
+		"apis/subresources.kubevirt.io/v1/guestfs":                                                     {},
+		"apis/subresources.kubevirt.io/v1":                                                             {},
+		"apis/subresources.kubevirt.io":                                                                {},
+		"apis/kubevirt.io/v1":                                                                          {},
+		"apis/apps/v1/namespaces/vms/deployments":                                                      {},
+		"api/v1/namespaces/vms/pods":                                                                   {},
+	} {
+		err := checkPassthrough(path, url.Values{})
+		var got reason.Code
+		if err != nil {
+			var ae *apiError
+			if !errors.As(err, &ae) {
+				t.Fatalf("%s: %v", path, err)
+			}
+			got = ae.reason
+		}
+		if got != want {
+			t.Errorf("checkPassthrough(%s) = %q, want %q", path, got.String(), want.String())
+		}
+	}
+	err := checkPassthrough("apis/kubevirt.io/v1/namespaces/vms/virtualmachines", url.Values{})
+	if ae, _ := err.(*apiError); ae == nil || ae.status != http.StatusForbidden || ae.params["resource"] != "virtualmachines" {
+		t.Fatalf("refusal = %#v", err)
+	}
+}
+
+func TestCredentialRefusalPointsToYAML(t *testing.T) {
+	err := checkPassthrough("apis/apps/v1/controllerrevisions", url.Values{})
+	if err == nil || !strings.Contains(err.Error(), "/api/yaml") {
+		t.Fatalf("missing YAML guidance: %v", err)
 	}
 }
