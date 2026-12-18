@@ -16,6 +16,10 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- Clusters: Administrators can enable per-user Kubernetes impersonation while adding a kubeconfig-backed cluster, without reopening its settings.
+
 ## [0.10.0] - 2026-12-18
 
 ### Security
