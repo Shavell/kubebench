@@ -2,7 +2,13 @@
 
 Thank you for helping. This guide covers the development set-up, the rules
 the code base relies on, how to extend KubeBench, the checks to run and how
-pull requests are handled. Before you start on something large, open an
+pull requests are handled.
+
+**For a small fix** you need none of it: fork, change, run `make test`, and
+open a pull request that says what was wrong. A maintainer helps with
+translations, the CHANGELOG line and the rest.
+
+Before you start on something large, open an
 issue so we can agree on the approach. [ROADMAP.md](ROADMAP.md) lists what
 is in progress and the candidates for later versions; propose additions or
 changes to it in an issue or a discussion.
@@ -163,8 +169,9 @@ binary).
 `renderWithApp` from `src/test/render.tsx` (fake providers with deferred
 answers, a role, English, stores reset between tests; Monaco is stubbed).
 
-Before opening a pull request, run the real-cluster end-to-end suite against a build of your change on a disposable cluster.
-`make e2e` (`scripts/e2e.sh`) never creates or deletes a cluster; setup and variables are in [e2e/README.md](e2e/README.md).
+The end-to-end suite runs against a build of your change on a disposable cluster: `make e2e` (`scripts/e2e.sh`) never creates or
+deletes a cluster; setup and variables are in [e2e/README.md](e2e/README.md). If you cannot run it, say so in the pull request and a
+maintainer does.
 
 The backend has Go fuzz tests (`func FuzzXxx` in `fuzz_test.go` next to
 the code that parses untrusted input: manifests, Secret redaction, the
@@ -218,12 +225,7 @@ Report security issues privately, not in a pull request: see
 ## License
 
 KubeBench is licensed under the [GNU General Public License v3.0](LICENSE)
-(`GPL-3.0-only`). By contributing you agree that your contribution is
-licensed under the same terms (inbound = outbound).
-
-## Developer Certificate of Origin
-
-Every commit must carry a `Signed-off-by:` line (`git commit -s`), which
-certifies the [Developer Certificate of Origin 1.1](https://developercertificate.org/):
-you wrote the change or otherwise have the right to submit it under the
-project's license.
+(`GPL-3.0-only`), and so is what you contribute. You keep the copyright in
+your work. There is nothing to sign: opening a pull request means that you
+wrote the change, or otherwise have the right to submit it under this
+license.
