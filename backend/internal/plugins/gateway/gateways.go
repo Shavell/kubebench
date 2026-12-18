@@ -205,7 +205,12 @@ func listGateways(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	list, err := c.Runtime.Dyn.Resource(kinds["gateways"].gvr()).Namespace(ns).List(r.Context(), metav1.ListOptions{})
+	k, ok := kinds["gateways"]
+	if !ok {
+		notServed(w, "gateways")
+		return
+	}
+	list, err := c.Runtime.Dyn.Resource(k.gvr()).Namespace(ns).List(r.Context(), metav1.ListOptions{})
 	if err != nil {
 		plugin.WriteK8sError(w, err)
 		return
@@ -233,7 +238,12 @@ func getGateway(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	obj, err := c.Runtime.Dyn.Resource(kinds["gateways"].gvr()).Namespace(ns).Get(r.Context(), name, metav1.GetOptions{})
+	k, ok := kinds["gateways"]
+	if !ok {
+		notServed(w, "gateways")
+		return
+	}
+	obj, err := c.Runtime.Dyn.Resource(k.gvr()).Namespace(ns).Get(r.Context(), name, metav1.GetOptions{})
 	if err != nil {
 		plugin.WriteK8sError(w, err)
 		return

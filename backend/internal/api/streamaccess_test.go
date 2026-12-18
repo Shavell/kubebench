@@ -69,9 +69,18 @@ func TestTerminalSurvivesAClusterSwitch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := e.store.SetAssignments(e.users["alice"], []store.Assignment{
+		{ClusterID: e.cluster, Role: store.ClusterRoleOperator},
+		{ClusterID: other, Role: store.ClusterRoleOperator},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.store.SetActiveCluster(e.users["alice"], other); err != nil {
 		t.Fatal(err)
 	}
+	// A new handshake from the same page is refused while the first stays open.
+	_, resp, err := dial(t, e, srv, "alice", "ns=default&pod=web-1&container=app", nil)
+	refused(t, resp, err, http.StatusConflict, plugin.CodeConflict)
 	for i := range 5 { // a few pings, answered while reading
 		send(t, conn, fmt.Sprintf(`{"type":"input","data":"still here %d\r"}`, i))
 		readOutput(t, conn, fmt.Sprintf("echo:still here %d", i))
@@ -243,5 +252,57 @@ func TestLogStreamStalledClient(t *testing.T) {
 	case <-done:
 	case <-time.After(20 * time.Second):
 		t.Fatal("a client that stopped reading kept the log stream open")
+	}
+}
+
+func TestStreamAccessAfterExternalSignIn(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("impersonation=%t", enabled), func(t *testing.T) {
+			e := newImpersonationEnv(t)
+			e.enable(t, map[string]any{"enabled": enabled, "groupPrefix": "team:", "sourceExtra": true})
+			e.permit("eve")
+			name := e.addExternal(t, "eve", "ops", "readers")
+			token := e.tokens[name]
+			user, err := e.store.UserBySession(token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := &call{user: user, token: token}
+			req := httptest.NewRequest(http.MethodPost, "/api/exec", nil)
+			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(e.cluster))
+			if err := e.srv.authorize(req, c, accessExec, nil, true); err != nil {
+				t.Fatal(err)
+			}
+			reviews := e.impersonationReviews()
+			account := store.ExternalAccount{Source: user.Source, Subject: "sub-" + name, Role: store.RoleUser,
+				ClusterRoles: map[string]string{c.cluster.Name: store.ClusterRoleOperator}}
+			for _, tc := range []struct {
+				name    string
+				groups  []string
+				changed bool
+			}{
+				{"eve", []string{"readers", "ops", "ops"}, false},
+				{"eve", []string{"ops"}, true},
+				{"renamed", []string{"ops", "readers"}, true},
+			} {
+				account.Username, account.Groups = tc.name, tc.groups
+				if _, err := e.store.SignInExternal(account); err != nil {
+					t.Fatal(err)
+				}
+				for stream, level := range map[streamKind]access{kindWatch: accessRead, kindLogStream: accessRead, kindTerminal: accessExec} {
+					err := e.srv.stillAllowed(c, level)
+					if enabled && tc.changed {
+						if code, _, _ := reason.Of(err); code != reasonImpersonationChanged || !hasCode(err, plugin.CodeConflict) {
+							t.Errorf("%s after sign-in as %s %v: got %v, want impersonation conflict", stream, tc.name, tc.groups, err)
+						}
+					} else if err != nil {
+						t.Errorf("%s: %v", stream, err)
+					}
+				}
+			}
+			if e.impersonationReviews() != reviews {
+				t.Error("heartbeat repeated impersonation reviews")
+			}
+		})
 	}
 }

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/plugin"
@@ -79,7 +81,7 @@ func TestResizePVC(t *testing.T) {
 }
 
 func TestExpandBlocker(t *testing.T) {
-	classes := map[string]bool{"fast": true, "fixed": false}
+	classes := map[string]string{"fast": "", "fixed": blockerNotAllowed}
 	for _, tc := range []struct {
 		pvc  *corev1.PersistentVolumeClaim
 		want string
@@ -93,5 +95,30 @@ func TestExpandBlocker(t *testing.T) {
 		if got := expandBlocker(tc.pvc, classes); got != tc.want {
 			t.Errorf("expandBlocker(%v) = %q, want %q", tc.pvc.Spec.StorageClassName, got, tc.want)
 		}
+	}
+}
+
+func TestResizePVCWithoutListingClasses(t *testing.T) {
+	e := newEnv(t, envOptions{},
+		class("fast", "example.com/storage", true, false),
+		claim("apps", "data", "fast", "1Gi", corev1.ClaimBound),
+	)
+	e.cs.PrependReactor("list", "storageclasses", func(k8stesting.Action) (bool, runtime.Object, error) {
+		t.Error("resize listed StorageClasses")
+		return true, nil, errors.New("listing StorageClasses is forbidden")
+	})
+	rec := e.do(http.MethodPatch, "/pvcs/apps/data/resize", ResizeRequest{Size: "2Gi"})
+	patches := 0
+	for _, a := range e.cs.Actions() {
+		if a.Matches("patch", "persistentvolumeclaims") {
+			patches++
+		}
+	}
+	if patches != 1 {
+		t.Fatalf("got %d patches, want one", patches)
+	}
+	got := decode[PVCSummary](t, expect(t, rec, http.StatusOK, ""))
+	if got.Requested != "2Gi" || got.StorageClass != "fast" || got.ExpandBlocker != "" {
+		t.Fatalf("summary = %+v", got)
 	}
 }

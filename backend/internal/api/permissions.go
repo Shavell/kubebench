@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
@@ -101,10 +103,49 @@ func (s *Server) activeCluster(user *store.User) (*store.Cluster, string, error)
 	return cluster, role, nil
 }
 
+// A pin is a precondition only. Resolve the runtime from the same active
+// cluster record that passed this check, never from the supplied ID.
+func checkExpectedCluster(r *http.Request, cluster *store.Cluster, required bool) error {
+	values := r.Header.Values("X-KubeBench-Cluster")
+	switch r.Pattern {
+	case "GET /api/watch", "GET /api/logs/stream", "GET /api/exec/ws":
+		// URL.Query silently drops malformed escapes, which could turn a
+		// malformed pin into an unpinned read.
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return badRequest(reasonInvalidClusterID, nil)
+		}
+		values = append(values, query["cluster"]...)
+	}
+	if len(values) == 0 {
+		if required {
+			return fail(http.StatusPreconditionRequired, plugin.CodeBadRequest, reasonExpectedCluster, nil)
+		}
+		return nil
+	}
+	if len(values) != 1 {
+		return badRequest(reasonInvalidClusterID, nil)
+	}
+	if values[0] != "none" {
+		id, err := strconv.ParseUint(values[0], 10, 63)
+		if err != nil || id == 0 {
+			return badRequest(reasonInvalidClusterID, nil)
+		}
+		if int64(id) == cluster.ID {
+			return nil
+		}
+	}
+	return fail(http.StatusConflict, plugin.CodeConflict, reasonClusterChanged, reason.Params{"cluster": cluster.Name})
+}
+
 // resolveCluster fills c with the active cluster, the role and the runtime.
-func (s *Server) resolveCluster(c *call) error {
+func (s *Server) resolveCluster(r *http.Request, c *call, required bool) error {
 	cluster, role, err := s.activeCluster(c.user)
 	if err != nil {
+		return err
+	}
+	c.cluster, c.role = cluster, role
+	if err := checkExpectedCluster(r, cluster, required); err != nil {
 		return err
 	}
 	rt, err := s.manager.Runtime(cluster)
@@ -114,7 +155,7 @@ func (s *Server) resolveCluster(c *call) error {
 	if err != nil {
 		return fail(http.StatusServiceUnavailable, plugin.CodeNoCluster, reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()})
 	}
-	c.cluster, c.role, c.rt = cluster, role, rt
+	c.rt = rt
 	return nil
 }
 

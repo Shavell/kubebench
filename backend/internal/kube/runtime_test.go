@@ -197,15 +197,26 @@ func TestRawGet(t *testing.T) {
 	}
 }
 
+func clusterLookup(records ...*store.Cluster) func(int64) (*store.Cluster, error) {
+	return func(id int64) (*store.Cluster, error) {
+		for _, c := range records {
+			if c.ID == id {
+				return c, nil
+			}
+		}
+		return nil, store.ErrNotFound
+	}
+}
+
 func TestManagerRebuildsOnChangedRecord(t *testing.T) {
+	cluster := store.Cluster{ID: 7, Name: "prod", Source: store.SourceKubeconfig}
 	builds := 0
-	m := NewManagerWith(func(c store.Cluster) (*Runtime, error) {
+	m := NewManagerWith(clusterLookup(&cluster), func(c store.Cluster) (*Runtime, error) {
 		builds++
 		rt, _ := testRuntime(t)
 		rt.Cluster = c
 		return rt, nil
 	})
-	cluster := store.Cluster{ID: 7, Name: "prod", Source: store.SourceKubeconfig}
 	first, _ := m.Runtime(&cluster)
 	if again, _ := m.Runtime(&cluster); again != first || builds != 1 {
 		t.Fatalf("an unchanged record must reuse the runtime (builds=%d)", builds)
@@ -225,14 +236,14 @@ func TestManagerRebuildsOnChangedRecord(t *testing.T) {
 // must not cache a new runtime for it: nothing would ever close it, and
 // its sampler would keep using the removed cluster's credentials.
 func TestManagerRefusesRemovedClusters(t *testing.T) {
+	cluster := store.Cluster{ID: 7, Name: "prod", Source: store.SourceKubeconfig}
 	builds := 0
-	m := NewManagerWith(func(c store.Cluster) (*Runtime, error) {
+	m := NewManagerWith(clusterLookup(&cluster), func(c store.Cluster) (*Runtime, error) {
 		builds++
 		rt, _ := testRuntime(t)
 		rt.Cluster = c
 		return rt, nil
 	})
-	cluster := store.Cluster{ID: 7, Name: "prod", Source: store.SourceKubeconfig}
 	if _, err := m.Runtime(&cluster); err != nil {
 		t.Fatal(err)
 	}
@@ -250,12 +261,13 @@ func TestManagerRefusesRemovedClusters(t *testing.T) {
 // may sit in a call to an unreachable cluster); other clusters' requests
 // must not wait for it.
 func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
-	m := NewManagerWith(func(c store.Cluster) (*Runtime, error) {
+	other := store.Cluster{ID: 2, Name: "fine", Source: store.SourceKubeconfig}
+	slow := store.Cluster{ID: 1, Name: "unreachable", Source: store.SourceKubeconfig}
+	m := NewManagerWith(clusterLookup(&slow, &other), func(c store.Cluster) (*Runtime, error) {
 		rt, _ := testRuntime(t)
 		rt.Cluster = c
 		return rt, nil
 	})
-	slow := store.Cluster{ID: 1, Name: "unreachable", Source: store.SourceKubeconfig}
 	rt, err := m.Runtime(&slow)
 	if err != nil {
 		t.Fatal(err)
@@ -287,7 +299,6 @@ func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	other := store.Cluster{ID: 2, Name: "fine", Source: store.SourceKubeconfig}
 	got := make(chan error, 1)
 	go func() {
 		_, err := m.Runtime(&other)
@@ -300,5 +311,43 @@ func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Runtime of another cluster waited for a runtime being closed")
+	}
+}
+
+func TestManagerRejectsLateClusterRecord(t *testing.T) {
+	for _, scenario := range []string{"edited runtime", "dropped runtime", "cold drop"} {
+		t.Run(scenario, func(t *testing.T) {
+			old := store.Cluster{ID: 1, Name: "test", Credentials: "old"}
+			current := old
+			builds := 0
+			m := NewManagerWith(clusterLookup(&current), func(c store.Cluster) (*Runtime, error) {
+				builds++
+				rt, _ := testRuntime(t)
+				rt.Cluster = c
+				return rt, nil
+			})
+			if scenario == "dropped runtime" {
+				if _, err := m.Runtime(&old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			current.Credentials = "new"
+			if scenario == "edited runtime" {
+				if _, err := m.Runtime(&current); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				m.Drop(old.ID)
+			}
+			before := builds
+			late, err := m.Runtime(&old)
+			if late != nil || !errors.Is(err, errClusterChanged) || builds != before {
+				t.Fatalf("late request error = %v (builds %d -> %d)", err, before, builds)
+			}
+			rt, err := m.Runtime(&current)
+			if err != nil || rt.Cluster != current || scenario == "edited runtime" && builds != before {
+				t.Fatalf("current runtime lost: %v", err)
+			}
+		})
 	}
 }

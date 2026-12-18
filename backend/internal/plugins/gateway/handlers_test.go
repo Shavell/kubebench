@@ -196,21 +196,7 @@ func TestGETGateways(t *testing.T) {
 		equal(t, "status", rec.Code, http.StatusBadGateway)
 		equal(t, "error", body[plugin.ErrorBody](t, rec), discoveryDown)
 	})
-	// Detect hides the plugin without Gateways, but the handler can run
-	// before the next check notices CRDs that were removed. Against a
-	// real API server the zero resource lists as empty cluster-wide and
-	// answers 404 in a namespace.
-	t.Run("Gateways not served (today: 200 with no Gateways)", func(t *testing.T) {
-		c := newCluster(t, standardChannel[1:])
-		c.serveZeroResource()
-
-		rec := serve(c, listGateways, "/gateways")
-
-		equal(t, "status", rec.Code, http.StatusOK)
-		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{})
-	})
-	t.Run("503: Gateways not served (bug: lists the zero resource instead)", func(t *testing.T) {
-		t.Skip("bug: listGateways and getGateway use kinds[\"gateways\"] without checking that it is served, so they list the zero resource instead of answering 503 gateway.not_served")
+	t.Run("503: Gateways not served", func(t *testing.T) {
 		c := newCluster(t, standardChannel[1:])
 		c.serveZeroResource()
 

@@ -151,3 +151,36 @@ func TestManifestsRedactSecrets(t *testing.T) {
 		t.Fatalf("dry-run upgrade audit = %+v", h.audit)
 	}
 }
+
+// A chart that ships a VirtualMachine with inline cloud-init shows it with
+// the user and network data redacted, the Secret reference kept.
+func TestRedactManifestCloudInit(t *testing.T) {
+	manifest := `# Source: vm/templates/vm.yaml
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora
+spec:
+  runStrategy: Always
+  template:
+    spec:
+      volumes:
+      - name: cloudinit
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: hunter2
+          networkDataSecretRef:
+            name: net-config
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:40
+`
+	got := redactManifest(manifest)
+	if strings.Contains(got, "hunter2") {
+		t.Fatalf("cloud-init data survived:\n%s", got)
+	}
+	for _, want := range []string{"# Source: vm/templates/vm.yaml\n", "userData: <32 bytes, redacted>", "name: net-config", "fedora:40", "runStrategy: Always"} {
+		contains(t, "redacted manifest", got, want)
+	}
+}

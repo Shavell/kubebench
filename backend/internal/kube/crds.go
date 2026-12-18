@@ -278,6 +278,8 @@ func (r *Runtime) ListCustomResources(ctx context.Context, crdName string, limit
 	}
 	out := []CustomResourceInfo{}
 	for _, item := range items {
+		// Both printer columns and scale paths come from the CRD.
+		redactObject(gvr.GroupResource(), item.Object)
 		extra := map[string]string{}
 		for _, col := range spec.printerColumns {
 			if value, ok := col.value(item.Object); ok {
@@ -297,7 +299,8 @@ func (r *Runtime) ListCustomResources(ctx context.Context, crdName string, limit
 	return out, cut, nil
 }
 
-// GetCustomResourceByKind resolves the CRD by kind and fetches one object.
+// GetCustomResourceByKind resolves the CRD by kind and fetches one object,
+// with credentials redacted (redactObject) like every other read path.
 func (r *Runtime) GetCustomResourceByKind(ctx context.Context, kind, namespace, name string) (*unstructured.Unstructured, error) {
 	crds, err := r.ListCrds(ctx)
 	if err != nil {
@@ -312,10 +315,17 @@ func (r *Runtime) GetCustomResourceByKind(ctx context.Context, kind, namespace, 
 			return nil, err
 		}
 		gvr := schema.GroupVersionResource{Group: spec.group, Version: spec.version, Resource: spec.plural}
+		var obj *unstructured.Unstructured
 		if spec.scope == "Namespaced" && namespace != "" {
-			return r.Dyn.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+			obj, err = r.Dyn.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+		} else {
+			obj, err = r.Dyn.Resource(gvr).Get(ctx, name, metav1.GetOptions{})
 		}
-		return r.Dyn.Resource(gvr).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		redactObject(gvr.GroupResource(), obj.Object)
+		return obj, nil
 	}
 	return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "kind"}, kind)
 }

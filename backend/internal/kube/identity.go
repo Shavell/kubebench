@@ -45,6 +45,8 @@ const (
 var (
 	reasonImpersonationReserved = reason.Define("impersonation.reserved_user",
 		"KubeBench does not impersonate the Kubernetes user \"{{user}}\": names starting with system: belong to the cluster itself")
+	reasonImpersonationUnprintable = reason.Define("impersonation.unprintable_user",
+		"KubeBench does not impersonate the Kubernetes user \"{{user}}\": names must not contain white space or control characters")
 	// ReasonImpersonationPrefix refuses a prefix of the settings.
 	ReasonImpersonationPrefix = reason.Define("impersonation.invalid_prefix",
 		"{{field}} \"{{value}}\" is not a valid prefix: {{detail}}")
@@ -145,8 +147,11 @@ func IdentityFor(settings store.Impersonation, s Subject) (*Identity, error) {
 		prefix = settings.ExternalUserPrefix
 	}
 	id := &Identity{User: prefix + s.Username}
-	if s.Username == "" || strings.HasPrefix(strings.ToLower(id.User), reservedPrefix) || !printableName(id.User) {
+	if s.Username == "" || strings.HasPrefix(strings.ToLower(id.User), reservedPrefix) {
 		return nil, reason.New(reasonImpersonationReserved, reason.Params{"user": id.User})
+	}
+	if !printableName(id.User) {
+		return nil, reason.New(reasonImpersonationUnprintable, reason.Params{"user": id.User})
 	}
 	groups := map[string]bool{}
 	if external {

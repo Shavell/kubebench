@@ -8,6 +8,7 @@ import (
 
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
+	"kubebench/internal/reason"
 	"kubebench/internal/store"
 )
 
@@ -115,6 +116,10 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 	level := a.level()
 	dryRunnable := a&allowDryRun != 0
 	bounded := a.bounded(p)
+	// Use the declared level even for dry runs. Plugins can mutate their
+	// own data with read access (personal notes, for example).
+	requireCluster := level == accessWrite || level == accessExec || level == accessBrowse ||
+		(p != nil && method != http.MethodGet && method != http.MethodHead)
 	if dryRunnable && level != accessWrite && level != accessExec {
 		panic("api: only write and exec routes can allow dry runs: " + pattern)
 	}
@@ -146,10 +151,10 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 		// The router and the handler must agree on what a dry run is: a
 		// misspelt flag would otherwise make a real change. It is refused
 		// once the caller passed the gate of a real change.
-		var dryRunErr error
+		dryRunValid := true
 		if dryRunnable {
 			var dryRun bool
-			dryRun, dryRunErr = flagParam(r.URL.Query(), "dryRun")
+			dryRun, dryRunValid = plugin.QueryBoolFlag(r, "dryRun")
 			if dryRun {
 				effective = accessRead
 			}
@@ -166,12 +171,12 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 				aw.finish()
 			}()
 		}
-		if err := s.authorize(c, effective, p); err != nil {
+		if err := s.authorize(r, c, effective, p, requireCluster); err != nil {
 			writeErr(w, err)
 			return
 		}
-		if dryRunErr != nil {
-			writeErr(w, dryRunErr)
+		if !dryRunValid {
+			writeErr(w, badRequest(reason.FieldBoolean, reason.Params{"field": "dryRun"}))
 			return
 		}
 		if err := c.audit.recordable(); err != nil {
@@ -210,7 +215,7 @@ func (s *Server) authenticate(r *http.Request, c *call) error {
 // cluster, fills in c's cluster, role and runtime. Every denial happens
 // here, before the handler runs, so a denied request never reaches the
 // cluster.
-func (s *Server) authorize(c *call, level access, p plugin.Plugin) error {
+func (s *Server) authorize(r *http.Request, c *call, level access, p plugin.Plugin, requireCluster bool) error {
 	if level >= accessRead && c.user.MustChangePassword {
 		return fail(http.StatusForbidden, plugin.CodePasswordChangeRequired, reasonPasswordChange, nil)
 	}
@@ -224,7 +229,7 @@ func (s *Server) authorize(c *call, level access, p plugin.Plugin) error {
 	} else if level == accessAuthed || level == accessAdmin {
 		return nil // KubeBench's own state; no cluster involved
 	}
-	if err := s.resolveCluster(c); err != nil {
+	if err := s.resolveCluster(r, c, requireCluster); err != nil {
 		return err
 	}
 	if level == accessWrite || level == accessExec {

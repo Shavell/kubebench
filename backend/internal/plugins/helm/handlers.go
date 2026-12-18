@@ -31,6 +31,13 @@ func releaseRef(r *http.Request) (namespace, name string, err error) {
 	return namespace, name, nil
 }
 
+func booleanParam(r *http.Request, key string) (bool, error) {
+	if value, valid := plugin.QueryBoolFlag(r, key); valid {
+		return value, nil
+	}
+	return false, badRequest(reason.FieldBoolean, reason.Params{"field": key})
+}
+
 // revisionParam is the revision query parameter; absent means 0, the latest.
 func revisionParam(r *http.Request) (int, error) {
 	raw := r.URL.Query().Get("revision")
@@ -109,6 +116,11 @@ func (p *Plugin) handleGetRelease(w http.ResponseWriter, r *http.Request, c *plu
 }
 
 func (p *Plugin) handleReleaseValues(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
+	all, err := booleanParam(r, "all")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	ns, name, err := releaseRef(r)
 	if err != nil {
 		writeError(w, err)
@@ -124,7 +136,7 @@ func (p *Plugin) handleReleaseValues(w http.ResponseWriter, r *http.Request, c *
 		writeError(w, err)
 		return
 	}
-	text, err := releaseValues(cfg, name, revision, r.URL.Query().Get("all") == "true")
+	text, err := releaseValues(cfg, name, revision, all)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -192,6 +204,11 @@ func (p *Plugin) handleRollback(w http.ResponseWriter, r *http.Request, c *plugi
 }
 
 func (p *Plugin) handleUninstall(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
+	keepHistory, err := booleanParam(r, "keepHistory")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	ns, name, err := releaseRef(r)
 	if err != nil {
 		writeError(w, err)
@@ -202,7 +219,7 @@ func (p *Plugin) handleUninstall(w http.ResponseWriter, r *http.Request, c *plug
 		writeError(w, err)
 		return
 	}
-	res, err := uninstall(cfg, name, r.URL.Query().Get("keepHistory") == "true")
+	res, err := uninstall(cfg, name, keepHistory)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -215,6 +232,11 @@ func (p *Plugin) handleUninstall(w http.ResponseWriter, r *http.Request, c *plug
 }
 
 func (p *Plugin) handleInstall(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
+	dryRun, err := booleanParam(r, "dryRun")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	var in InstallRequest
 	if err := decodeJSON(w, r, &in); err != nil {
 		writeError(w, err)
@@ -223,7 +245,7 @@ func (p *Plugin) handleInstall(w http.ResponseWriter, r *http.Request, c *plugin
 	// Either flag asks for a dry run. Dry runs need write and are audited
 	// like the install itself: template lookups read the cluster with
 	// KubeBench's credential (§7.4).
-	in.DryRun = in.DryRun || plugin.IsDryRun(r)
+	in.DryRun = in.DryRun || dryRun
 	if err := in.validate(); err != nil {
 		writeError(w, err)
 		return
@@ -252,6 +274,11 @@ func (p *Plugin) handleInstall(w http.ResponseWriter, r *http.Request, c *plugin
 }
 
 func (p *Plugin) handleUpgrade(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
+	dryRun, err := booleanParam(r, "dryRun")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	ns, name, err := releaseRef(r)
 	if err != nil {
 		writeError(w, err)
@@ -262,7 +289,7 @@ func (p *Plugin) handleUpgrade(w http.ResponseWriter, r *http.Request, c *plugin
 		writeError(w, err)
 		return
 	}
-	in.DryRun = in.DryRun || plugin.IsDryRun(r)
+	in.DryRun = in.DryRun || dryRun
 	detail := map[string]any{"chart": "(current)", "reuseValues": in.ReuseValues}
 	if in.DryRun {
 		detail["dryRun"] = true

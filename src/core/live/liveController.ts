@@ -1,5 +1,6 @@
 import { reasonText } from '@/core/reasons'
 import { errorMessage, type ApiError } from '@/data/apiClient'
+import { clusterPin } from '@/data/clusterPin'
 import { getWatchedTopics, onWatchedTopicsChange, refreshData, refreshTopics } from '@/data/invalidation'
 import type { LiveProvider } from '@/data/providers'
 import type { WatchStream } from '@/data/streams'
@@ -93,6 +94,7 @@ export function startLiveUpdates(live: LiveProvider): () => void {
   }
 
   const open = (topics: readonly string[]) => {
+    if (clusterPin.changedTo() !== null) return
     const conn: Connection = { topics, stream: null, opened: false, statuses: new Map() }
     if (current) {
       close(next)

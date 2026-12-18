@@ -96,4 +96,55 @@ describe('invalidation pacing', () => {
     assert.equal(q.runs.length, 1)
     q.handle.unregister()
   })
+
+  it('reads once on showing after a waiting refresh was dropped by hiding', () => {
+    const q = query()
+    refreshTopics(PODS) // runs at once
+    refreshTopics(PODS) // within a burst: runs, the next one waits
+    refreshTopics(PODS) // waits on a timer
+    assert.equal(q.runs.length, 2)
+    q.handle.setActive(false)
+    mock.timers.tick(30_000)
+    assert.equal(q.runs.length, 2)
+    q.handle.setActive(true)
+    assert.equal(q.runs.length, 3, 'the dropped refresh is read when shown')
+    q.handle.unregister()
+  })
+
+  it('reads once on showing after the document was hidden while a refresh waited', () => {
+    const doc = globalThis as { document?: unknown }
+    const q = query()
+    refreshTopics(PODS)
+    refreshTopics(PODS)
+    refreshTopics(PODS) // waits on a timer
+    assert.equal(q.runs.length, 2)
+    doc.document = { visibilityState: 'hidden' }
+    try {
+      mock.timers.tick(30_000)
+      assert.equal(q.runs.length, 2)
+      doc.document = { visibilityState: 'visible' }
+      q.handle.setActive(false)
+      q.handle.setActive(true)
+      assert.equal(q.runs.length, 3)
+    } finally {
+      delete doc.document
+      q.handle.unregister()
+    }
+  })
+
+  it('does not start a second read when shown while one is running', () => {
+    const q = query(3_000)
+    q.handle.setActive(false)
+    refreshTopics(PODS) // stale
+    q.handle.setActive(true) // starts a read
+    assert.equal(q.runs.length, 1)
+    q.handle.setActive(false)
+    refreshTopics(PODS)
+    q.handle.setActive(true) // a read is running
+    assert.equal(q.runs.length, 1)
+    mock.timers.tick(3_000)
+    mock.timers.tick(MAX_GAP_MS)
+    assert.equal(q.runs.length, 2, 'one more read after the first ended')
+    q.handle.unregister()
+  })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { usePermission } from '@/core/permissions'
 import { useLayoutStore } from '@/core/store/layoutStore'
+import { useTabSession } from '@/core/store/tabSessions'
 import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
 import type { ObjectRef } from '@/data/types'
 import { Button } from '@/shared/Button'
@@ -14,9 +15,9 @@ import { Toolbar } from '@/shared/Toolbar'
 import { Unavailable } from '@/shared/Unavailable'
 import { ApplyResults } from './ApplyResults'
 import { outcomeFailed, summarize, useApplyRunner, type ApplyOutcome } from './applyRunner'
+import { afterApply } from './applyFinish'
 import { DiscardDialog } from './DiscardDialog'
 import { useEditorTranslation } from './i18n'
-import { useTabSession } from './tabSessions'
 import './editor.css'
 
 type Mode = 'view' | 'edit' | 'review'
@@ -50,10 +51,10 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
   const { cluster } = useProviders()
   const write = usePermission('write')
   const setTabDirty = useLayoutStore((s) => s.setTabDirty)
-  const [session, update] = useTabSession(tabId, newSession)
+  const { session, update, busy, start } = useTabSession<YamlSession, 'load' | 'dryRun' | 'apply'>(tabId, newSession)
   const { mode, neat, base, baseVersion, draft, rebased, outcome } = session
-  const { busy, runEdit } = useApplyRunner()
-  const [starting, setStarting] = useState(false)
+  const { runEdit } = useApplyRunner()
+  const starting = busy === 'load'
   const [discarding, setDiscarding] = useState(false)
   const [reloading, setReloading] = useState(false)
 
@@ -67,20 +68,22 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
   const isSecret = target.apiVersion === 'v1' && target.kind === 'Secret'
 
   const startEditing = async () => {
-    setStarting(true)
+    const operation = start('load')
+    if (!operation) return
     try {
       const doc = await cluster.getYamlDocument(target, { neat: true })
-      update({ mode: 'edit', base: doc.yaml, baseVersion: doc.resourceVersion, draft: doc.yaml, rebased: false, outcome: null })
+      operation.finish({ mode: 'edit', base: doc.yaml, baseVersion: doc.resourceVersion, draft: doc.yaml, rebased: false, outcome: null })
     } catch (err) {
-      notify.error(err)
-    } finally {
-      setStarting(false)
+      if (operation.finish()) notify.error(err)
     }
   }
 
   const stopEditing = () => update({ mode: 'view', base: '', baseVersion: undefined, draft: '', rebased: false, outcome: null })
 
-  const dryRun = async () => update({ outcome: await runEdit(target, base, draft, true, baseVersion) })
+  const dryRun = async () => {
+    const operation = start('dryRun')
+    if (operation) operation.finish({ outcome: await runEdit(target, base, draft, true, baseVersion) })
+  }
 
   /**
    * After an edit was refused because the object changed on the server:
@@ -88,10 +91,11 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
    * against that version) or discarding it.
    */
   const rebase = async (keepDraft: boolean) => {
-    setStarting(true)
+    const operation = start('load')
+    if (!operation) return
     try {
       const doc = await cluster.getYamlDocument(target, { neat: true })
-      update({
+      const updated = operation.finish({
         mode: keepDraft ? 'review' : 'edit',
         base: doc.yaml,
         baseVersion: doc.resourceVersion,
@@ -99,23 +103,45 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
         rebased: keepDraft,
         outcome: null,
       })
-      refreshData()
+      if (updated) refreshData()
     } catch (err) {
-      notify.error(err)
-    } finally {
-      setStarting(false)
+      if (operation.finish()) notify.error(err)
     }
   }
 
   const apply = async () => {
+    const sent = draft
+    const operation = start('apply')
+    if (!operation) return
     const result = await runEdit(target, base, draft, false, baseVersion)
-    if (outcomeFailed(result)) {
-      update({ outcome: result })
+    const finish = afterApply(sent, operation.read(), outcomeFailed(result))
+    if (finish === 'ignore') return
+    if (finish === 'failed') {
+      operation.finish({ outcome: result })
       return
     }
     notify.success(t('yaml.applied', { name: target.name }), { detail: summarize(result.results, false) })
-    update({ mode: 'view', base: '', baseVersion: undefined, draft: '', rebased: false, outcome: result })
+    if (finish === 'close') {
+      operation.finish({ mode: 'view', base: '', baseVersion: undefined, draft: '', rebased: false, outcome: result })
+      return
+    }
+    // The text changed after it was sent: keep it, as changes against the object as it is now.
+    try {
+      const doc = await cluster.getYamlDocument(target, { neat: true })
+      const updated = operation.finish({
+        mode: 'review',
+        base: doc.yaml,
+        baseVersion: doc.resourceVersion,
+        rebased: true,
+        outcome: null,
+      })
+      if (updated) refreshData()
+    } catch (err) {
+      if (operation.finish()) notify.error(err)
+    }
   }
+
+  const locked = busy !== null
 
   const shownText = editing ? draft : (live.data ?? '')
   const title = target.namespace ? `${target.kind} · ${target.namespace} / ${target.name}` : `${target.kind} · ${target.name}`
@@ -150,15 +176,15 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
       )}
       {editing && (
         <>
-          <Button variant="secondary" onClick={() => (dirty ? setDiscarding(true) : stopEditing())} disabled={busy !== null}>
+          <Button variant="secondary" onClick={() => (dirty ? setDiscarding(true) : stopEditing())} disabled={locked}>
             {t('yaml.cancel')}
           </Button>
           {mode === 'review' && (
-            <Button variant="secondary" icon="arrow-left" onClick={() => update({ mode: 'edit' })}>
+            <Button variant="secondary" icon="arrow-left" disabled={locked} onClick={() => update({ mode: 'edit' })}>
               {t('yaml.backToEdit')}
             </Button>
           )}
-          <Button variant="secondary" icon="beaker" busy={busy === 'dryRun'} disabled={busy !== null} onClick={dryRun}>
+          <Button variant="secondary" icon="beaker" busy={busy === 'dryRun'} disabled={locked} onClick={dryRun}>
             {t('yaml.dryRun')}
           </Button>
           {mode === 'edit' ? (
@@ -174,7 +200,7 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
             <Button
               icon="cloud-upload"
               busy={busy === 'apply'}
-              disabled={!write.allowed || busy !== null}
+              disabled={!write.allowed || locked}
               title={write.reason ?? undefined}
               onClick={() => void apply()}
             >
@@ -196,7 +222,7 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
         <DiffEditor
           original={base}
           modified={draft}
-          readOnly={false}
+          readOnly={locked}
           onChange={(text) => update({ draft: text })}
           originalTitle={t('yaml.live')}
           modifiedTitle={t('yaml.edited')}
@@ -236,7 +262,7 @@ export function ResourceYamlEditor({ tabId, target }: { tabId: string; target: O
         <ApplyResults
           outcome={outcome}
           onChanged={
-            editing ? { review: () => void rebase(true), reload: () => (dirty ? setReloading(true) : void rebase(false)), busy: starting } : undefined
+            editing ? { review: () => void rebase(true), reload: () => (dirty ? setReloading(true) : void rebase(false)), busy: locked } : undefined
           }
           onDismiss={() => update({ outcome: null })}
         />

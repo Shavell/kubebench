@@ -198,8 +198,8 @@
   "detail": {
     "loading": "{{name}} yükleniyor…",
     "loadFailed": "{{name}} yüklenemedi",
-    "podGone": "{{name}} Pod'u artık mevcut değil",
-    "podGoneHint": "Silinmiş olabilir",
+    "gone": "{{kind}} {{name}} artık mevcut değil",
+    "goneHint": "Silinmiş olabilir",
     "unknownKind": "Bilinmeyen kaynak türü: {{kind}}",
     "serviceActive": "Aktif",
     "utilization": "Kullanım · son {{minutes}} dk",

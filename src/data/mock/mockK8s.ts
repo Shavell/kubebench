@@ -5,12 +5,14 @@ import { delay, delayReject } from './delay'
 import { deployments, namespaces, nodes, pods, services } from './mockCluster'
 import { genericMock } from './mockGeneric'
 import { deploymentObject, podObject, serviceObject } from './mockK8sObjects'
+import { passthroughRefusal } from './passthroughRules'
 
 /**
  * Mock for the read-only Kubernetes passthrough (GET /api/k8s/<path>).
  * Answers the common core list paths with Kubernetes-shaped lists built
  * from the mock dataset; anything else is a 404, like an unknown path on
- * a real API server. Secrets are refused, as by the backend.
+ * a real API server. Secrets, the other kinds that can hold credentials
+ * and the subresources that do not read are refused, as by the backend.
  */
 
 interface ListShape {
@@ -84,12 +86,11 @@ export function mockK8sGet<T>(rawPath: string): Promise<T> {
   if (path === '/version') {
     return delay({ major: '1', minor: '30', gitVersion: 'v1.30.2' } as T)
   }
+  const refused = passthroughRefusal(path)
+  if (refused) return delayReject(reasonError(403, 'forbidden', refused.reason, refused.params))
   const match = PATH.exec(path)
   if (!match) return delayReject(notFound(path))
   const [, coreVersion, groupVersion, namespace, resource] = match
-  if (resource === 'secrets') {
-    return delayReject(reasonError(403, 'forbidden', 'passthrough.no_secrets'))
-  }
   const shape = RESOURCES[`${coreVersion ?? groupVersion}/${resource}`]
   if (!shape || (namespace && !shape.namespaced)) return delayReject(notFound(path))
   const items = shape.items().filter((o) => !namespace || o.metadata?.namespace === namespace)

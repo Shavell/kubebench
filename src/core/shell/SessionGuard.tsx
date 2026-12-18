@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
-import { onSessionLost, type ApiErrorCode } from '@/data/apiClient'
+import { reasonText } from '@/core/reasons'
+import { clusterPin } from '@/data/clusterPin'
+import { dataMode, dataModeFromInfo, setDataMode } from '@/data/mode'
+import { refreshData, useProviders } from '@/data/DataContext'
+import { errorMessage, isApiError, onSessionLost, type ApiErrorCode } from '@/data/apiClient'
 import { Button } from '@/shared/Button'
 import { Dialog } from '@/shared/Dialog'
 
@@ -13,11 +17,12 @@ import { Dialog } from '@/shared/Dialog'
  */
 export function SessionGuard() {
   const { t } = useTranslation(PLATFORM_NS)
+  const changedTo = useSyncExternalStore(clusterPin.subscribe, clusterPin.changedTo)
   const [lost, setLost] = useState<ApiErrorCode | null>(null)
 
   useEffect(() => onSessionLost((code) => setLost((current) => current ?? code)), [])
 
-  if (!lost) return null
+  if (!lost) return changedTo === null ? null : <ClusterChanged name={changedTo} />
   const passwordChange = lost === 'password_change_required'
   return (
     <Dialog
@@ -39,5 +44,67 @@ export function SessionGuard() {
         </>
       }
     />
+  )
+}
+
+function ClusterChanged({ name }: { name: string }) {
+  const { t } = useTranslation(PLATFORM_NS)
+  const { inventory, session, updateCapabilities } = useProviders()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [gone, setGone] = useState(false)
+  const id = clusterPin.id()
+
+  const switchBack = async () => {
+    if (id == null) return
+    setBusy(true)
+    setError('')
+    try {
+      await inventory.activateCluster(id)
+      // Another window could switch again before the session is refreshed.
+      const info = await session.info()
+      if (!info.cluster) {
+        setGone(true)
+        return
+      }
+      if (info.cluster.id !== id) {
+        clusterPin.changed(info.cluster.name)
+        return
+      }
+      if (dataMode.mode === 'live') updateCapabilities?.(info.capabilities)
+      setDataMode(dataModeFromInfo(dataMode.mode, info))
+      clusterPin.restored()
+      refreshData()
+    } catch (err) {
+      if (isApiError(err) && err.status === 404) setGone(true)
+      else setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      role="alertdialog"
+      size="small"
+      title={t('session.clusterChanged')}
+      description={reasonText('cluster.changed', { cluster: name }, name)}
+      busy={busy}
+      footer={
+        <>
+          {id != null && !gone && (
+            <Button variant="secondary" disabled={busy} onClick={switchBack}>
+              {t('session.switchBack')}
+            </Button>
+          )}
+          <Button disabled={busy} onClick={() => window.location.reload()} data-autofocus="">
+            {t('session.reload')}
+          </Button>
+        </>
+      }
+    >
+      {(gone || error) && <p role="alert">{gone ? t('session.clusterGone') : error}</p>}
+    </Dialog>
   )
 }

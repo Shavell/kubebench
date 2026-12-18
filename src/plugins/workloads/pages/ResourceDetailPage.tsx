@@ -14,6 +14,7 @@ import { DetailRow, DetailSection } from './detail/DetailBits'
 import { PodDetail } from './detail/PodDetail'
 import { NodeDetail } from './detail/NodeDetail'
 import { DeploymentDetail } from './detail/DeploymentDetail'
+import { detailState } from './detailState'
 import '@/shared/tabPage.css'
 
 /** A kind's detail page, with the dialogs its toolbar and menus open. */
@@ -59,38 +60,38 @@ function ResourceDetail({ tab }: { tab: TabDescriptor }) {
     scope('Service', 'services'),
   )
 
-  /** Shown until the object turns up: why its list failed, else a loading line. */
-  const pending = (query: QueryState<unknown>) =>
-    query.error ? (
+  /** Shown until the object turns up: why its list failed, a loading line, or that it no longer exists. */
+  const pending = (query: QueryState<unknown>, found: boolean) => {
+    const state = detailState(query, found)
+    if (state === 'gone') return <EmptyState icon="trash" title={t('detail.gone', { kind, name })} hint={t('detail.goneHint')} />
+    return state === 'failed' ? (
       <Unavailable code={query.errorCode} reasonCode={query.errorReason} reason={query.error} title={t('detail.loadFailed', { name })} />
     ) : (
       <div className="page-loading">{t('detail.loading', { name })}</div>
     )
+  }
 
   if (kind === 'Pod') {
     const pod = pods.data?.find((p) => p.namespace === namespace && p.name === name)
-    if (!pod) {
-      if (pods.error || pods.loading || !pods.data) return pending(pods)
-      return <EmptyState icon="trash" title={t('detail.podGone', { name })} hint={t('detail.podGoneHint')} />
-    }
+    if (!pod) return pending(pods, false)
     return <PodDetail pod={pod} tabId={tab.id} />
   }
 
   if (kind === 'Node') {
     const node = nodes.data?.find((n) => n.name === name)
-    if (!node) return pending(nodes)
+    if (!node) return pending(nodes, false)
     return <NodeDetail node={node} onDeleted={closeThisTab} />
   }
 
   if (kind === 'Deployment') {
     const d = deployments.data?.find((x) => x.namespace === namespace && x.name === name)
-    if (!d) return pending(deployments)
+    if (!d) return pending(deployments, false)
     return <DeploymentDetail deployment={d} onDeleted={closeThisTab} />
   }
 
   if (kind === 'Service') {
     const s = services.data?.find((x) => x.namespace === namespace && x.name === name)
-    if (!s) return pending(services)
+    if (!s) return pending(services, false)
     const resource = { kind: 'Service', apiVersion: 'v1', namespace: s.namespace, name: s.name }
     return (
       <div className="page">

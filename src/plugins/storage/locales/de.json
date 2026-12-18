@@ -154,6 +154,7 @@
       "not_bound": "Nur ein gebundener (Bound) Claim kann erweitert werden",
       "no_class": "Der Claim hat keine StorageClass und kann daher nicht erweitert werden",
       "class_missing": "Die StorageClass des Claims existiert nicht",
+      "class_unreadable": "Sie dürfen die StorageClass des Claims nicht lesen",
       "not_allowed": "Die StorageClass setzt allowVolumeExpansion nicht"
     }
   },

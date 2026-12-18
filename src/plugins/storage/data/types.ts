@@ -34,7 +34,7 @@ export interface StorageOverview {
 }
 
 /** Why a claim cannot be expanded; '' when it can. */
-export type ExpandBlocker = '' | 'not_bound' | 'no_class' | 'class_missing' | 'not_allowed'
+export type ExpandBlocker = '' | 'not_bound' | 'no_class' | 'class_missing' | 'class_unreadable' | 'not_allowed'
 
 export interface DataSourceRef {
   kind: 'PersistentVolumeClaim' | 'VolumeSnapshot'

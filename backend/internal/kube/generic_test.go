@@ -67,6 +67,37 @@ func TestSecretValuesAreRedactedOnEveryReadPath(t *testing.T) {
 	}
 }
 
+func TestListGenericDropsManagedFields(t *testing.T) {
+	secret := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]any{
+			"name":          "db",
+			"namespace":     "shop",
+			"managedFields": []any{map[string]any{"manager": "kubectl"}},
+		},
+	}}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{Catalog["secrets"].GVR: "SecretList"}, secret)
+	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, fake.NewClientset(), dyn)
+
+	list, _, err := rt.ListGeneric(context.Background(), "secrets", "shop", 0)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListGeneric = %v, %v", list, err)
+	}
+	if _, ok := list[0]["managedFields"]; ok {
+		t.Errorf("ListGeneric added top-level managedFields: %v", list[0])
+	}
+	if meta, _ := list[0]["metadata"].(map[string]any); meta != nil {
+		if _, ok := meta["managedFields"]; ok {
+			t.Errorf("ListGeneric kept metadata.managedFields: %v", meta)
+		}
+	}
+	if got := asJSON(t, list); strings.Contains(got, "managedFields") {
+		t.Errorf("ListGeneric JSON still mentions managedFields: %s", got)
+	}
+}
+
 func asJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

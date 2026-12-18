@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react'
 import { LiveUpdates } from '@/core/live/LiveUpdates'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { UpdatesDialogs } from '@/core/updates/UpdatesDialogs'
+import { clusterPin } from '@/data/clusterPin'
 import { QueryActivityContext } from '@/data/DataContext'
 import { ContextMenuHost } from '@/shared/ContextMenuHost'
 import { Toaster } from '@/shared/Toaster'
@@ -19,6 +21,7 @@ import { WorkbenchDialogs } from './WorkbenchDialogs'
 import './Shell.css'
 
 export function Shell() {
+  const changedTo = useSyncExternalStore(clusterPin.subscribe, clusterPin.changedTo)
   const sidebarCollapsed = useLayoutStore((s) => s.sidebarCollapsed)
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth)
   const panelVisible = useLayoutStore((s) => s.panelVisible)
@@ -59,12 +62,12 @@ export function Shell() {
       </div>
       <StatusBar />
       <CommandPalette />
-      <ContextMenuHost />
+      {changedTo === null && <ContextMenuHost />}
       <WorkbenchDialogs />
       <UpdatesDialogs />
       <TabCloseGuard />
       <SessionGuard />
-      <Toaster />
+      {changedTo === null && <Toaster />}
       {/* Live updates and the auto-refresh timer (design §7.10). */}
       <LiveUpdates />
     </div>

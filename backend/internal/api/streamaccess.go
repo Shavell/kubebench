@@ -3,8 +3,10 @@ package api
 import (
 	"errors"
 	"net/http"
+	"reflect"
 	"sync"
 
+	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
 	"kubebench/internal/store"
@@ -59,7 +61,17 @@ func (s *Server) stillAllowed(c *call, level access) error {
 	}
 	// A stream keeps the identity it was opened as (§7.20): once that is
 	// no longer whom the user's requests would be sent as, it ends.
-	if impersonationChanged(c.cluster.Impersonation, c.role, cluster.Impersonation, role) {
+	changed := impersonationChanged(c.cluster.Impersonation, c.role, cluster.Impersonation, role)
+	if !changed && cluster.Impersonation.Enabled {
+		subject, err := s.impersonationSubject(user, role)
+		if err != nil {
+			return err
+		}
+		// IdentityFor sorts and deduplicates groups before comparison.
+		current, err := kube.IdentityFor(cluster.Impersonation, subject)
+		changed = err != nil || !reflect.DeepEqual(c.identity, current)
+	}
+	if changed {
 		return fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
 	}
 	if level == accessWrite || level == accessExec {

@@ -1,6 +1,7 @@
 import { reasonMessageText } from '@/core/reasons'
 import type { ReasonParams } from '../types'
-import { apiUrl } from '../apiClient'
+import { streamUrl } from '../apiClient'
+import { fetchServerInfo } from './info'
 import type { TerminalConnection, TerminalHandlers, TerminalTarget } from '../streams'
 
 /**
@@ -24,7 +25,7 @@ const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff
  */
 export function openTerminal(target: TerminalTarget, handlers: TerminalHandlers): TerminalConnection {
   const url = new URL(
-    apiUrl('/exec/ws', {
+    streamUrl('/exec/ws', {
       ns: target.namespace,
       pod: target.pod,
       container: target.container,
@@ -60,7 +61,11 @@ export function openTerminal(target: TerminalTarget, handlers: TerminalHandlers)
     }
   }
   socket.onclose = () => {
-    if (!cancelled) handlers.onClose({ opened })
+    if (cancelled) return
+    // Browsers hide handshake refusals. Check the session once, without
+    // replaying an exec request.
+    if (!opened) void fetchServerInfo().catch(() => {})
+    handlers.onClose({ opened })
   }
 
   const send = (message: object) => {

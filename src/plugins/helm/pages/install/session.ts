@@ -1,10 +1,13 @@
-import type { HelmChartInfo, HelmChartRef, HelmInstallResult, HelmUpload } from '../../data'
+import type { HelmChartInfo, HelmChartRef, HelmInstallRequest, HelmInstallResult, HelmUpload } from '../../data'
+import type { Preview } from '../../previews'
 
 export type InstallStep = 'chart' | 'values' | 'review'
 export type ChartSource = 'repo' | 'oci' | 'upload'
 
-/** The install wizard's state, kept while its tab is open (see sessions.ts). */
+/** The install wizard's state, kept while its tab is open. */
 export interface InstallSession {
+  failure: unknown
+  view: 'manifest' | 'notes'
   step: InstallStep
   source: ChartSource
   /** Chart search of the repository source. */
@@ -24,11 +27,25 @@ export interface InstallSession {
   name: string
   namespace: string
   createNamespace: boolean
-  /** The last dry run, for the current inputs (any change clears it). */
-  result: HelmInstallResult | null
+  /**
+   * The last dry run with the inputs it was made for; shown and accepted
+   * only while they equal the current inputs (see `installInputs`).
+   */
+  preview: Preview<InstallInputs, HelmInstallResult> | null
+}
+
+/** What an install is made of: the dry run and the real install send exactly these. */
+export type InstallInputs = Omit<HelmInstallRequest, 'dryRun'>
+
+/** The inputs of the wizard as they stand; null while no chart is loaded. */
+export function installInputs(s: InstallSession): InstallInputs | null {
+  if (!s.chart) return null
+  return { name: s.name, namespace: s.namespace, createNamespace: s.createNamespace, chart: s.chart, values: s.values }
 }
 
 export const initialSession = (namespace: string): InstallSession => ({
+  failure: null,
+  view: 'manifest',
   step: 'chart',
   source: 'repo',
   query: '',
@@ -43,7 +60,7 @@ export const initialSession = (namespace: string): InstallSession => ({
   name: '',
   namespace,
   createNamespace: false,
-  result: null,
+  preview: null,
 })
 
 /** The chart the chart step names, or null while it names none. */

@@ -40,6 +40,7 @@
     "no_history_entry": "Die Anwendung hat keinen Verlaufseintrag {{id}}",
     "not_installed": "Argo CD ist nicht installiert: Der Cluster stellt {{groupVersion}} nicht bereit",
     "operation_running": "Auf der Anwendung {{namespace}}/{{name}} läuft bereits ein anderer Vorgang; warten Sie, bis er abgeschlossen ist",
+    "empty_resources": "Wählen Sie für eine selektive Synchronisierung mindestens eine Ressource aus",
     "resource_kind_name": "Jede ausgewählte Ressource braucht einen Kind und einen Namen",
     "rollback_auto_sync": "Ein Rollback ist bei aktivierter automatischer Synchronisierung nicht möglich; deaktivieren Sie sie zuerst",
     "several_json_values": "Ungültiger Anfrageinhalt: mehr als ein JSON-Wert"
@@ -94,6 +95,9 @@
     "access_revoked": "Sie haben keinen Zugriff mehr auf den Cluster \"{{cluster}}\"; wählen Sie einen anderen",
     "active_removed": "Der aktive Cluster wurde entfernt; wählen Sie einen anderen",
     "gone": "Der Cluster wurde entfernt",
+    "changed": "Der aktive Cluster wurde in einem anderen Fenster auf {{cluster}} geändert.",
+    "expected_required": "Der Header X-KubeBench-Cluster ist erforderlich.",
+    "invalid_expected": "Die erwartete Cluster-ID muss eine einzelne positive Ganzzahl sein.",
     "none_active": "Kein Cluster ist aktiv; wählen Sie einen in der Cluster-Ansicht",
     "none_added": "Es wurde noch kein Cluster hinzugefügt; fügen Sie einen in der Cluster-Ansicht hinzu",
     "none_assigned": "Ihnen ist kein Cluster zugewiesen; wenden Sie sich an einen Administrator",
@@ -222,7 +226,8 @@
     "invalid_prefix": "{{field}} \"{{value}}\" ist kein gültiges Präfix: {{detail}}",
     "invalid_settings": "Ungültige Impersonation-Einstellungen: {{detail}}",
     "not_permitted": "Für Cluster {{cluster}} ist Impersonation aktiviert, aber seine gespeicherte Anmeldung darf {{resource}} \"{{name}}\" nicht imitieren; erteilen Sie ihr das Verb impersonate auf {{resource}}",
-    "reserved_user": "KubeBench imitiert den Kubernetes-Benutzer \"{{user}}\" nicht: Namen, die mit system: beginnen, gehören dem Cluster selbst"
+    "reserved_user": "KubeBench imitiert den Kubernetes-Benutzer \"{{user}}\" nicht: Namen, die mit system: beginnen, gehören dem Cluster selbst",
+    "unprintable_user": "KubeBench imitiert den Kubernetes-Benutzer \"{{user}}\" nicht: Namen dürfen keine Leerzeichen oder Steuerzeichen enthalten"
   },
   "kubernetes": {
     "forbidden": "{{detail}}",
@@ -320,6 +325,7 @@
     "version_required": "{{field}}: muss die Version nennen, auf der die Bearbeitung beruht"
   },
   "passthrough": {
+    "credentials": "{{resource}} kann Zugangsdaten enthalten und ist nicht über /api/k8s lesbar. Verwenden Sie für ein einzelnes Objekt /api/yaml mit apiVersion, kind, ns und name",
     "invalid_path": "Ungültiger Pfad \"{{path}}\"",
     "no_follow": "Verfolgte Logs werden nicht weitergeleitet; verwenden Sie den Log-Stream",
     "no_secrets": "Secrets können nicht über /api/k8s gelesen werden; verwenden Sie /api/resource",

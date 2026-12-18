@@ -25,8 +25,8 @@ export function createApiInventory(): InventoryProvider {
     removeCluster: async (name) => {
       await apiDelete('/clusters', { name })
     },
-    activateCluster: async (name) => {
-      await apiPost('/clusters/activate', undefined, { name })
+    activateCluster: async (target) => {
+      await apiPost('/clusters/activate', undefined, typeof target === 'number' ? { id: target } : { name: target })
     },
     updateCluster: async (id, update) => {
       await apiPatch(`/clusters/${id}`, update)

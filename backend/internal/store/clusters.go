@@ -187,7 +187,12 @@ type ClusterUpdate struct {
 	AllowedNamespaces *[]string
 	// Impersonation replaces the impersonation settings (§7.20).
 	Impersonation *Impersonation
+	// ExpectedImpersonation guards a partial edit merged with earlier settings.
+	ExpectedImpersonation *Impersonation
 }
+
+// ErrImpersonationChanged reports a concurrent edit during a partial update.
+var ErrImpersonationChanged = errors.New("the impersonation settings changed")
 
 func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
 	var sets []string
@@ -218,7 +223,17 @@ func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
 		_, err := s.GetCluster(id)
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE clusters SET `+strings.Join(sets, ", ")+` WHERE id = ?`, append(args, id)...)
+	query := `UPDATE clusters SET ` + strings.Join(sets, ", ") + ` WHERE id = ?`
+	args = append(args, id)
+	if u.ExpectedImpersonation != nil {
+		expected, err := encodeImpersonation(*u.ExpectedImpersonation)
+		if err != nil {
+			return err
+		}
+		query += ` AND impersonation = ?`
+		args = append(args, expected)
+	}
+	res, err := s.db.Exec(query, args...)
 	if err != nil {
 		if u.Name != nil {
 			return conflictErr(err, reasonClusterExists, reason.Params{"name": *u.Name})
@@ -226,6 +241,12 @@ func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if u.ExpectedImpersonation != nil {
+			if _, err := s.GetCluster(id); err != nil {
+				return err
+			}
+			return ErrImpersonationChanged
+		}
 		return ErrNotFound
 	}
 	return nil

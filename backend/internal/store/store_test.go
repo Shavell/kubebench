@@ -65,6 +65,9 @@ func TestDeletingTheActiveClusterResetsIt(t *testing.T) {
 	if a, _ := s.Assignments(); len(a) != 0 {
 		t.Fatalf("assignments not cascaded: %+v", a)
 	}
+	if err := s.SetActiveCluster(alice.ID, prod); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("activating a deleted cluster: %v", err)
+	}
 	if err := s.DeleteCluster(prod); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleting a missing cluster: %v", err)
 	}

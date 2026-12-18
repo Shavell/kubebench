@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -38,7 +39,7 @@ func editingEnvWith(t *testing.T, kinds []kubetest.Kind, objects ...*unstructure
 	e := newTestEnv(t, nil)
 	e.cs.Fake.Resources = kubetest.Resources(kinds)
 	dyn := kubetest.NewDynamic(kinds, objects...)
-	e.srv.manager = kube.NewManagerWith(func(c store.Cluster) (*kube.Runtime, error) {
+	e.srv.manager = kube.NewManagerWith(e.store.GetCluster, func(c store.Cluster) (*kube.Runtime, error) {
 		return kube.NewRuntimeForTest(c, e.cs, dyn), nil
 	})
 	return e, dyn
@@ -49,6 +50,7 @@ func sendText(e *testEnv, method, target, user, body string) *httptest.ResponseR
 	e.t.Helper()
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/yaml")
+	req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(e.cluster))
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens[user]})
 	return e.serve(req)
 }

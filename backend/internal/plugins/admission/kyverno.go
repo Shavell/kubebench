@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -28,7 +30,8 @@ func normalizeAction(a string) string {
 	if a == "" {
 		return ""
 	}
-	return strings.ToUpper(a[:1]) + a[1:]
+	r, size := utf8.DecodeRuneInString(a)
+	return string(unicode.ToUpper(r)) + a[size:]
 }
 
 // ruleAction is what a failed validate rule does: its own failureAction,

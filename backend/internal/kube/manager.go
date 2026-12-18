@@ -11,6 +11,8 @@ import (
 // removed (Manager.Remove) while a request still held its record.
 var ErrClusterRemoved = errors.New("the cluster was removed")
 
+var errClusterChanged = errors.New("the cluster changed, retry the request")
+
 // Manager caches one Runtime per cluster id, building them lazily.
 //
 // Closing a runtime waits for its background work (the watch hub's
@@ -20,9 +22,10 @@ var ErrClusterRemoved = errors.New("the cluster was removed")
 // or removed it nor the requests for every other cluster. Requests still
 // holding it keep working (Close is idempotent).
 type Manager struct {
-	mu       sync.Mutex
-	build    func(store.Cluster) (*Runtime, error)
-	runtimes map[int64]*Runtime
+	mu         sync.Mutex
+	getCluster func(int64) (*store.Cluster, error)
+	build      func(store.Cluster) (*Runtime, error)
+	runtimes   map[int64]*Runtime
 	// removed holds the ids of deleted clusters. Cluster ids are never
 	// reused, so a request that read a record before its deletion cannot
 	// build (and leave behind) a runtime that nothing would ever close.
@@ -30,14 +33,14 @@ type Manager struct {
 }
 
 // NewManagerFor builds real runtimes that connect to the clusters with opts.
-func NewManagerFor(opts Options) *Manager {
-	return NewManagerWith(func(c store.Cluster) (*Runtime, error) { return newRuntime(c, opts) })
+func NewManagerFor(st *store.Store, opts Options) *Manager {
+	return NewManagerWith(st.GetCluster, func(c store.Cluster) (*Runtime, error) { return newRuntime(c, opts) })
 }
 
 // NewManagerWith builds runtimes with build, e.g. one returning
 // NewRuntimeForTest runtimes around fake clients.
-func NewManagerWith(build func(store.Cluster) (*Runtime, error)) *Manager {
-	return &Manager{build: build, runtimes: map[int64]*Runtime{}, removed: map[int64]struct{}{}}
+func NewManagerWith(getCluster func(int64) (*store.Cluster, error), build func(store.Cluster) (*Runtime, error)) *Manager {
+	return &Manager{getCluster: getCluster, build: build, runtimes: map[int64]*Runtime{}, removed: map[int64]struct{}{}}
 }
 
 // Runtime returns the runtime of cluster, building it on first use. When
@@ -56,6 +59,19 @@ func (m *Manager) Runtime(cluster *store.Cluster) (*Runtime, error) {
 	if ok && stale.Cluster == *cluster {
 		m.mu.Unlock()
 		return stale, nil
+	}
+	// A different record may be older, even on a cache miss after Drop.
+	// Check before evicting or building. The caller must retry with fresh
+	// authorization checks if its snapshot no longer matches.
+	current, err := m.getCluster(cluster.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		err = ErrClusterRemoved
+	} else if err == nil && *current != *cluster {
+		err = errClusterChanged
+	}
+	if err != nil {
+		m.mu.Unlock()
+		return nil, err
 	}
 	delete(m.runtimes, cluster.ID)
 	rt, err := m.build(*cluster)

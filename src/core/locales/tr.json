@@ -175,6 +175,10 @@
   },
   "session": {
     "signOut": "Çıkış yap",
+    "clusterChanged": "Etkin cluster değişti",
+    "reload": "Yeniden yükle",
+    "switchBack": "Geri dön",
+    "clusterGone": "Önceki cluster artık kullanılamıyor.",
     "lostTitle": "Oturumunuz sona erdi",
     "lostHint": "Sunucu bu oturumu artık kabul etmiyor: süresi doldu ya da başka bir yerde çıkış yaptınız veya parolanızı değiştirdiniz. Devam etmek için yeniden giriş yapın.",
     "passwordChangeTitle": "Parola değişikliği gerekiyor",

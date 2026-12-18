@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePermission } from '@/core/permissions'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { useLayoutStore } from '@/core/store/layoutStore'
+import { useTabSession } from '@/core/store/tabSessions'
 import { refreshData } from '@/data/DataContext'
 import { usePluginQuery } from '@/data/pluginData'
 import { Button } from '@/shared/Button'
@@ -16,12 +17,13 @@ import { Toolbar } from '@/shared/Toolbar'
 import { Unavailable } from '@/shared/Unavailable'
 import { helmData, type HelmChartResult, type HelmUpgradeRequest, type HelmUpgradeResult } from '../data'
 import { NS } from '../i18n'
-import { useTabSession } from '../sessions'
+import { previewFor, type Preview } from '../previews'
 import { openReleaseTab } from '../tabs'
 import '@/shared/tabPage.css'
 import '../helm.css'
 
 interface UpgradeSession {
+  failure: unknown
   /** Repository to take the chart from; "" keeps the release's current chart. */
   repo: string
   version: string
@@ -29,9 +31,12 @@ interface UpgradeSession {
   values: string | null
   reuseValues: boolean
   view: 'values' | 'diff' | 'notes'
-  /** The last dry run, for the inputs it was made with (any change clears it). */
-  result: HelmUpgradeResult | null
+  /** The last dry run with its inputs; shown only while they equal the current inputs. */
+  preview: Preview<UpgradeInputs, HelmUpgradeResult> | null
 }
+
+/** What an upgrade is made of: the dry run and the real upgrade send exactly these. */
+type UpgradeInputs = Omit<HelmUpgradeRequest, 'dryRun'>
 
 /**
  * Upgrade of one release (design §7.4): pick the chart version from an
@@ -44,16 +49,16 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
   const name = tab.props?.name as string
   const write = usePermission('write')
   const closeTab = useLayoutStore((s) => s.closeTab)
-  const [session, update] = useTabSession<UpgradeSession>(tab.id, () => ({
+  const { session, update, busy, start } = useTabSession<UpgradeSession, 'dryRun' | 'upgrade'>(tab.id, () => ({
+    failure: null,
     repo: '',
     version: '',
     values: null,
     reuseValues: false,
     view: 'values',
-    result: null,
+    preview: null,
   }))
-  const [busy, setBusy] = useState<'dryRun' | 'upgrade' | null>(null)
-  const [failure, setFailure] = useState<unknown>(null)
+  const { failure } = session
 
   const release = usePluginQuery(() => helmData().getRelease(namespace, name), [namespace, name])
   const currentValues = usePluginQuery(() => helmData().getValues(namespace, name), [namespace, name])
@@ -78,34 +83,35 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
   const values = session.values ?? ''
 
   const change = (patch: Partial<UpgradeSession>) => {
-    setFailure(null)
-    update({ ...patch, result: null, view: 'values' })
+    update({ ...patch, failure: null, preview: null, view: 'values' }, 'dryRun')
   }
 
-  const request = (dryRun: boolean): HelmUpgradeRequest => ({
+  const inputs: UpgradeInputs = {
     chart: source ? { repo: source.repo, name: source.name, version: session.version || source.version } : undefined,
     values,
     reuseValues: session.reuseValues,
-    dryRun,
-  })
+  }
+  // The dry run made for the inputs on screen, if any. One made for other
+  // inputs (they changed while it was running) is never shown. An upgrade
+  // needs no preview; it sends the inputs on screen, which are the
+  // previewed ones whenever a preview is shown.
+  const result = previewFor(session.preview, inputs)?.result ?? null
 
   const run = async (dryRun: boolean) => {
-    setBusy(dryRun ? 'dryRun' : 'upgrade')
-    setFailure(null)
+    const operation = start(dryRun ? 'dryRun' : 'upgrade', { failure: null })
+    if (!operation) return
     try {
-      const result = await helmData().upgrade(namespace, name, request(dryRun))
+      const answer = await helmData().upgrade(namespace, name, { ...inputs, dryRun })
       if (dryRun) {
-        update({ result, view: 'diff' })
-      } else {
-        notify.success(t('upgrade.done', { name, revision: result.release.revision }))
+        operation.finish({ preview: { inputs, result: answer }, view: 'diff' })
+      } else if (operation.finish()) {
+        notify.success(t('upgrade.done', { name, revision: answer.release.revision }))
         refreshData()
         openReleaseTab(namespace, name)
         closeTab(tab.id)
       }
     } catch (err) {
-      setFailure(err)
-    } finally {
-      setBusy(null)
+      operation.finish({ failure: err })
     }
   }
 
@@ -120,7 +126,6 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
         ? t('upgrade.versionCurrent', { version: v.version, appVersion: v.appVersion })
         : t('upgrade.versionOption', { version: v.version, appVersion: v.appVersion }),
   }))
-  const result = session.result
 
   return (
     <div className="page">

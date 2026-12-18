@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,7 +108,7 @@ func newTestEnv(t *testing.T, env map[string]string, plugins ...plugin.Plugin) *
 		clock:  &fakeClock{now: time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)},
 		tokens: map[string]string{}, users: map[string]int64{},
 	}
-	manager := kube.NewManagerWith(func(c store.Cluster) (*kube.Runtime, error) {
+	manager := kube.NewManagerWith(st.GetCluster, func(c store.Cluster) (*kube.Runtime, error) {
 		rt := kube.NewRuntimeForTest(c, cs, dyn)
 		if e.apiServer != "" {
 			rt.Config = &rest.Config{Host: e.apiServer}
@@ -174,6 +175,11 @@ func (e *testEnv) do(method, target, user string, body any) *httptest.ResponseRe
 	}
 	if user != "" {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens[user]})
+		// Model a fresh page for each request. Tests of stale or absent
+		// pins use serve directly.
+		if u, err := e.store.UserBySession(e.tokens[user]); err == nil && u.ActiveClusterID != nil {
+			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(*u.ActiveClusterID))
+		}
 	}
 	return e.serve(req)
 }

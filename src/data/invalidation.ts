@@ -1,3 +1,4 @@
+import { clusterPin } from './clusterPin.ts'
 import type { WatchChange } from './types.ts'
 
 /**
@@ -92,14 +93,14 @@ function documentHidden(): boolean {
 }
 
 function visible(entry: QueryEntry): boolean {
-  return entry.active && !documentHidden()
+  return entry.active && !documentHidden() && clusterPin.changedTo() === null
 }
 
 /** Shows what a query missed while it could not be seen. */
 function catchUp(entry: QueryEntry): void {
   if (!entry.stale || !visible(entry)) return
   entry.stale = false
-  runLive(entry)
+  schedule(entry)
 }
 
 function listenToDocument(): void {
@@ -176,7 +177,11 @@ export function registerQuery(scope: QueryScope, refresh: () => void): QueryHand
       if (entry.active === active) return
       entry.active = active
       if (active) catchUp(entry)
-      else clearTimer(entry)
+      else {
+        // A refresh that was waiting is dropped: show it once when visible again.
+        if (entry.timer) entry.stale = true
+        clearTimer(entry)
+      }
     },
     begin() {
       entry.running = true

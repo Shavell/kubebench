@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	metafake "k8s.io/client-go/metadata/fake"
 
+	"kubebench/internal/plugins/notes"
 	"kubebench/internal/store"
 	"kubebench/internal/watch"
 )
@@ -276,5 +277,31 @@ func TestWatchLeavesNothingRunning(t *testing.T) {
 			t.Fatalf("%d goroutines, %d before:\n%s", runtime.NumGoroutine(), before, buf[:runtime.Stack(buf, true)])
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+type watchRecorder struct {
+	*httptest.ResponseRecorder
+	cancel context.CancelFunc
+}
+
+func (w *watchRecorder) Flush() {
+	w.ResponseRecorder.Flush()
+	if w.Body.Len() > 0 {
+		w.cancel()
+	}
+}
+
+func TestWatchFlushesInternalStatus(t *testing.T) {
+	e := newTestEnv(t, nil)
+	e.srv.streams.watchTimings.heartbeat = time.Minute
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/watch?topics="+notes.Topic, nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens["bob"]})
+	w := &watchRecorder{httptest.NewRecorder(), cancel}
+	e.handler.ServeHTTP(w, req)
+	if ctx.Err() != context.Canceled || !strings.Contains(w.Body.String(), "event: status\n") {
+		t.Fatalf("expected a flushed status before the heartbeat, got %v with body %q", ctx.Err(), w.Body)
 	}
 }

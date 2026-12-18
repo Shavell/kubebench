@@ -229,7 +229,7 @@ in [`src/core/plugin/sdk/kubebench.d.ts`](../src/core/plugin/sdk/kubebench.d.ts)
 | `i18n.t`, `i18n.registerTranslations(ns, bundles)`, `i18n.useTranslation(ns)` | translations; the manifest's `locales` registers the plugin's namespace |
 | `api.apiFetch(path, init)` | JSON request to `/api<path>`; rejects with `ApiError {status, code}` |
 | `api.pluginApi(id)` | `get/post/put/patch/del` under `/api/plugins/<id>` |
-| `api.k8sGet(path, params)` | read-only Kubernetes API through `/api/k8s` (no Secrets, no watch) |
+| `api.k8sGet(path, params)` | read-only Kubernetes API through `/api/k8s` (no Secrets or other kinds that can hold credentials, no watch) |
 | `data.usePluginQuery(fn, deps, scope?)`, `data.refreshData()`, `data.refreshTopics(changes)` | queries that re-run on refresh and on live updates of their topics |
 | `layout.openTab(tab)` | open a tab of any registered kind |
 | `permissions.usePermissions()` | `{role, canRead, canWrite, canExec, isAdmin, readOnly}` |

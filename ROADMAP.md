@@ -104,7 +104,7 @@ service browser (a frontend plugin on new core proxy routes).
 - A cluster without a working metrics API shows why metrics are
   unavailable instead of zeros, on every metrics view.
 
-## v0.9 (in progress)
+## v0.9 (released 2026-12-09)
 
 ### Identity towards the cluster
 

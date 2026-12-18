@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { refreshData, useProviders } from '@/data/DataContext'
 import type { ApplyAction, ApplyOptions, ApplyResult, ObjectRef } from '@/data/types'
 import { describeError, errorCodeOf } from '@/shared/apiErrorText'
@@ -49,18 +48,14 @@ export function summarize(results: ApplyResult[], dryRun: boolean): string {
  */
 export function useApplyRunner() {
   const { cluster } = useProviders()
-  const [busy, setBusy] = useState<'dryRun' | 'apply' | null>(null)
 
   const execute = async (dryRun: boolean, force: boolean, send: () => Promise<ApplyResult[]>): Promise<ApplyOutcome> => {
-    setBusy(dryRun ? 'dryRun' : 'apply')
     try {
       const results = await send()
       if (!dryRun && results.some((r) => r.action && r.action !== 'unchanged')) refreshData()
       return { dryRun, force, results }
     } catch (err) {
       return { dryRun, force, results: [], refusal: { ...describeError(err), code: errorCodeOf(err) } }
-    } finally {
-      setBusy(null)
     }
   }
 
@@ -71,5 +66,5 @@ export function useApplyRunner() {
   const runEdit = (ref: ObjectRef, original: string, edited: string, dryRun: boolean, resourceVersion?: string) =>
     execute(dryRun, false, () => cluster.editYaml(ref, original, edited, { dryRun, resourceVersion }))
 
-  return { busy, run, runEdit }
+  return { run, runEdit }
 }

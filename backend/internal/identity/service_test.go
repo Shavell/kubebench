@@ -233,3 +233,33 @@ func TestPreview(t *testing.T) {
 		t.Fatal("a preview created a user")
 	}
 }
+
+func TestUsernameConflictEndsOnlyRefusedSessions(t *testing.T) {
+	st := openStore(t)
+	svc := NewService(st, false)
+	signIn := func(id *Identity) string {
+		t.Helper()
+		u, err := svc.SignIn(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := st.CreateSession(u.ID, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	id := &Identity{Source: store.UserSourceOIDC, Subject: "s1", Username: "alice"}
+	refused := signIn(id)
+	owner := signIn(&Identity{Source: id.Source, Subject: "s2", Username: "bob"})
+	id.Username = "bob"
+	if _, err := svc.SignIn(id); ClassOf(err) != ClassUsernameConflict {
+		t.Fatalf("sign-in error = %v", err)
+	}
+	if _, err := st.UserBySession(refused); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("refused session lookup = %v", err)
+	}
+	if _, err := st.UserBySession(owner); err != nil {
+		t.Errorf("owner session lookup = %v", err)
+	}
+}

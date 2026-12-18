@@ -1,0 +1,5 @@
+# Run output and state; nothing here is committed.
+results.json
+screenshots/
+test-output/
+.state/

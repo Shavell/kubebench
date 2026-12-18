@@ -145,10 +145,9 @@ func TestListGenericOfAVersionedType(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// ListGeneric sets a top-level managedFields: null on every item.
 		want := []map[string]any{{
 			"apiVersion": "resource.k8s.io/v1beta2", "kind": "ResourceClaim",
-			"metadata": map[string]any{"name": "gpu", "namespace": "ml"}, "managedFields": nil,
+			"metadata": map[string]any{"name": "gpu", "namespace": "ml"},
 		}}
 		if !reflect.DeepEqual(list, want) {
 			t.Fatalf("list = %v, want %v", list, want)

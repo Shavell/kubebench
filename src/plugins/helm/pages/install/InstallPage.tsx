@@ -1,10 +1,11 @@
 import clsx from 'clsx'
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePermission } from '@/core/permissions'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { ALL_NAMESPACES, useContextStore } from '@/core/store/contextStore'
 import { useLayoutStore } from '@/core/store/layoutStore'
+import { useTabSession } from '@/core/store/tabSessions'
 import { refreshData } from '@/data/DataContext'
 import { Button } from '@/shared/Button'
 import { CodeEditor } from '@/shared/editor/CodeEditor'
@@ -15,14 +16,15 @@ import { Tabs } from '@/shared/Tabs'
 import { Toolbar } from '@/shared/Toolbar'
 import { helmData } from '../../data'
 import { NS } from '../../i18n'
-import { useTabSession } from '../../sessions'
 import { openReleaseTab } from '../../tabs'
 import { ChartStep } from './ChartStep'
-import { chartRefOf, initialSession, nameError, namespaceError, type InstallSession, type InstallStep } from './session'
+import { previewFor } from '../../previews'
+import { chartRefOf, initialSession, installInputs, nameError, namespaceError, type InstallSession, type InstallStep } from './session'
 import { ValuesStep } from './ValuesStep'
 import '@/shared/tabPage.css'
 import '../../helm.css'
 
+type Operation = 'next' | 'dryRun' | 'install'
 const STEPS: InstallStep[] = ['chart', 'values', 'review']
 
 /**
@@ -35,31 +37,25 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
   const write = usePermission('write')
   const closeTab = useLayoutStore((s) => s.closeTab)
   const contextNamespace = useContextStore((s) => s.namespace)
-  const [session, update] = useTabSession<InstallSession>(tab.id, () =>
+  const { session, update, busy, start } = useTabSession<InstallSession, Operation>(tab.id, () =>
     initialSession(contextNamespace === ALL_NAMESPACES ? 'default' : contextNamespace),
   )
-  const [busy, setBusy] = useState<'next' | 'dryRun' | 'install' | null>(null)
-  const [failure, setFailure] = useState<unknown>(null)
-  const [view, setView] = useState<'manifest' | 'notes'>('manifest')
+  const { failure, view } = session
 
-  // Any change of the inputs makes the last dry run stale.
   const change = useCallback(
     (patch: Partial<InstallSession>) => {
-      setFailure(null)
-      update({ ...patch, result: null })
+      update({ ...patch, failure: null, preview: null }, session.step === 'chart' ? 'next' : 'dryRun')
     },
-    [update],
+    [update, session.step],
   )
 
-  const attempt = async (what: 'next' | 'dryRun' | 'install', action: () => Promise<void>) => {
-    setBusy(what)
-    setFailure(null)
+  const attempt = async (kind: Operation, action: (finish: (patch?: Partial<InstallSession>) => boolean) => Promise<void>) => {
+    const operation = start(kind, { failure: null })
+    if (!operation) return
     try {
-      await action()
+      await action(operation.finish)
     } catch (err) {
-      setFailure(err)
-    } finally {
-      setBusy(null)
+      operation.finish({ failure: err })
     }
   }
 
@@ -67,48 +63,48 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
 
   // Chart → values: load the chart's defaults as the starting values.
   const toValues = () =>
-    attempt('next', async () => {
-      if (!chart) return
+    attempt('next', async (finish) => {
+      if (!chart) return void finish()
       const loaded = await helmData().chartValues(chart)
-      update({
+      finish({
         step: 'values',
         chart,
         chartInfo: loaded.chart,
         values: loaded.values,
         name: session.name || loaded.chart.name,
-        result: null,
+        preview: null,
       })
     })
 
-  // The values step installs the chart it loaded the defaults of.
-  const run = (dryRun: boolean) => {
-    if (!session.chart) throw new Error('no chart loaded')
-    return helmData().install({
-      name: session.name,
-      namespace: session.namespace,
-      createNamespace: session.createNamespace,
-      chart: session.chart,
-      values: session.values,
-      dryRun,
-    })
-  }
+  // The preview made for the inputs on screen, if any. One made for other
+  // inputs (they changed while the dry run was running) is never shown.
+  const inputs = installInputs(session)
+  const preview = inputs ? previewFor(session.preview, inputs) : null
+  const result = preview?.result ?? null
+  // The review needs its preview; without one the values step is shown again.
+  const step = session.step === 'review' && !result ? 'values' : session.step
 
   const dryRun = () =>
-    attempt('dryRun', async () => {
-      update({ result: await run(true), step: 'review' })
-      setView('manifest')
+    attempt('dryRun', async (finish) => {
+      // The values step installs the chart it loaded the defaults of.
+      if (!inputs) throw new Error('no chart loaded')
+      const answer = await helmData().install({ ...inputs, dryRun: true })
+      finish({ preview: { inputs, result: answer }, step: 'review', view: 'manifest' })
     })
 
+  // Installs exactly what was previewed.
   const install = () =>
-    attempt('install', async () => {
-      const result = await run(false)
-      notify.success(t('install.done', { name: result.release.name, namespace: result.release.namespace }))
+    attempt('install', async (finish) => {
+      if (!preview) return void finish()
+      const installed = await helmData().install({ ...preview.inputs, dryRun: false })
+      if (!finish()) return
+      notify.success(t('install.done', { name: installed.release.name, namespace: installed.release.namespace }))
       refreshData()
-      openReleaseTab(result.release.namespace, result.release.name)
+      openReleaseTab(installed.release.namespace, installed.release.name)
       closeTab(tab.id)
     })
 
-  const stepIndex = STEPS.indexOf(session.step)
+  const stepIndex = STEPS.indexOf(step)
   const valuesReady = !nameError(session.name) && !namespaceError(session.namespace)
   // The server connects to whatever host an OCI reference names, so
   // loading one needs write, like the dry run and the install (§7.4).
@@ -130,13 +126,13 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
         ))}
       </ol>
       <div className="helm-detail">
-        {session.step === 'chart' && (
+        {step === 'chart' && (
           <div className="helm-pane__scroll">
             <ChartStep session={session} change={change} />
           </div>
         )}
-        {session.step === 'values' && <ValuesStep session={session} change={change} />}
-        {session.step === 'review' && session.result && (
+        {step === 'values' && <ValuesStep session={session} change={change} />}
+        {step === 'review' && result && (
           <div className="helm-detail">
             <div className="helm-pane__controls helm-muted">
               {t('install.review.hint', { name: session.name, namespace: session.namespace })}
@@ -147,14 +143,14 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
                 { id: 'notes' as const, label: t('install.review.notes'), icon: 'note' },
               ]}
               active={view}
-              onChange={setView}
+              onChange={(view) => update({ view })}
             >
               {view === 'manifest' ? (
                 <div className="helm-pane__editor">
-                  <CodeEditor value={session.result.manifest} readOnly ariaLabel={t('install.review.manifest')} />
+                  <CodeEditor value={result.manifest} readOnly ariaLabel={t('install.review.manifest')} />
                 </div>
               ) : (
-                <pre className="helm-notes">{session.result.notes || t('release.notes.none')}</pre>
+                <pre className="helm-notes">{result.notes || t('release.notes.none')}</pre>
               )}
             </Tabs>
           </div>
@@ -167,11 +163,11 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
       )}
       <div className="helm-footer">
         {stepIndex > 0 && (
-          <Button variant="secondary" icon="arrow-left" disabled={busy !== null} onClick={() => update({ step: STEPS[stepIndex - 1] })}>
+          <Button variant="secondary" icon="arrow-left" disabled={busy !== null} onClick={() => change({ step: STEPS[stepIndex - 1] })}>
             {t('install.back')}
           </Button>
         )}
-        {session.step === 'chart' && (
+        {step === 'chart' && (
           <Button
             icon="arrow-right"
             busy={busy === 'next'}
@@ -182,7 +178,7 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
             {t('install.next')}
           </Button>
         )}
-        {session.step === 'values' && (
+        {step === 'values' && (
           <Button
             icon="beaker"
             busy={busy === 'dryRun'}
@@ -193,11 +189,11 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
             {t('install.dryRun')}
           </Button>
         )}
-        {session.step === 'review' && (
+        {step === 'review' && (
           <Button
             icon="cloud-download"
             busy={busy === 'install'}
-            disabled={!write.allowed || !session.result || busy !== null}
+            disabled={!write.allowed || !preview || busy !== null}
             title={write.reason ?? undefined}
             onClick={() => void install()}
           >

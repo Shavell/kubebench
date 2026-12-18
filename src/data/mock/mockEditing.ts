@@ -4,7 +4,7 @@ import { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
 import type { ClusterProvider } from '../providers'
 import type { ApplyOptions, ApplyResult, KubeObject, MetadataPatch, ObjectRef, YamlDocument } from '../types'
-import { credentialFields, credentialPlaceholder } from './credentials'
+import { credentialFields, credentialPlaceholder, redactRevision } from './credentials'
 import { delay, delayReject } from './delay'
 import { namespaces } from './mockCluster'
 import { findKind, type MockKind } from './mockKinds'
@@ -359,6 +359,7 @@ function yamlDocument(ref: ObjectRef, wantNeat: boolean): YamlDocument {
   const { kind, namespace } = resolve(ref)
   const manifest = readObject(kind, namespace, ref.name)
   if (!manifest) throw notFound(kind, ref.name)
+  redactRevision(manifest)
   const yaml = dump(wantNeat ? neat(manifest) : manifest, { lineWidth: -1, noRefs: true })
   return { yaml, resourceVersion: mockResourceVersion(manifest) }
 }

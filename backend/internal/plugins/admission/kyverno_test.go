@@ -38,13 +38,7 @@ func TestNormalizeAction(t *testing.T) {
 	t.Run("an empty action", func(t *testing.T) {
 		equal(t, "action", normalizeAction(""), "")
 	})
-	// Kyverno's schema allows only Audit and Enforce in either case, so
-	// this needs a hand-written object the API server did not validate.
-	t.Run("a first letter outside ASCII (today: invalid UTF-8 replaced)", func(t *testing.T) {
-		equal(t, "action", normalizeAction("énforce"), "�\xa9nforce")
-	})
-	t.Run("a first letter outside ASCII (bug: should upper-case the letter)", func(t *testing.T) {
-		t.Skip("bug: normalizeAction upper-cases the first byte, not the first rune, which breaks a multi-byte first letter")
+	t.Run("a first letter outside ASCII", func(t *testing.T) {
 		equal(t, "action", normalizeAction("énforce"), "Énforce")
 	})
 }

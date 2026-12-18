@@ -52,11 +52,7 @@ describe('impersonationPrefixProblem', () => {
     assert.equal(impersonationPrefixProblem('a '), 'space')
   })
 
-  it('a zero-width space (today: accepted)', () => {
-    assert.equal(impersonationPrefixProblem('a​'), null)
-  })
-
-  it.skip('a zero-width space (bug: the server refuses it, as kube.ValidatePrefix refuses every unprintable character)', () => {
+  it('a zero-width space', () => {
     assert.equal(impersonationPrefixProblem('a​'), 'space')
   })
 

@@ -44,7 +44,6 @@ func (r *Runtime) ListGeneric(ctx context.Context, key, namespace string, limit 
 	out := make([]map[string]any, 0, len(items))
 	for i := range items {
 		obj := items[i].Object
-		obj["managedFields"] = nil
 		if meta, ok := obj["metadata"].(map[string]any); ok {
 			delete(meta, "managedFields")
 		}

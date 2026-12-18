@@ -68,7 +68,10 @@ func syncOperation(app map[string]any, req SyncRequest, username string) (map[st
 	if req.DryRun {
 		sync["dryRun"] = true
 	}
-	if len(req.Resources) > 0 {
+	if req.Resources != nil {
+		if len(req.Resources) == 0 {
+			return nil, badRequest(reasonEmptyResources, nil)
+		}
 		resources := make([]any, len(req.Resources))
 		for i, r := range req.Resources {
 			if r.Kind == "" || r.Name == "" {

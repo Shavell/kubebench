@@ -40,6 +40,7 @@
     "no_history_entry": "Uygulamada {{id}} numaralı geçmiş kaydı yok",
     "not_installed": "Argo CD kurulu değil: cluster {{groupVersion}} sunmuyor",
     "operation_running": "{{namespace}}/{{name}} uygulamasında zaten başka bir işlem çalışıyor; bitmesini bekleyin",
+    "empty_resources": "Seçmeli senkronizasyon için en az bir kaynak seçin",
     "resource_kind_name": "Seçilen her kaynağın bir kind'ı ve adı olmalı",
     "rollback_auto_sync": "Otomatik senkronizasyon açıkken geri alma yapılamaz; önce kapatın",
     "several_json_values": "Geçersiz istek gövdesi: birden fazla JSON değeri"
@@ -94,6 +95,9 @@
     "access_revoked": "\"{{cluster}}\" cluster'ına artık erişiminiz yok; başka bir cluster seçin",
     "active_removed": "Etkin cluster kaldırıldı; başka bir cluster seçin",
     "gone": "Cluster kaldırıldı",
+    "changed": "Etkin cluster başka bir pencerede {{cluster}} olarak değiştirildi.",
+    "expected_required": "X-KubeBench-Cluster başlığı gereklidir.",
+    "invalid_expected": "Beklenen cluster kimliği tek bir pozitif tam sayı olmalıdır.",
     "none_active": "Etkin bir cluster yok; Cluster'lar görünümünden birini seçin",
     "none_added": "Henüz cluster eklenmedi; Cluster'lar görünümünden bir cluster ekleyin",
     "none_assigned": "Size atanmış bir cluster yok; bir yöneticiye başvurun",
@@ -222,7 +226,8 @@
     "invalid_prefix": "{{field}} \"{{value}}\" geçerli bir önek değil: {{detail}}",
     "invalid_settings": "Geçersiz kimliğe bürünme ayarları: {{detail}}",
     "not_permitted": "{{cluster}} kümesinde kimliğe bürünme (impersonation) açık, ancak kümenin kayıtlı kimlik bilgisi {{resource}} \"{{name}}\" kimliğine bürünemiyor; ona {{resource}} üzerinde impersonate yetkisi verin",
-    "reserved_user": "KubeBench \"{{user}}\" Kubernetes kullanıcısının kimliğine bürünmez: system: ile başlayan adlar kümenin kendisine aittir"
+    "reserved_user": "KubeBench \"{{user}}\" Kubernetes kullanıcısının kimliğine bürünmez: system: ile başlayan adlar kümenin kendisine aittir",
+    "unprintable_user": "KubeBench \"{{user}}\" Kubernetes kullanıcısının kimliğine bürünmez: adlar boşluk veya denetim karakteri içeremez"
   },
   "kubernetes": {
     "forbidden": "{{detail}}",
@@ -320,6 +325,7 @@
     "version_required": "{{field}}: düzenlemenin dayandığı sürümü belirtmeli"
   },
   "passthrough": {
+    "credentials": "{{resource}} kimlik bilgisi içerebilir ve /api/k8s üzerinden okunamaz. Tek bir nesne için /api/yaml uç noktasını apiVersion, kind, ns ve name ile kullanın",
     "invalid_path": "Geçersiz yol \"{{path}}\"",
     "no_follow": "Takip edilen loglar aktarılmaz; log akışını kullanın",
     "no_secrets": "Secret'lar /api/k8s üzerinden okunamaz; /api/resource kullanın",

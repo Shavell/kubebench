@@ -81,7 +81,7 @@ export const MAX_IMPERSONATION_PREFIX = 64
  */
 export function impersonationPrefixProblem(value: string): 'tooLong' | 'space' | 'system' | null {
   if (new TextEncoder().encode(value).length > MAX_IMPERSONATION_PREFIX) return 'tooLong'
-  if (/[\s\p{Cc}]/u.test(value)) return 'space'
+  if (/[\s\p{C}]/u.test(value)) return 'space'
   if (value.toLowerCase().startsWith('system:')) return 'system'
   return null
 }

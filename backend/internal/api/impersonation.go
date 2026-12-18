@@ -35,13 +35,9 @@ func (s *Server) userRuntime(user *store.User, role string, rt *kube.Runtime) (*
 	if !rt.Cluster.Impersonation.Enabled {
 		return rt, nil, nil
 	}
-	subject := kube.Subject{Username: user.Username, Source: user.Source, Role: role}
-	if user.IsExternal() {
-		groups, err := s.store.UserGroups(user.ID)
-		if err != nil {
-			return nil, nil, err
-		}
-		subject.Groups = groups
+	subject, err := s.impersonationSubject(user, role)
+	if err != nil {
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), viewTimeout)
 	defer cancel()
@@ -50,6 +46,20 @@ func (s *Server) userRuntime(user *store.User, role string, rt *kube.Runtime) (*
 		return nil, id, impersonationError(err)
 	}
 	return view, id, nil
+}
+
+// impersonationSubject uses only local data so streams can repeat the
+// mapping without building a view or asking the cluster for access reviews.
+func (s *Server) impersonationSubject(user *store.User, role string) (kube.Subject, error) {
+	subject := kube.Subject{Username: user.Username, Source: user.Source, Role: role}
+	if user.IsExternal() {
+		groups, err := s.store.UserGroups(user.ID)
+		if err != nil {
+			return kube.Subject{}, err
+		}
+		subject.Groups = groups
+	}
+	return subject, nil
 }
 
 // impersonationError is the answer to a request whose view was refused:
@@ -207,7 +217,7 @@ func (s *Server) handleAccessReview(w http.ResponseWriter, r *http.Request, c *c
 		}
 		allowed, err := c.rt.Allowed(r.Context(), q)
 		if err != nil {
-			writeErr(w, err)
+			plugin.WriteK8sError(w, err)
 			return
 		}
 		out.Results[i].Allowed = allowed

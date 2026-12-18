@@ -170,8 +170,22 @@ Every route is registered once (`backend/internal/api/routes.go`) with its
 level. The router runs the gates in this order before the handler, so a
 refused request never reaches the cluster: `password_change_required` →
 `admin_required` → `plugin_disabled` (plugin routes) → active cluster
-(`no_cluster`) → `cluster_read_only` (checked first, admins included) →
+(`no_cluster`) → expected cluster → `cluster_read_only` (checked first, admins included) →
 `forbidden_role` → `plugin_unavailable` (plugin routes).
+
+The expected cluster is a single positive decimal ID or `none` in
+`X-KubeBench-Cluster`, or the `cluster` parameter on watch, log stream
+and terminal handshakes (§7). A page that starts without a cluster sends
+`none`, which conflicts with any active cluster. Compare the pin against the same
+cluster record used to build the runtime, before any runtime lookup,
+impersonation or plugin detection. This also covers availability in `GET /api/plugins`.
+Mismatch returns `409 conflict` with reason `cluster.changed` and the
+active name in `params.cluster`. Malformed IDs return `400 bad_request`.
+Omission returns `428 bad_request` (`cluster.expected_required`) on
+declared write, exec and browse routes and non-GET plugin routes, including
+personal notes. Other reads allow omission. The normal audit rules apply.
+Session, user and cluster administration and activation remain independent
+of the pin.
 
 Dry-run requests (exactly `dryRun=true`) need `read` and are not audited —
 on routes that opt in (core flag `allowDryRun`, plugin flag
@@ -179,7 +193,8 @@ on routes that opt in (core flag `allowDryRun`, plugin flag
 (`plugin.IsDryRun(r)`). The relaxation is per route because a handler that
 ignored `dryRun` would otherwise let a viewer mutate.
 One exception: a dry run that touches a core Secret or a kind holding
-credentials (§7.15: Route, BuildConfig, Build; apply, edit) needs
+credentials (§4.4: Route, BuildConfig, Build, the KubeVirt kinds with
+cloud-init data, ControllerRevisions; apply, edit) needs
 `write` and is audited like the change itself (detail `"dryRun":true`),
 because its result (`unchanged` or not) would let a viewer, who sees
 Secret values only redacted, confirm guessed values. Helm install and
@@ -502,10 +517,20 @@ to finish so capabilities are never reported `false` merely because the
 probe is still running.
 
 When the caller has no usable active cluster, `/api/info` activates the
-first cluster they may use (the app reads it at boot, so nothing in flight
-is surprised). It is the only route that switches clusters: every other
-route answers `409 no_cluster` instead. Without any usable cluster,
+first cluster they may use. Only explicit activation and this fallback
+change the selection. Cluster operations without a usable cluster return
+`409 no_cluster`. Without any usable cluster,
 `cluster` is `null` and `clusterError` says why.
+
+The active cluster is per user. Each live page pins the first
+`/api/info` cluster ID and sends it on all cluster requests, including
+SDK calls. A later info response naming another cluster or a
+`cluster.changed` refusal leaves the original status bar and permissions
+in place. One blocking notice names the new cluster. Reload opens it.
+Automatic refreshes pause while the notice is open. Switch back activates
+the original cluster by ID and verifies it with `/api/info` before resuming
+in place, preserving drafts. Only Reload is offered if the original cluster
+is gone or the page started without one. Neither action replays a mutation.
 
 `POST /api/auth/login` and `GET /api/auth/me` return
 `{"id","username","role","mustChangePassword","source","displayName"}`
@@ -591,7 +616,20 @@ route answers `409 no_cluster` instead. Without any usable cluster,
 - Secret values are redacted on every read route (`/api/resource`,
   `/api/resource/get`, `/api/yaml`): `data`, `stringData` and kubectl's
   `last-applied-configuration` annotation, which repeats them. So are the
-  credentials of the OpenShift kinds that hold them inline (§7.15).
+  credentials of the OpenShift kinds that hold them inline (§7.15),
+  KubeVirt's inline cloud-init data (`userData`, `userDataBase64`,
+  `networkData`, `networkDataBase64` of the `cloudInitNoCloud` and
+  `cloudInitConfigDrive` volumes) in VirtualMachines,
+  VirtualMachineInstances, VirtualMachineInstanceReplicaSets,
+  VirtualMachinePools and VirtualMachineSnapshotContents, and the whole
+  `data` of ControllerRevisions with an owner in a KubeVirt group
+  (`kubevirt.io` or a subgroup such as `pool.kubevirt.io`; KubeVirt keeps
+  copies of VM and VM pool specs there). `kube/credentials.go` lists these kinds;
+  every read path that returns objects (`/api/resource`, `/api/yaml` by
+  apiVersion or by kind alone, the CRD lookup included, Helm manifests)
+  redacts them, including last-applied annotations on embedded objects.
+  Writes refuse placeholders in these fields. CRD printer columns and
+  replica counts are evaluated on the redacted object.
 - **Lists**. The list routes of the views (`/api/nodes`,
   `/api/namespaces`, `/api/pods`, `/api/deployments`, `/api/services`,
   `/api/resource`, `/api/crds/instances`) and the overview/allocation
@@ -633,8 +671,24 @@ path targets `secrets` are rejected (`403 forbidden`; use `/api/resource`).
 `watch=true` is rejected (use the live-updates SSE). Response size capped
 (16 MiB).
 
+- Also rejected: the other kinds whose objects can hold credentials
+  (`kube.HoldsCredentials`, §4.4: OpenShift Routes, BuildConfigs and
+  Builds, the KubeVirt kinds with cloud-init data, and every
+  ControllerRevision, since a list mixes those KubeVirt objects own with
+  others), because the passthrough relays bytes it cannot redact
+  (`403 passthrough.credentials {resource}`). Use `/api/yaml` with
+  `apiVersion`, `kind`, `ns` and `name` for one object. Lists are available
+  through `/api/resource` for catalog kinds and `/api/crds/instances` for
+  CRD summaries. Neither lists ControllerRevisions.
 - Also rejected: `/watch/` paths and `follow=true` (`400`), and the
-  `proxy`, `exec`, `attach` and `portforward` subresources (`403`). Boolean
+  `proxy`, `exec`, `attach`, `portforward`, `console`, `vnc`, `usbredir`,
+  `vsock`, `userlist`, `filesystemlist` and `expand-spec` subresources
+  (`403`): streams, requests to workloads, guest data and expanded specs
+  (cloud-init data included) of KubeVirt VMs; `vnc` also covers the plain
+  GET `vnc/screenshot`, a picture of the guest's screen. Below KubeVirt's
+  aggregated API (`subresources.kubevirt.io`) only the discovery
+  documents, `version`, `guestfs` and a VMI's `guestosinfo` are served;
+  every other path there is refused (`403 passthrough.subresource`). Boolean
   flags are read the way the API server reads them (anything but `0` or
   `false` is true).
 - Upstream errors become `{"error": <Status.message>, "code": "kubernetes"}`
@@ -1023,7 +1077,10 @@ and `new-resource` with `{namespace?, kind?}` (see 7.2);
   `{"type":"error","message":"the session was closed: …"}` (reason
   `streams.closed` with the refusal as `cause`) and the log stream with
   `event: error` carrying the same reason message. Switching the active
-  cluster does not end them. A user may have at most 10 terminals and 20
+  cluster does not end them. A reconnect, including a watch reconnect
+  (§7.10), sends the original `cluster=<id>` again. After a switch the
+  server refuses it before opening a stream. Clients stop automatic retries
+  on a cluster mismatch. A user may have at most 10 terminals and 20
   log streams open; more are refused with `429 rate_limited` before the
   upgrade or stream starts. A log stream whose client stops reading ends
   once a write has waited 10 s.
@@ -1056,8 +1113,10 @@ and `new-resource` with `{namespace?, kind?}` (see 7.2);
     document is not valid YAML/JSON or lacks apiVersion, kind or
     metadata.name (`bad_request`, the message names the document), or is a
     Secret whose data/stringData values or last-applied annotation are
-    redaction placeholders, or a Route, BuildConfig or Build whose
-    credentials (§7.15) or last-applied annotation are (`redacted_secret`).
+    redaction placeholders, or a kind holding credentials (§4.4: Route,
+    BuildConfig, Build, the KubeVirt kinds with cloud-init data,
+    ControllerRevision) whose credentials or last-applied annotation are
+    (`redacted_secret`).
   - Otherwise every object is attempted in order and the answer is `200`:
     `{"results":[{"apiVersion","kind","namespace"?,"name","action"?:"created|configured|unchanged","error"?,"code"?,"reason"?,"params"?,"warnings"?,"warningReasons"?}]}`.
     A failed object carries `error` and `code` instead of `action`:
@@ -1112,8 +1171,9 @@ and `new-resource` with `{namespace?, kind?}` (see 7.2);
 - `PATCH /api/resource/metadata?apiVersion=&kind=` or `?key=` `&ns=&name=`
   (write), body `{"labels":{…},"annotations":{…}}`: a JSON merge patch, a
   null value removes the key. The audit detail lists the changed keys,
-  never values. The labels or annotations of a Secret, Route, BuildConfig
-  or Build cannot be set to a redaction placeholder (`redacted_secret`).
+  never values. The labels or annotations of a Secret or a kind holding
+  credentials (§4.4) cannot be set to a redaction placeholder
+  (`redacted_secret`).
 - `POST /api/secrets/reveal?ns=&name=` (exec) → the Secret with its values
   (`data`, base64; managedFields stripped), `Cache-Control: no-store`. It
   has its own route because the access level belongs to the route: a
@@ -1304,7 +1364,8 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
   the diff.
 - Every manifest returned (release manifests of any revision, install and
   upgrade answers, `currentManifest`) shows core Secrets (and the
-  credentials of §7.15's Routes, BuildConfigs and Builds) redacted like
+  credentials of the kinds of §4.4: Routes, BuildConfigs, Builds, the
+  KubeVirt kinds' cloud-init data, KubeVirt-owned ControllerRevisions) redacted like
   every other read path (§3.1: `data`/`stringData` values become
   `<N bytes, redacted>`, the last-applied annotation `<redacted>`; a
   redacted Secret is re-serialized with sorted keys, other documents are
@@ -1404,7 +1465,7 @@ Bodies are validated server-side (DNS-1123 names, quantities, access modes).
 
 - Also `GET /pvcs?ns=` and `GET /pvs` (read): claim and volume summaries
   for the plugin's lists and wizards (a claim's `expandBlocker`:
-  `not_bound` | `no_class` | `class_missing` | `not_allowed` | `""`).
+  `not_bound` | `no_class` | `class_missing` | `class_unreadable` | `not_allowed` | `""`).
 - Create bodies are form-shaped (the server builds the object; unknown
   fields are refused): PVC `{namespace, name, storageClassName?, accessModes,
   size, volumeMode?, volumeName?, dataSource?: {kind, name}, labels?}`
@@ -2681,7 +2742,15 @@ the prefixes. Prefixes are at most 64 bytes, without white space or
 control characters, and may not start with `system:` (`400`,
 `impersonation.invalid_prefix`). A change rebuilds the cluster's runtime
 (like any record change) and ends the live streams opened under the old
-settings (`impersonation.changed`).
+settings (`impersonation.changed`). If another edit changes the settings
+between reading them and applying a partial update, the entire patch
+fails with `409 conflict`.
+
+With impersonation enabled, watch, log and terminal streams also end
+with `impersonation.changed` when the role changes or a new sign-in
+changes the effective identity. Each heartbeat compares the opening
+identity with a fresh mapping from the local store. Reordering or
+repeating groups has no effect. This check makes no cluster requests.
 
 **Identity** (`kube.IdentityFor`): user = prefix + KubeBench username;
 groups = `groupPrefix` + each group of an external user's last sign-in

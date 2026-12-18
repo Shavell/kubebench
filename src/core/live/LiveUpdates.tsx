@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useSettingsStore } from '@/core/store/settingsStore'
+import { clusterPin } from '@/data/clusterPin'
 import { refreshData, useProviders } from '@/data/DataContext'
 import { refreshWhere, type QueryScope } from '@/data/invalidation'
 import { startLiveUpdates } from './liveController'
@@ -45,6 +46,11 @@ function pollPlan(state: LiveState, polled: ReadonlySet<string>, autoRefreshSeco
  * refreshes of pollPlan. Mounted once by the shell; renders nothing.
  */
 export function LiveUpdates() {
+  const changedTo = useSyncExternalStore(clusterPin.subscribe, clusterPin.changedTo)
+  return changedTo === null ? <ActiveUpdates /> : null
+}
+
+function ActiveUpdates() {
   const { live } = useProviders()
   const enabled = useSettingsStore((s) => s.liveUpdates)
   const autoRefreshSeconds = useSettingsStore((s) => s.autoRefreshSeconds)

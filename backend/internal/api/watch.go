@@ -99,6 +99,9 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, c *call) {
 			return
 		}
 	}
+	if len(internal) > 0 && sse.flush() != nil {
+		return
+	}
 	// A logout, a revoked assignment or the server's shutdown ends the
 	// stream too.
 	ctx, cancel := s.streamContext(r.Context())
