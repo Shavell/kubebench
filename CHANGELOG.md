@@ -16,6 +16,11 @@ those commits.
 
 ## [Unreleased]
 
+### Security
+
+- KubeBench is built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which
+  fix vulnerabilities in the Go standard library and in host name handling.
+
 ## [0.9.0] - 2026-12-09
 
 ### Added
