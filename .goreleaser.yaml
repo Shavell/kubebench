@@ -165,9 +165,9 @@ signs:
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
 
-# Release notes come from CHANGELOG.md (scripts/extract-changelog.sh).
-changelog:
-  disable: true
+# Release notes come from CHANGELOG.md: release.yml passes them with
+# --release-notes. Do not set changelog.disable, which ignores that file too
+# and leaves the release without notes.
 
 release:
   github:

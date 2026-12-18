@@ -78,8 +78,8 @@ notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
 and `install.sh`, builds the image tarballs and the offline bundle, uploads
 them to the draft and records build provenance attestations for all of
 them. With `push_image`, the pushed image is signed with cosign and gets
-an attestation in the registry too. Review the draft on GitHub, then
-publish it: only published releases are visible to `install.sh` ("latest")
+an attestation in the registry too. Review the draft on GitHub (its notes
+must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
 and to users.
 
 The other manual workflows:
