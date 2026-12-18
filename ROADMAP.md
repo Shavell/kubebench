@@ -135,6 +135,18 @@ service browser (a frontend plugin on new core proxy routes).
 - KubeBench records how a kubeconfig was added, so credentials of
   clusters added by path can be removed.
 
+## v0.10 (released 2026-12-18)
+
+- **Requests name their cluster**, so a browser tab never changes another
+  cluster than the one it shows; clients of the HTTP API name it in a header.
+- **Tighter identity and redaction**: streams and sessions end when the
+  identity behind them changes, and more kinds and read paths redact
+  credentials.
+- **Fewer misleading answers** in Argo CD, Helm, storage, the YAML editor,
+  admission and Gateway API views.
+- **Component tests and an end-to-end suite** that runs on disposable
+  clusters.
+
 ## Next (candidates)
 
 Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
