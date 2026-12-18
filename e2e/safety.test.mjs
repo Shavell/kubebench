@@ -45,6 +45,7 @@ async function fixtures(t) {
   const { Kubectl } = await import(join(dir, 'lib/kubectl.ts'))
   const kb = {
     login: async () => ({ mustChangePassword: false }),
+    markVersionSeen: async () => {},
     dispose: async () => {},
     send: async () => [{ id: 1, name: 'test' }],
   }
