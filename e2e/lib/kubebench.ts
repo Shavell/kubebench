@@ -35,6 +35,15 @@ export class KubeBench {
     return (text ? JSON.parse(text) : {}) as T
   }
 
+  /**
+   * Marks the running version as seen by the signed-in user. A release build
+   * otherwise opens "What's new" over the workbench at the next page load.
+   */
+  async markVersionSeen(): Promise<void> {
+    const { version } = await this.send<{ version: string }>('GET', '/api/version')
+    await this.send('PATCH', '/api/auth/me', { lastSeenVersion: version })
+  }
+
   async dispose(): Promise<void> {
     await this.ctx.dispose()
   }

@@ -64,6 +64,7 @@ async function adminSession(s: State): Promise<KubeBench> {
       await kb.changePassword(orig, s.adminPassword)
       await kb.login('admin', s.adminPassword)
     }
+    await kb.markVersionSeen()
     return kb
   } catch {
     await kb.dispose()
@@ -289,6 +290,8 @@ async function provision(s: State, k: Kubectl, kb: KubeBench): Promise<void> {
       await u.login(p.username, p.password)
       await u.changePassword(p.password, first)
       p.password = first
+      await u.login(p.username, p.password)
+      await u.markVersionSeen()
     } finally {
       await u.dispose()
     }
