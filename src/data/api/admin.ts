@@ -19,8 +19,16 @@ export function createApiInventory(): InventoryProvider {
   return {
     listClusters: async () =>
       (await apiGet<ClusterEntry[]>('/clusters')).map((c) => ({ ...c, platform: parsePlatform(c.platform) })),
-    addCluster: async ({ name, kubeconfigPath, content, address, context, credentials }) => {
-      await apiPost('/clusters', { name, path: kubeconfigPath, content, address, context, credentials })
+    addCluster: async ({ name, kubeconfigPath, content, address, context, credentials, impersonation }) => {
+      await apiPost('/clusters', {
+        name,
+        path: kubeconfigPath,
+        content,
+        address,
+        context,
+        credentials,
+        impersonation,
+      })
     },
     removeCluster: async (name) => {
       await apiDelete('/clusters', { name })

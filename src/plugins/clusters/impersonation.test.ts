@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { DEFAULT_IMPERSONATION } from '../../data/rules.ts'
 import { changedImpersonation, prefixProblems } from './impersonation.ts'
@@ -48,4 +49,39 @@ describe('changedImpersonation', () => {
     const next = { enabled: true, userPrefix: 'u:', externalUserPrefix: 'e:', groupPrefix: 'g:', roleGroup: true, sourceExtra: true }
     assert.deepEqual(changedImpersonation(DEFAULT_IMPERSONATION, next), next)
   })
+})
+
+describe('clusters locales', () => {
+  const keys = [
+    'enabled',
+    'enabledHelp',
+    'userPrefix',
+    'userPrefixHelp',
+    'externalUserPrefix',
+    'externalUserPrefixHelp',
+    'groupPrefix',
+    'groupPrefixHelp',
+    'roleGroup',
+    'roleGroupHelp',
+    'sourceExtra',
+    'sourceExtraHelp',
+    'example',
+    'permission',
+  ]
+  for (const language of ['en', 'tr', 'de']) {
+    it(`${language}: the impersonation fields shown on Add are translated`, () => {
+      const url = new URL(`./locales/${language}.json`, import.meta.url)
+      const bundle = JSON.parse(readFileSync(url, 'utf8')) as {
+        impersonation: Record<string, unknown> & { errors: Record<string, unknown> }
+      }
+      for (const key of keys) {
+        assert.equal(typeof bundle.impersonation[key], 'string', `${language}.${key}`)
+        assert.ok((bundle.impersonation[key] as string).trim(), `${language}.${key}`)
+      }
+      for (const key of ['tooLong', 'space', 'system']) {
+        assert.equal(typeof bundle.impersonation.errors[key], 'string', `${language}.errors.${key}`)
+        assert.ok((bundle.impersonation.errors[key] as string).trim(), `${language}.errors.${key}`)
+      }
+    })
+  }
 })

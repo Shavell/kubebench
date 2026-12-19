@@ -76,6 +76,32 @@ const DEFAULT_CLUSTERS: StoredCluster[] = [
   },
 ]
 
+function normalizeImpersonation(settings: Partial<ClusterImpersonation>): ClusterImpersonation {
+  const merged = { ...DEFAULT_IMPERSONATION, ...settings }
+  const empty =
+    !merged.enabled &&
+    !merged.userPrefix &&
+    !merged.externalUserPrefix &&
+    !merged.groupPrefix &&
+    !merged.roleGroup &&
+    !merged.sourceExtra
+  return empty ? { ...DEFAULT_IMPERSONATION } : merged
+}
+
+function impersonationPrefixError(settings: Partial<ClusterImpersonation>): ApiError | null {
+  for (const field of ['userPrefix', 'externalUserPrefix', 'groupPrefix'] as const) {
+    const value = settings[field]
+    if (value !== undefined && impersonationPrefixProblem(value)) {
+      return reasonError(400, 'bad_request', 'impersonation.invalid_prefix', {
+        field,
+        value,
+        detail: 'it is longer than 64 bytes, contains white space or starts with system:',
+      })
+    }
+  }
+  return null
+}
+
 function isStoredCluster(value: unknown): value is StoredCluster {
   const c = value as StoredCluster
   return typeof c?.id === 'number' && typeof c.name === 'string' && typeof c.active === 'boolean'
@@ -141,6 +167,10 @@ export function createMockInventory(): InventoryProvider {
       if (clusters.some((c) => c.name === entry.name)) {
         return delayReject(reasonError(409, 'conflict', 'clusters.exists', { name: entry.name }))
       }
+      if (entry.impersonation) {
+        const invalid = impersonationPrefixError(entry.impersonation)
+        if (invalid) return delayReject(invalid)
+      }
       clusters.push({
         id: Math.max(0, ...clusters.map((c) => c.id)) + 1,
         name: entry.name,
@@ -153,6 +183,7 @@ export function createMockInventory(): InventoryProvider {
         // The mock reads no kubeconfig: credentials imply a matching stanza.
         cloudAuth: entry.credentials?.provider,
         cloudCredentials: entry.credentials?.provider,
+        impersonation: entry.impersonation ? normalizeImpersonation(entry.impersonation) : undefined,
       })
       save(clusters)
       return delay(undefined)
@@ -199,19 +230,9 @@ export function createMockInventory(): InventoryProvider {
         target.allowedNamespaces = names
       }
       if (update.impersonation !== undefined) {
-        for (const field of ['userPrefix', 'externalUserPrefix', 'groupPrefix'] as const) {
-          const value = update.impersonation[field]
-          if (value !== undefined && impersonationPrefixProblem(value)) {
-            return delayReject(
-              reasonError(400, 'bad_request', 'impersonation.invalid_prefix', {
-                field,
-                value,
-                detail: 'it is longer than 64 bytes, contains white space or starts with system:',
-              }),
-            )
-          }
-        }
-        target.impersonation = { ...DEFAULT_IMPERSONATION, ...target.impersonation, ...update.impersonation }
+        const invalid = impersonationPrefixError(update.impersonation)
+        if (invalid) return delayReject(invalid)
+        target.impersonation = normalizeImpersonation({ ...target.impersonation, ...update.impersonation })
       }
       save(clusters)
       return delay(undefined)

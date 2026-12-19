@@ -3,17 +3,20 @@ import { useTranslation } from 'react-i18next'
 import { isApiError } from '@/data/apiClient'
 import { refreshData, useProviders } from '@/data/DataContext'
 import { useDataMode } from '@/data/mode'
-import { MAX_CLUSTER_NAME_LENGTH } from '@/data/rules'
+import { DEFAULT_IMPERSONATION, MAX_CLUSTER_NAME_LENGTH } from '@/data/rules'
+import type { ClusterImpersonation } from '@/data/types'
 import { Button } from '@/shared/Button'
 import { Dialog } from '@/shared/Dialog'
 import { ErrorNotice } from '@/shared/ErrorNotice'
 import { Field, Select, Textarea, TextInput } from '@/shared/form'
 import { notify } from '@/shared/notify'
 import { CloudCredentialsFields } from './CloudCredentialsFields'
+import { addClusterImpersonationProblems, addClusterPayload, type AddClusterSource } from './addCluster'
 import { credentialProblems, emptyDraft, modesFor, toCredentials } from './cloudCredentials'
+import { ImpersonationFields } from './ImpersonationFields'
 import { CLUSTERS_NS } from './namespace'
 
-type Source = 'content' | 'path' | 'address'
+type Source = AddClusterSource
 
 /** Kubeconfigs are small; anything bigger is almost certainly the wrong file. */
 const MAX_KUBECONFIG_BYTES = 1 << 20
@@ -38,6 +41,7 @@ export function AddClusterDialog({ onClose }: { onClose: () => void }) {
   const [address, setAddress] = useState('')
   const [context, setContext] = useState('')
   const [credentials, setCredentials] = useState(() => emptyDraft('server'))
+  const [impersonation, setImpersonation] = useState<ClusterImpersonation>(() => ({ ...DEFAULT_IMPERSONATION }))
   const [attempted, setAttempted] = useState(false)
   const [nameTaken, setNameTaken] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -56,6 +60,7 @@ export function AddClusterDialog({ onClose }: { onClose: () => void }) {
     address: source === 'address' && !/^https?:\/\/\S+$/.test(address.trim()) ? t('form.errors.address') : null,
   }
   const credentialIssues = source === 'address' ? {} : credentialProblems(t, credentials)
+  const impersonationIssues = addClusterImpersonationProblems(source, impersonation)
   const show = (problem: string | null) => (attempted || nameTaken ? problem : null)
 
   const loadFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -71,18 +76,28 @@ export function AddClusterDialog({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     setAttempted(true)
-    if (Object.values(problems).some(Boolean) || Object.keys(credentialIssues).length > 0) return
+    if (
+      Object.values(problems).some(Boolean) ||
+      Object.keys(credentialIssues).length > 0 ||
+      Object.keys(impersonationIssues).length > 0
+    ) {
+      return
+    }
     setBusy(true)
     setFailure(null)
     try {
-      await inventory.addCluster({
-        name: trimmed,
-        content: source === 'content' ? content : undefined,
-        kubeconfigPath: source === 'path' ? path.trim() : undefined,
-        address: source === 'address' ? address.trim() : undefined,
-        context: source !== 'address' && context.trim() ? context.trim() : undefined,
-        credentials: (source !== 'address' && toCredentials(credentials)) || undefined,
-      })
+      await inventory.addCluster(
+        addClusterPayload({
+          name: trimmed,
+          source,
+          content,
+          path,
+          address,
+          context,
+          credentials: toCredentials(credentials),
+          impersonation,
+        }),
+      )
     } catch (err) {
       setBusy(false)
       if (isApiError(err, 'conflict')) setNameTaken(true)
@@ -176,6 +191,14 @@ export function AddClusterDialog({ onClose }: { onClose: () => void }) {
         <Field label={t('add.context')} help={t('add.contextHelp')}>
           <TextInput value={context} onChange={setContext} monospace disabled={busy} />
         </Field>
+      )}
+      {source !== 'address' && (
+        <ImpersonationFields
+          value={impersonation}
+          onChange={setImpersonation}
+          disabled={busy}
+          showProblems={attempted}
+        />
       )}
       {source !== 'address' && (
         <CloudCredentialsFields

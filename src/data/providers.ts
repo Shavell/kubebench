@@ -18,6 +18,7 @@ import type {
   AuditQuery,
   ClusterAllocation,
   ClusterEntry,
+  ClusterImpersonation,
   ClusterStats,
   ClusterUpdate,
   CloudCredentials,
@@ -174,6 +175,8 @@ export interface InventoryProvider {
     context?: string
     /** Per-cluster cloud credentials (design §7.12); omitted = the server's own identity. */
     credentials?: CloudCredentials
+    /** Per-user Kubernetes impersonation (design §7.20); omitted = off. */
+    impersonation?: ClusterImpersonation
   }): Promise<void>
   removeCluster(name: string): Promise<void>
   /** Activates a cluster by name or by its stable inventory ID. */
