@@ -20,8 +20,9 @@ k3d, kind or minikube unless `E2E_ALLOW_ANY_CLUSTER=1`.
 
 Scenarios: sign-in, Pod list parity, namespace isolation, Admission bindings
 shown as Unknown when unreadable, `?demo`, and (two clusters) a scale from a
-stale tab. The scale must be refused on both clusters. After switching back,
-retrying it must change only the original cluster.
+stale tab. Opening the row menu already reports the changed cluster, and the
+server refuses the scale on both clusters. After switching back, retrying it
+must change only the original cluster.
 
 The remaining scenarios run on the first cluster.
 
@@ -37,6 +38,9 @@ The remaining scenarios run on the first cluster.
   user's role group. The original stream must end with the identity-change
   reason. Changes to external group membership require an identity provider
   and are outside this scenario.
+- 12 signs in as an operator who may only patch `deployments/scale`. Scaling
+  works from the row menu and the open list shows the result live; restart
+  and delete are disabled with the missing permission as the reason.
 
 Start without `applications.argoproj.io`, `virtualmachines.kubevirt.io` or
 `virtualmachinesnapshotcontents.snapshot.kubevirt.io`. The suite creates

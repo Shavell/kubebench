@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { actionChecks } from '@/core/clusterAccess'
 import { ALL_NAMESPACES, useContextStore } from '@/core/store/contextStore'
 import { usePluginQuery } from '@/data/pluginData'
 import { Badge } from '@/shared/Badge'
@@ -55,6 +56,7 @@ export function PvcListPage() {
           <div className="storage-row-actions">
             <WriteButton
               label={t('actions.expand')}
+              check={actionChecks.expand({ kind: 'PersistentVolumeClaim', namespace: p.namespace, name: p.name })}
               icon="arrow-both"
               disabledReason={p.expandBlocker ? t(`expand.blocked.${p.expandBlocker}`) : null}
               onClick={() => setExpanding(p)}

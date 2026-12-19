@@ -2,7 +2,7 @@ import { ApiError } from '../apiClient'
 import { mockReviewAccess } from './mockAccess'
 import type { DataProviders } from '../providers'
 import type { ListOptions, ListResult } from '../types'
-import { deployments, namespaces, nodes, pods, services, syncDeploymentPods } from './mockCluster'
+import { deployments, namespaces, nodes, pods, services } from './mockCluster'
 import { crds, customResources } from './mockCrds'
 import { delay, delayReject } from './delay'
 import { eventsFor } from './mockEvents'
@@ -152,18 +152,6 @@ export function createMockProviders(): DataProviders {
       deletePod: (ns, name) => {
         const idx = pods.findIndex((p) => p.namespace === ns && p.name === name)
         if (idx >= 0) pods.splice(idx, 1)
-        return delay(undefined)
-      },
-      scaleDeployment: (ns, name, replicas) => {
-        const d = deployments.find((x) => x.namespace === ns && x.name === name)
-        if (d) {
-          syncDeploymentPods(d, replicas)
-          d.replicas = replicas
-          d.upToDate = replicas
-          d.readyReplicas = Math.min(replicas, d.readyReplicas + (replicas - d.available))
-          d.readyReplicas = Math.max(0, Math.min(replicas, d.readyReplicas))
-          d.available = d.readyReplicas
-        }
         return delay(undefined)
       },
       restartDeployment: (ns, name) => {

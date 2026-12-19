@@ -12,7 +12,7 @@ export type AccessState = 'allowed' | 'denied' | 'unknown'
 /** The identity answers belong to: the cluster and whom it impersonates, or null without impersonation. */
 export function scopeOf(cluster: { id: number } | null | undefined, identity: SessionImpersonation | null | undefined): string | null {
   if (!identity || !cluster) return null
-  return `${cluster.id}\u0000${identity.user}\u0000${identity.groups.join(',')}`
+  return `${cluster.id}\u0000${identity.user}\u0000${JSON.stringify(identity.groups)}`
 }
 
 /** The cache key of `check` within a scope. */
@@ -81,4 +81,39 @@ export function objectCheck(
   if (!known) return null
   const [group, resource] = known
   return { verb, group, resource, subresource, namespace: ref.namespace ?? '', name: ref.name }
+}
+
+type Target = Parameters<typeof objectCheck>[0]
+const patch = (ref: Target) => objectCheck(ref, 'patch')
+const application = ({ namespace, name }: Target, verb: string): AccessCheck => ({
+  verb, group: 'argoproj.io', resource: 'applications', namespace: namespace ?? '', name,
+})
+
+/** Kubernetes requests behind the action buttons. Creates have no target name. */
+export const actionChecks = {
+  restart: patch,
+  suspend: patch,
+  rollout: patch,
+  metadata: patch,
+  expand: patch,
+  cordon: patch,
+  taints: (ref: Target) => objectCheck(ref, 'update'),
+  scale: (ref: Target, crd?: { group: string; name: string }): AccessCheck | null =>
+    crd
+      ? { verb: 'patch', group: crd.group, resource: crd.name.split('.')[0], subresource: 'scale', namespace: ref.namespace ?? '', name: ref.name }
+      : objectCheck(ref, 'patch', 'scale'),
+  trigger: (ref: Target) => objectCheck({ kind: 'Job', namespace: ref.namespace }, 'create'),
+  createNamespace: () => objectCheck({ kind: 'Namespace' }, 'create'),
+  delete: (ref: Target) => objectCheck(ref, 'delete'),
+  debug: (ref: Target) => objectCheck(ref, 'patch', 'ephemeralcontainers'),
+  shell: (ref: Target) => objectCheck(ref, 'create', 'exec'),
+  reveal: (ref: Target) => objectCheck(ref, 'get'),
+  drain: ({ name }: Target): AccessCheck[] => [
+    { verb: 'get', resource: 'nodes', name },
+    { verb: 'patch', resource: 'nodes', name },
+    { verb: 'list', resource: 'pods' },
+    { verb: 'create', resource: 'pods', subresource: 'eviction' },
+  ],
+  applicationOperation: (ref: Target) => application(ref, 'patch'),
+  deleteApplication: (ref: Target) => application(ref, 'delete'),
 }

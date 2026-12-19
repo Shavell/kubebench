@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { refreshData } from '@/data/DataContext'
@@ -37,7 +37,9 @@ export function ApplicationDetailPage({ tab }: { tab: TabDescriptor }) {
   const name = tab.props?.name as string
   const qualifiedName = `${namespace}/${name}`
   const closeTab = useLayoutStore((s) => s.closeTab)
-  const write = usePermission('write')
+  const ref = { kind: 'Application', namespace, name }
+  const write = useAccessPermission('write', actionChecks.applicationOperation(ref))
+  const deletion = useAccessPermission('write', actionChecks.deleteApplication(ref))
   const [section, setSection] = useState<Section>('resources')
   const [dialog, setDialog] = useState<OpenDialog>(null)
   const [cascade, setCascade] = useState(true)
@@ -118,7 +120,7 @@ export function ApplicationDetailPage({ tab }: { tab: TabDescriptor }) {
         <Button variant="secondary" icon="repo-sync" disabled={!write.allowed || refreshing} title={denied ?? t('refresh.hardHint')} onClick={() => refresh(true)}>
           {t('actions.hardRefresh')}
         </Button>
-        <Button variant="danger" icon="trash" disabled={!write.allowed} title={denied} onClick={() => {
+        <Button variant="danger" icon="trash" disabled={!deletion.allowed} title={deletion.reason ?? undefined} onClick={() => {
             setCascade(true)
             setDialog({ type: 'delete' })
           }}>

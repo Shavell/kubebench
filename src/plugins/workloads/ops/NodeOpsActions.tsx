@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { useProviders } from '@/data/DataContext'
 import type { K8sNode } from '@/data/types'
 import { Button } from '@/shared/Button'
@@ -9,7 +9,10 @@ import { useBusy } from './useBusy'
 /** Node detail toolbar: cordon or uncordon, drain, taints. */
 export function NodeOpsActions({ node }: { node: K8sNode }) {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
+  const ref = { kind: 'Node', name: node.name }
+  const write = useAccessPermission('write', actionChecks.cordon(ref))
+  const drain = useAccessPermission('write', actionChecks.drain(ref))
+  const taints = useAccessPermission('write', actionChecks.taints(ref))
   const { workloadOps } = useProviders()
   const [busy, run] = useBusy()
   const denied = write.reason ?? undefined
@@ -26,10 +29,10 @@ export function NodeOpsActions({ node }: { node: K8sNode }) {
       >
         {t(node.unschedulable ? 'workloadOps.node.uncordon' : 'workloadOps.node.cordon')}
       </Button>
-      <Button variant="secondary" icon="debug-step-out" disabled={!write.allowed} title={denied} onClick={() => act.drainNode(node)}>
+      <Button variant="secondary" icon="debug-step-out" disabled={!drain.allowed} title={drain.reason ?? undefined} onClick={() => act.drainNode(node)}>
         {t('workloadOps.node.drain')}
       </Button>
-      <Button variant="secondary" icon="tag" disabled={!write.allowed} title={denied} onClick={() => act.editTaints(node)}>
+      <Button variant="secondary" icon="tag" disabled={!taints.allowed} title={taints.reason ?? undefined} onClick={() => act.editTaints(node)}>
         {t('workloadOps.node.editTaints')}
       </Button>
     </>

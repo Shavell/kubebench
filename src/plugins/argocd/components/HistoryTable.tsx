@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { formatDateTime } from '@/i18n/format'
 import { Button } from '@/shared/Button'
 import { EmptyState } from '@/shared/EmptyState'
@@ -19,7 +19,7 @@ interface HistoryTableProps {
  */
 export function HistoryTable({ app, onRollback }: HistoryTableProps) {
   const { t } = useTranslation(NS)
-  const write = usePermission('write')
+  const write = useAccessPermission('write', actionChecks.applicationOperation({ kind: 'Application', namespace: app.namespace, name: app.name }))
   if (app.history.length === 0) {
     return <EmptyState icon="history" title={t('detail.history.empty')} />
   }

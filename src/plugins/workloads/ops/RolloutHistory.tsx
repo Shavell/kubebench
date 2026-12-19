@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { useProviderQuery } from '@/data/DataContext'
 import type { RolloutRevision } from '@/data/types'
 import { formatDateTime, formatNumber } from '@/i18n/format'
@@ -18,7 +18,7 @@ import './ops.css'
  */
 export function RolloutHistory({ deployment }: { deployment: ObjectKey }) {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
+  const write = useAccessPermission('write', actionChecks.rollout({ kind: 'Deployment', ...deployment }))
   const [target, setTarget] = useState<RolloutRevision | null>(null)
   const { data, error, errorCode, errorReason } = useProviderQuery(
     (p) => p.workloadOps.deploymentHistory(deployment.namespace, deployment.name),

@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { type AccessChecks, useAccessPermission } from '@/core/clusterAccess'
 import { Button } from '@/shared/Button'
 
 /**
@@ -11,7 +11,9 @@ export function WriteButton({
   onClick,
   variant = 'secondary',
   disabledReason,
+  check = null,
 }: {
+  check?: AccessChecks
   label: string
   icon?: string
   onClick: () => void
@@ -19,7 +21,7 @@ export function WriteButton({
   /** Another reason the action is not possible right now (shown when the permission is held). */
   disabledReason?: string | null
 }) {
-  const { allowed, reason } = usePermission('write')
+  const { allowed, reason } = useAccessPermission('write', check)
   const blocked = !allowed ? reason : (disabledReason ?? null)
   return (
     <Button

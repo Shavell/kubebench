@@ -17,6 +17,7 @@ const expected = new Set([
   'volume: an operator can expand a bound claim without listing classes',
   'redaction: viewer lists, YAML and passthrough never expose cloud-init data',
   'stream identity: changing a local role group ends an existing watch',
+  'action permissions: who may only scale can scale and cannot restart or delete',
 ])
 
 const file = new URL('./results.json', import.meta.url)

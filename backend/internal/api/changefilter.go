@@ -3,9 +3,16 @@ package api
 import (
 	"context"
 
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
 	"kubebench/internal/kube"
 	"kubebench/internal/watch"
 )
+
+type changeResource struct {
+	schema.GroupResource
+	namespaced bool
+}
 
 // changeFilter keeps the changes of a user's view (§7.20) that its user
 // may see. The hub is shared by all users and watches with the stored
@@ -17,13 +24,13 @@ import (
 // namespace the stream has already seen the user may list. Answers come
 // from the view's access cache.
 type changeFilter struct {
-	rt         *kube.Runtime
-	namespaced map[string]bool            // topic → whether its resource is namespaced
-	seen       map[string]map[string]bool // topic → namespaces the user may list
+	rt        *kube.Runtime
+	resources map[string]changeResource
+	seen      map[string]map[string]bool // topic → namespaces the user may list
 }
 
 func newChangeFilter(rt *kube.Runtime) *changeFilter {
-	return &changeFilter{rt: rt, namespaced: map[string]bool{}, seen: map[string]map[string]bool{}}
+	return &changeFilter{rt: rt, resources: map[string]changeResource{}, seen: map[string]map[string]bool{}}
 }
 
 // maxSeenNamespaces bounds the namespaces remembered per topic.
@@ -32,24 +39,25 @@ const maxSeenNamespaces = 256
 func (f *changeFilter) keep(ctx context.Context, changes []watch.Change) []watch.Change {
 	var out []watch.Change
 	for _, ch := range changes {
-		resource, group := watch.SplitTopic(ch.Topic)
-		namespaced, ok := f.namespaced[ch.Topic]
+		resolved, ok := f.resources[ch.Topic]
 		if !ok {
-			_, ns, err := f.rt.ResolveResource(group, resource)
+			resource, group := watch.SplitTopic(ch.Topic)
+			gvr, ns, err := f.rt.ResolveResource(group, resource)
 			if err != nil {
 				continue // cannot tell what the change reveals
 			}
-			namespaced, f.namespaced[ch.Topic] = ns, ns
+			resolved = changeResource{gvr.GroupResource(), ns}
+			f.resources[ch.Topic] = resolved
 		}
 		allowed := func(namespace string) bool {
-			ok, err := f.rt.Allowed(ctx, kube.AccessCheck{Verb: "list", Group: group, Resource: resource, Namespace: namespace})
+			ok, err := f.rt.Allowed(ctx, kube.AccessCheck{Verb: "list", Group: resolved.Group, Resource: resolved.Resource, Namespace: namespace})
 			return err == nil && ok
 		}
 		if allowed("") {
 			out = append(out, ch)
 			continue
 		}
-		if !namespaced {
+		if !resolved.namespaced {
 			continue
 		}
 		if ch.Namespace == "" {

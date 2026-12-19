@@ -20,6 +20,13 @@ those commits.
 
 - Clusters: Administrators can enable per-user Kubernetes impersonation while adding a kubeconfig-backed cluster, without reopening its settings.
 
+### Fixed
+
+- Live updates for Deployments and other grouped resources now reach impersonated users who can list them.
+- Visible controls refresh Kubernetes permissions every minute and retry failed checks.
+- Permission answers stay separate when a group name contains a comma.
+- Workload, node, storage and Argo CD actions now check the permissions each action needs, including every selected Pod for bulk deletion.
+
 ## [0.10.0] - 2026-12-18
 
 ### Security

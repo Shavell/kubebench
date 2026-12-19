@@ -114,7 +114,6 @@ export interface ClusterProvider {
   k8sGet<T = unknown>(path: string, params?: QueryParams): Promise<T>
   /** Workload mutations (in mock mode they change the in-memory dataset). */
   deletePod(namespace: string, name: string): Promise<void>
-  scaleDeployment(namespace: string, name: string, replicas: number): Promise<void>
   restartDeployment(namespace: string, name: string): Promise<void>
   // Resource editing (design §7.2):
   /** YAML of any object; `neat` drops what the API server maintains. Secret values come redacted. */

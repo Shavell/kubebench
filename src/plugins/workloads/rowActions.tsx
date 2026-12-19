@@ -1,3 +1,4 @@
+import { actionChecks } from '@/core/clusterAccess'
 import { can } from '@/core/permissions'
 import { showInPanel } from '@/core/plugin/panelRequests'
 import { resourceActionItems } from '@/core/plugin/resourceActions'
@@ -24,13 +25,14 @@ const ICONS: Record<string, string> = {
 const SEPARATOR: ContextMenuItem = { type: 'separator' }
 
 /**
- * Menu items with the ones the user may not run left out (`false`), and
- * without the leading, trailing or doubled separators that leaves behind.
+ * Menu items without the ones the user's role rules out, and without the
+ * leading, trailing or doubled separators that leaves behind. Items the
+ * cluster's RBAC denies stay, disabled with the reason.
  */
-function menu(items: (ContextMenuItem | false)[]): ContextMenuItem[] {
+function menu(items: ContextMenuItem[]): ContextMenuItem[] {
   const out: ContextMenuItem[] = []
   for (const item of items) {
-    if (!item) continue
+    if (item.type !== 'separator' && item.access && !can(item.access.permission)) continue
     const previous = out[out.length - 1]
     if (item.type === 'separator' && (!previous || previous.type === 'separator')) continue
     out.push(item)
@@ -85,13 +87,21 @@ export function podMenu(e: React.MouseEvent, pod: Pod, providers: DataProviders,
       SEPARATOR,
       // The terminal plugin shows these kinds in its bottom panel tabs.
       { label: tw('common.logs'), icon: 'output', onClick: () => showInPanel('pod-logs', target) },
-      can('exec') && { label: tw('actions.shell'), icon: 'terminal', onClick: () => showInPanel('pod-exec', target) },
+      {
+        access: { permission: 'exec', check: actionChecks.shell(ref) },
+        label: tw('actions.shell'), icon: 'terminal',
+        onClick: () => showInPanel('pod-exec', target),
+      },
       SEPARATOR,
       ...yamlMenuItem(ref),
       ...copyItems(ref, providers),
       SEPARATOR,
       ...editingMenuItems(ref, { withDelete: false }),
-      can('write') && { label: tw('common.delete'), icon: 'trash', danger: true, onClick: () => onDelete(pod) },
+      {
+        access: { permission: 'write', check: actionChecks.delete(ref) },
+        label: tw('common.delete'), icon: 'trash', danger: true,
+        onClick: () => onDelete(pod),
+      },
       ...podOpsItems(pod),
       ...contributed(ref),
     ]),
@@ -100,22 +110,23 @@ export function podMenu(e: React.MouseEvent, pod: Pod, providers: DataProviders,
 
 /** Context menu for a deployment row: details, scale/restart, YAML, copy, labels, delete, contributed actions. */
 export function deploymentMenu(e: React.MouseEvent, d: Deployment, providers: DataProviders) {
-  const canWrite = can('write')
   const ref = { kind: 'Deployment', apiVersion: 'apps/v1', namespace: d.namespace, name: d.name }
   showContextMenu(
     e,
     menu([
       { label: tw('actions.openDetails'), icon: 'go-to-file', onClick: () => openDetail('Deployment', d.namespace, d.name) },
       SEPARATOR,
-      canWrite && {
+      {
+        access: { permission: 'write', check: actionChecks.restart(ref) },
         label: tw('common.restart'),
         icon: 'sync',
         onClick: () => mutate(() => providers.cluster.restartDeployment(d.namespace, d.name)),
       },
-      canWrite && {
+      {
+        access: { permission: 'write', check: actionChecks.scale(ref) },
         label: tw('actions.scaleUpTo', { from: d.replicas, to: d.replicas + 1 }),
         icon: 'add',
-        onClick: () => mutate(() => providers.cluster.scaleDeployment(d.namespace, d.name, d.replicas + 1)),
+        onClick: () => mutate(() => providers.workloadOps.scaleWorkload('Deployment', d.namespace, d.name, d.replicas + 1)),
       },
       ...deploymentOpsItems(d, providers),
       SEPARATOR,

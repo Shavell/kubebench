@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { openYamlTab } from '@/core/plugin/editorTabs'
 import { resourceActionItems } from '@/core/plugin/resourceActions'
-import { usePermission } from '@/core/permissions'
+import { actionChecks } from '@/core/clusterAccess'
+import { can } from '@/core/permissions'
 import { useProviderQuery, useProviders } from '@/data/DataContext'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { CORE_NS } from '@/i18n'
@@ -30,7 +31,6 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
   // Like `kubectl get -o wide`: printer columns of priority > 0 on request.
   const [wide, setWide] = useState(false)
   const [scaling, setScaling] = useState<CustomResource | null>(null)
-  const write = usePermission('write')
 
   const definitions = useProviderQuery((p) => p.crd.listCrds(), [], { topics: ['customresourcedefinitions.apiextensions.k8s.io'] })
   const { limit, loadMore } = useListLimit(crdName)
@@ -83,10 +83,6 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
     openYamlTab({ apiVersion: `${crd.group}/${crd.versions[0]}`, kind: crd.kind, namespace: r.namespace, name: r.name })
   }
 
-  // Scale (write) for kinds whose listed version has a scale subresource, like the workloads' Scale…;
-  // a cluster-scoped kind is scaled without a namespace.
-  const canScale = !!crd.scale && write.allowed
-
   // YAML, copy name/YAML, Scale and the actions other plugins contribute for this kind (design §6.4).
   const rowMenu = (r: CustomResource, e: React.MouseEvent) => {
     const ref = {
@@ -97,7 +93,12 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
     }
     showContextMenu(e, [
       { label: t('instances.viewYaml'), icon: 'file-code', onClick: () => viewYaml(r) },
-      ...(canScale ? [{ label: t('instances.scale'), icon: 'arrow-both', onClick: () => setScaling(r) }] : []),
+      ...(crd.scale && can('write') ? [{
+        label: t('instances.scale'),
+        icon: 'arrow-both',
+        access: { permission: 'write' as const, check: actionChecks.scale(ref, crd) },
+        onClick: () => setScaling(r),
+      }] : []),
       ...copyMenuItems(ref, providers.cluster),
       ...resourceActionItems(ref),
     ])

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { ResourceActionButtons } from '@/core/plugin/ResourceActionButtons'
 import { errorMessage } from '@/data/apiClient'
 import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
@@ -20,8 +20,9 @@ import './DeploymentDetail.css'
 export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Deployment; onDeleted: () => void }) {
   const { t } = useWorkloadsTranslation()
   // Scale and restart are mutations; without the permission the controls stay visible but disabled.
-  const write = usePermission('write')
-  const denied = write.reason ?? undefined
+  const resource = { kind: 'Deployment', apiVersion: 'apps/v1', namespace: d.namespace, name: d.name }
+  const resize = useAccessPermission('write', actionChecks.scale(resource))
+  const write = useAccessPermission('write', actionChecks.restart(resource))
   const providers = useProviders()
   const [busy, setBusy] = useState(false)
   const [opError, setOpError] = useState<string | null>(null)
@@ -49,12 +50,10 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
 
   const scale = (replicas: number) => {
     if (replicas < 0) return
-    return runOp(() => providers.cluster.scaleDeployment(d.namespace, d.name, replicas))
+    return runOp(() => providers.workloadOps.scaleWorkload('Deployment', d.namespace, d.name, replicas))
   }
 
   const restart = () => runOp(() => providers.cluster.restartDeployment(d.namespace, d.name))
-
-  const resource = { kind: 'Deployment', apiVersion: 'apps/v1', namespace: d.namespace, name: d.name }
 
   return (
     <div className="page">
@@ -62,9 +61,9 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
         <div className="detail__scale">
           <button
             className="kb-button kb-button--secondary"
-            title={denied ?? t('actions.scaleDown')}
+            title={resize.reason ?? t('actions.scaleDown')}
             onClick={() => scale(d.replicas - 1)}
-            disabled={busy || d.replicas === 0 || !write.allowed}
+            disabled={busy || d.replicas === 0 || !resize.allowed}
           >
             <Icon name="remove" size={14} />
           </button>
@@ -73,9 +72,9 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
           </span>
           <button
             className="kb-button kb-button--secondary"
-            title={denied ?? t('actions.scaleUp')}
+            title={resize.reason ?? t('actions.scaleUp')}
             onClick={() => scale(d.replicas + 1)}
-            disabled={busy || !write.allowed}
+            disabled={busy || !resize.allowed}
           >
             <Icon name="add" size={14} />
           </button>
@@ -84,7 +83,7 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
           className="kb-button kb-button--secondary"
           onClick={restart}
           disabled={busy || !write.allowed}
-          title={denied}
+          title={write.reason ?? undefined}
         >
           <Icon name="sync" size={14} /> {t('common.restart')}
         </button>

@@ -1,4 +1,4 @@
-import { usePermission } from '@/core/permissions'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { MAX_BULK_DELETE, type Pod } from '@/data/types'
 import { Button } from '@/shared/Button'
 import { useWorkloadsTranslation } from '../i18n'
@@ -13,17 +13,21 @@ import { podKey, type PodSelection } from './usePodSelection'
 function DeleteSelectedPods({ pods, selection }: { pods: Pod[]; selection: PodSelection }) {
   const { t } = useWorkloadsTranslation()
   const chosen = pods.filter((p) => selection.selected.has(podKey(p)))
-  if (chosen.length === 0) return null
   const tooMany = chosen.length > MAX_BULK_DELETE
+  const checks = tooMany ? [] : chosen
+    .map(({ name, namespace }) => actionChecks.delete({ kind: 'Pod', name, namespace }))
+    .filter((q) => q !== null)
+  const remove = useAccessPermission('write', checks)
+  if (chosen.length === 0) return null
   return (
     <Button
       variant="danger"
       icon="trash"
-      disabled={tooMany}
+      disabled={tooMany || !remove.allowed}
       title={
         tooMany
           ? t('workloadOps.pods.deleteTooMany', { count: chosen.length, max: MAX_BULK_DELETE })
-          : t('workloadOps.pods.deleteSelectedTitle')
+          : remove.reason ?? t('workloadOps.pods.deleteSelectedTitle')
       }
       onClick={() =>
         openOpsDialog({
@@ -40,7 +44,7 @@ function DeleteSelectedPods({ pods, selection }: { pods: Pod[]; selection: PodSe
 
 function CreateNamespaceButton() {
   const { t } = useWorkloadsTranslation()
-  const write = usePermission('write')
+  const write = useAccessPermission('write', actionChecks.createNamespace())
   return (
     <Button variant="secondary" icon="add" disabled={!write.allowed} title={write.reason ?? undefined} onClick={act.createNamespace}>
       {t('workloadOps.namespace.create')}

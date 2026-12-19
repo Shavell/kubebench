@@ -1,4 +1,4 @@
-import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { useProviders } from '@/data/DataContext'
 import type { KubeObject } from '@/data/types'
 import { Button } from '@/shared/Button'
@@ -14,20 +14,24 @@ import { useBusy } from './useBusy'
  */
 export function ObjectOpsActions({ kind, obj }: { kind: string; obj: KubeObject }) {
   const { t } = useWorkloadsTranslation()
-  const write = useAccessPermission('write', objectCheck({ kind, namespace: obj.metadata?.namespace, name: obj.metadata?.name }, 'patch'))
+  const ref = { kind, namespace: obj.metadata?.namespace, name: obj.metadata?.name }
+  const trigger = useAccessPermission('write', kind === 'CronJob' ? actionChecks.trigger(ref) : null)
+  const scale = useAccessPermission('write', isScalableObject(kind) ? actionChecks.scale(ref) : null)
+  const change = kind === 'CronJob' ? actionChecks.suspend(ref) : isRestartableObject(kind) ? actionChecks.restart(ref) : null
+  const write = useAccessPermission('write', change)
   const { workloadOps } = useProviders()
   const [busy, run] = useBusy()
-  const common = { variant: 'secondary' as const, disabled: !write.allowed || busy, title: write.reason ?? undefined }
+  const common = (access: typeof write) => ({ variant: 'secondary' as const, disabled: !access.allowed || busy, title: access.reason ?? undefined })
 
   if (kind === 'CronJob') {
     const suspended = isSuspended(obj)
     return (
       <>
-        <Button {...common} icon="play" onClick={() => run(() => act.triggerCronJob(workloadOps, obj))}>
+        <Button {...common(trigger)} icon="play" onClick={() => run(() => act.triggerCronJob(workloadOps, obj))}>
           {t('workloadOps.cronjob.trigger')}
         </Button>
         <Button
-          {...common}
+          {...common(write)}
           icon={suspended ? 'debug-continue' : 'debug-pause'}
           onClick={() => run(() => act.toggleSuspend(workloadOps, obj))}
         >
@@ -39,12 +43,12 @@ export function ObjectOpsActions({ kind, obj }: { kind: string; obj: KubeObject 
   return (
     <>
       {isRestartableObject(kind) && (
-        <Button {...common} icon="sync" onClick={() => run(() => act.restartWorkload(workloadOps, kind, obj))}>
+        <Button {...common(write)} icon="sync" onClick={() => run(() => act.restartWorkload(workloadOps, kind, obj))}>
           {t('common.restart')}
         </Button>
       )}
       {isScalableObject(kind) && (
-        <Button {...common} icon="arrow-both" onClick={() => act.scaleWorkload(kind, obj)}>
+        <Button {...common(scale)} icon="arrow-both" onClick={() => act.scaleWorkload(kind, obj)}>
           {t('workloadOps.workload.scale')}
         </Button>
       )}

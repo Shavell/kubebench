@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import clsx from 'clsx'
+import { useAccessPermission } from '@/core/clusterAccess'
 import { Icon } from './Icon'
-import { useContextMenuStore } from './contextMenu'
+import { type ContextMenuItem, useContextMenuStore } from './contextMenu'
 import { cssViewport } from './zoom'
 import './contextMenu.css'
 
@@ -17,6 +18,10 @@ export function ContextMenuHost() {
   const restoreFocus = () => {
     if (opener.current?.isConnected) opener.current.focus()
     opener.current = null
+  }
+  const dismiss = () => {
+    restoreFocus()
+    close()
   }
   useEffect(() => {
     if (!open) return
@@ -90,31 +95,38 @@ export function ContextMenuHost() {
         item.type === 'separator' ? (
           <div key={i} className="ctx-menu__separator" role="separator" />
         ) : (
-          <button
-            key={i}
-            type="button"
-            role="menuitem"
-            className={clsx(
-              'ctx-menu__item',
-              item.danger && 'ctx-menu__item--danger',
-              item.disabled && 'ctx-menu__item--disabled',
-            )}
-            disabled={item.disabled}
-            title={item.title}
-            // The pointer and the keyboard share one highlight: the focused item.
-            onMouseEnter={(e) => !item.disabled && e.currentTarget.focus()}
-            onClick={() => {
-              // Back to the opener first, so a dialog the item opens returns focus there.
-              restoreFocus()
-              close()
-              item.onClick()
-            }}
-          >
-            <span className="ctx-menu__icon">{item.icon && <Icon name={item.icon} size={14} />}</span>
-            {item.label}
-          </button>
+          <MenuButton key={i} item={item} dismiss={dismiss} />
         ),
       )}
     </div>
+  )
+}
+
+function MenuButton({ item, dismiss }: { item: Exclude<ContextMenuItem, { type: 'separator' }>; dismiss: () => void }) {
+  const access = useAccessPermission(item.access?.permission ?? 'write', item.access?.check ?? null)
+  const reason = item.access && access.reason
+  const disabled = item.disabled || (item.access && !access.allowed)
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className={clsx(
+        'ctx-menu__item',
+        item.danger && 'ctx-menu__item--danger',
+        disabled && 'ctx-menu__item--disabled',
+      )}
+      disabled={disabled}
+      title={reason ?? item.title}
+      // The pointer and the keyboard share one highlight: the focused item.
+      onMouseEnter={(e) => !disabled && e.currentTarget.focus()}
+      onClick={() => {
+        // Back to the opener first, so a dialog the item opens returns focus there.
+        dismiss()
+        item.onClick()
+      }}
+    >
+      <span className="ctx-menu__icon">{item.icon && <Icon name={item.icon} size={14} />}</span>
+      {item.label}
+    </button>
   )
 }

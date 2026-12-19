@@ -39,9 +39,10 @@ test('two tabs: a scale made in a tab that shows cluster A must not change clust
       await tab1.getByText('Scale up (1 → 2)').click()
       return response
     }
-    const refused = await scale()
-    expect(refused.status()).toBe(409)
-    expect(await refused.json()).toMatchObject({ reason: 'cluster.changed' })
+    // Opening the menu asks for the actions' permissions on cluster A: the stale tab is told before anything is sent.
+    const asked = tab1.waitForResponse((r) => new URL(r.url()).pathname === '/api/access/review')
+    await tab1.getByRole('row', { name: new RegExp(second.deployment) }).click({ button: 'right' })
+    expect((await asked).status()).toBe(409)
     const notice = tab1.getByRole('alertdialog')
     await expect(notice).toContainText(`The active cluster was changed in another window to ${second.name}.`)
     await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible()
@@ -49,6 +50,16 @@ test('two tabs: a scale made in a tab that shows cluster A must not change clust
     expect(a.replicas(second.ns, second.deployment)).toBe(1)
     expect(b.replicas(second.ns, second.deployment)).toBe(1)
     await shot(tab1, '06-two-tabs-tab1')
+
+    // The server refuses the write itself too, as a tab with fresh permission answers would send it.
+    const refused = await context.request.post('/api/workloads/scale', {
+      headers: { 'X-KubeBench-Cluster': String(s.clusterId) },
+      data: { kind: 'Deployment', apiVersion: 'apps/v1', ns: second.ns, name: second.deployment, replicas: 2 },
+    })
+    expect(refused.status()).toBe(409)
+    expect(await refused.json()).toMatchObject({ reason: 'cluster.changed' })
+    expect(a.replicas(second.ns, second.deployment)).toBe(1)
+    expect(b.replicas(second.ns, second.deployment)).toBe(1)
 
     await notice.getByRole('button', { name: 'Switch back' }).click()
     await expect(notice).toHaveCount(0)

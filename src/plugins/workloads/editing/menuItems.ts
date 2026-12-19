@@ -1,4 +1,4 @@
-import { can } from '@/core/permissions'
+import { actionChecks } from '@/core/clusterAccess'
 import { openYamlTab } from '@/core/plugin/editorTabs'
 import type { ResourceRef } from '@/core/plugin/types'
 import type { ContextMenuItem } from '@/shared/contextMenu'
@@ -21,14 +21,24 @@ export function editingMenuItems(ref: ResourceRef, { withDelete = true } = {}): 
   const target = targetOf(ref)
   if (!target) return []
   const items: ContextMenuItem[] = []
-  if (can('write')) {
-    items.push({ label: tw('editing.menu.metadata'), icon: 'tag', onClick: () => openResourceDialog({ type: 'metadata', target }) })
+  items.push({
+    access: { permission: 'write', check: actionChecks.metadata(ref) },
+    label: tw('editing.menu.metadata'), icon: 'tag',
+    onClick: () => openResourceDialog({ type: 'metadata', target }),
+  })
+  if (isSecret(target)) {
+    items.push({
+      access: { permission: 'exec', check: actionChecks.reveal(ref) },
+      label: tw('editing.menu.reveal'), icon: 'eye',
+      onClick: () => openResourceDialog({ type: 'reveal', target }),
+    })
   }
-  if (isSecret(target) && can('exec')) {
-    items.push({ label: tw('editing.menu.reveal'), icon: 'eye', onClick: () => openResourceDialog({ type: 'reveal', target }) })
-  }
-  if (withDelete && deletable(target) && can('write')) {
-    items.push({ label: tw('editing.menu.delete'), icon: 'trash', danger: true, onClick: () => openResourceDialog({ type: 'delete', target }) })
+  if (withDelete && deletable(target)) {
+    items.push({
+      access: { permission: 'write', check: actionChecks.delete(ref) },
+      label: tw('editing.menu.delete'), icon: 'trash', danger: true,
+      onClick: () => openResourceDialog({ type: 'delete', target }),
+    })
   }
   return items
 }

@@ -22,7 +22,7 @@ import (
 	"kubebench/internal/watch"
 )
 
-// filterView is alice's view of a cluster serving pods, configmaps and
+// filterView is alice's view of a cluster serving pods, configmaps, deployments and
 // nodes, whose RBAC lets her list what may(resource, namespace) allows
 // ("" = all namespaces, or cluster-wide).
 func filterView(t *testing.T, may func(resource, namespace string) bool) *kube.Runtime {
@@ -38,6 +38,8 @@ func filterView(t *testing.T, may func(resource, namespace string) bool) *kube.R
 		{Name: "pods", Kind: "Pod", Namespaced: true},
 		{Name: "configmaps", Kind: "ConfigMap", Namespaced: true},
 		{Name: "nodes", Kind: "Node"},
+	}}, {GroupVersion: "apps/v1", APIResources: []metav1.APIResource{
+		{Name: "deployments", Kind: "Deployment", Namespaced: true},
 	}}}
 	rt := kube.NewRuntimeForTest(store.Cluster{ID: 1, Name: "prod", Impersonation: store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}},
 		base, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
@@ -46,7 +48,7 @@ func filterView(t *testing.T, may func(resource, namespace string) bool) *kube.R
 		cs.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
 			review := action.(k8stesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
 			a := review.Spec.ResourceAttributes
-			review.Status.Allowed = a.Verb == "list" && may(a.Resource, a.Namespace)
+			review.Status.Allowed = a.Verb == "list" && may(schema.GroupResource{Group: a.Group, Resource: a.Resource}.String(), a.Namespace)
 			return true, review, nil
 		})
 		return cs, dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
@@ -72,6 +74,9 @@ func TestChangeFilterKeep(t *testing.T) {
 		changes []watch.Change
 		want    []watch.Change
 	}{
+		{"short and qualified deployment topics", func(r, ns string) bool { return r == "deployments.apps" },
+			[]watch.Change{{Topic: "deployments", Namespace: "default"}, {Topic: "deployments.apps", Namespace: "default"}},
+			[]watch.Change{{Topic: "deployments", Namespace: "default"}, {Topic: "deployments.apps", Namespace: "default"}}},
 		{"a namespace the user may list", inTeamA,
 			[]watch.Change{{Topic: "pods", Namespace: "team-a"}}, []watch.Change{{Topic: "pods", Namespace: "team-a"}}},
 		{"a namespace the user may not list", inTeamA,
