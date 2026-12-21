@@ -26,6 +26,9 @@ those commits.
 - Visible controls refresh Kubernetes permissions every minute and retry failed checks.
 - Permission answers stay separate when a group name contains a comma.
 - Workload, node, storage and Argo CD actions now check the permissions each action needs, including every selected Pod for bulk deletion.
+- Demo: Scaling a namespaced workload without selecting a namespace now reports
+  the missing namespace, matching live mode, instead of saying the workload was
+  not found.
 
 ## [0.10.0] - 2026-12-18
 
