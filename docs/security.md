@@ -234,7 +234,11 @@ data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
   directory's `repositories.yaml`) cannot be hashed; their `0600` file
   modes protect them.
 - Logins are throttled: 10 failures per client IP and username in 15
-  minutes → `429`. Wrong current passwords count too.
+  minutes → `429`. Wrong current passwords count too. The limiter holds at
+  most 10 000 such counts; when it is full it drops ended windows first,
+  then the oldest one that blocks nothing, and never a running block, so a
+  flood of made-up usernames cannot lift one. If every count is a block,
+  further failures count per client IP alone, with the same limit.
 - State-changing requests and WebSocket upgrades must carry an `Origin`
   matching the host (CSRF defence in depth on top of SameSite). GETs of
   write and exec routes (such as Helm release values) are refused when the

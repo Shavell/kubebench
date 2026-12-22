@@ -313,7 +313,11 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   → `429 rate_limited` with `Retry-After`. Behind a trusted proxy the client
   IP is the last `X-Forwarded-For` entry. Wrong current passwords in
   `POST /api/auth/password` count against the same limit. The limiter keeps
-  a digest of the username, at most 10 000 entries.
+  a digest of the username, at most 10 000 entries; when full it evicts
+  ended windows, then the oldest unblocked one, never a running block.
+  With every entry blocked, a new key's failures count against its client
+  IP in an overflow table (at most 1 000 IPs, same limit), which
+  `blocked` checks too.
 - Requests must be read within 1 minute (`ReadTimeout`; headers within
   10 s). The deadline ends once the request has been read, so streams and
   long operations are not limited.

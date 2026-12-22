@@ -16,6 +16,9 @@ const (
 	loginWindow      = 15 * time.Minute
 	// loginMaxKeys bounds the memory a flood of distinct usernames can use.
 	loginMaxKeys = 10000
+	// loginMaxOverflow bounds the per-IP overflow table, which takes the
+	// failures of new keys while every key in the table is blocked.
+	loginMaxOverflow = 1000
 )
 
 // limiterKey identifies a (client IP, username) pair. The username is kept
@@ -39,77 +42,148 @@ type failureWindow struct {
 	refusalNoted bool
 }
 
+// windowTable counts failures per key in fixed windows of loginWindow,
+// holding at most max keys; limit failures block a key until its window
+// ends.
+type windowTable[K comparable] struct {
+	max, limit int
+	windows    map[K]*failureWindow
+}
+
+func newWindowTable[K comparable](max, limit int) windowTable[K] {
+	return windowTable[K]{max: max, limit: limit, windows: map[K]*failureWindow{}}
+}
+
+// current is key's window, nil when it has none or it ended.
+func (t *windowTable[K]) current(key K, now time.Time) *failureWindow {
+	f, ok := t.windows[key]
+	if !ok || now.Sub(f.start) >= loginWindow {
+		return nil
+	}
+	return f
+}
+
+// blocking is key's window when it blocks key, else nil.
+func (t *windowTable[K]) blocking(key K, now time.Time) *failureWindow {
+	if f := t.current(key, now); f != nil && f.count >= t.limit {
+		return f
+	}
+	return nil
+}
+
+// fail records a failure of key. It reports false, recording nothing, when
+// the table is full and every key in it is blocked.
+func (t *windowTable[K]) fail(key K, now time.Time) bool {
+	if f := t.current(key, now); f != nil {
+		f.count++
+		return true
+	}
+	if _, ok := t.windows[key]; !ok && len(t.windows) >= t.max {
+		t.evict(now)
+		if len(t.windows) >= t.max {
+			return false
+		}
+	}
+	t.windows[key] = &failureWindow{count: 1, start: now}
+	return true
+}
+
+// evict makes room: it drops ended windows and, when none ended, the
+// oldest window that does not block its key. A blocked key is never
+// dropped before its window ends, so a flood of new keys cannot lift a
+// block.
+func (t *windowTable[K]) evict(now time.Time) {
+	var oldest K
+	var oldestStart time.Time
+	found := false
+	for key, f := range t.windows {
+		if now.Sub(f.start) >= loginWindow {
+			delete(t.windows, key)
+			continue
+		}
+		if f.count < t.limit && (!found || f.start.Before(oldestStart)) {
+			oldest, oldestStart, found = key, f.start, true
+		}
+	}
+	if len(t.windows) >= t.max && found {
+		delete(t.windows, oldest)
+	}
+}
+
 type loginLimiter struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	failures map[limiterKey]*failureWindow
+	mu  sync.Mutex
+	now func() time.Time
+	// keys counts failures per (client IP, username).
+	keys windowTable[limiterKey]
+	// overflow counts, per client IP, the failures of keys that found
+	// keys full of blocked entries: new usernames are still throttled
+	// then, by their client IP.
+	overflow windowTable[string]
 }
 
 func newLoginLimiter(now func() time.Time) *loginLimiter {
-	return &loginLimiter{now: now, failures: map[limiterKey]*failureWindow{}}
+	return &loginLimiter{
+		now:      now,
+		keys:     newWindowTable[limiterKey](loginMaxKeys, loginMaxFailures),
+		overflow: newWindowTable[string](loginMaxOverflow, loginMaxFailures),
+	}
+}
+
+// blockingWindow is the window that blocks key, the one ending last when
+// several do; nil when key may try.
+func (l *loginLimiter) blockingWindow(key limiterKey, now time.Time) *failureWindow {
+	var out *failureWindow
+	for _, f := range []*failureWindow{l.keys.blocking(key, now), l.overflow.blocking(key.ip, now)} {
+		if f != nil && (out == nil || f.start.After(out.start)) {
+			out = f
+		}
+	}
+	return out
 }
 
 // blocked returns how long key must still wait, or 0.
 func (l *loginLimiter) blocked(key limiterKey) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	f, ok := l.failures[key]
-	if !ok || f.count < loginMaxFailures {
+	now := l.now()
+	f := l.blockingWindow(key, now)
+	if f == nil {
 		return 0
 	}
-	return max(0, f.start.Add(loginWindow).Sub(l.now()))
+	return max(0, f.start.Add(loginWindow).Sub(now))
 }
 
-// firstRefusal reports whether this is the first refused attempt of the
-// blocked key in its window: only that one is audited and logged.
+// firstRefusal reports whether this is the first refused attempt during
+// the block that refuses key: only that one is audited and logged.
 func (l *loginLimiter) firstRefusal(key limiterKey) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	f, ok := l.failures[key]
-	if !ok || f.refusalNoted {
+	f := l.blockingWindow(key, l.now())
+	if f == nil || f.refusalNoted {
 		return false
 	}
 	f.refusalNoted = true
 	return true
 }
 
-// fail records a failed attempt.
+// fail records a failed attempt. When the key table is full of blocked
+// keys, the failure counts against the client IP in the overflow table;
+// when that is full of blocked IPs too, the failure is not recorded.
 func (l *loginLimiter) fail(key limiterKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	f, ok := l.failures[key]
-	if !ok || now.Sub(f.start) >= loginWindow {
-		if !ok && len(l.failures) >= loginMaxKeys {
-			l.evict(now)
-		}
-		l.failures[key] = &failureWindow{count: 1, start: now}
-		return
+	if !l.keys.fail(key, now) {
+		l.overflow.fail(key.ip, now)
 	}
-	f.count++
 }
 
-// reset forgets key's failures after a successful attempt.
+// reset forgets key's failures after a successful attempt. The client
+// IP's overflow count stays: it holds other usernames' failures.
 func (l *loginLimiter) reset(key limiterKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.failures, key)
-}
-
-// evict drops expired windows and, if the table is still full, arbitrary
-// ones: under a flood the limiter degrades rather than growing unbounded.
-func (l *loginLimiter) evict(now time.Time) {
-	for key, f := range l.failures {
-		if now.Sub(f.start) >= loginWindow {
-			delete(l.failures, key)
-		}
-	}
-	for key := range l.failures {
-		if len(l.failures) < loginMaxKeys {
-			break
-		}
-		delete(l.failures, key)
-	}
+	delete(l.keys.windows, key)
 }
 
 // clientIP is the caller's address. Behind a trusted proxy it is the last
