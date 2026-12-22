@@ -107,6 +107,12 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 	http.Redirect(w, r, base+"/", http.StatusFound)
 }
 
+// Characters kept of a callback's error and error_description parameters.
+const (
+	maxProviderError            = 64
+	maxProviderErrorDescription = 256
+)
+
 // errNotAttempted marks a callback refused before its code went to the
 // provider.
 var errNotAttempted = errors.New("the callback was refused before the code was redeemed")
@@ -117,8 +123,9 @@ var errNotAttempted = errors.New("the callback was refused before the code was r
 func (s *Server) finishOIDC(r *http.Request) (user *store.User, username, idToken string, err error) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		return nil, "", "", identity.Fail(identity.ClassProviderError, "%w: the provider refused the sign-in: %s %s",
-			errNotAttempted, e, q.Get("error_description"))
+		// Anyone can send these parameters: quoted and cut for the log.
+		return nil, "", "", identity.Fail(identity.ClassProviderError, "%w: the provider refused the sign-in: %q %q",
+			errNotAttempted, truncate(e, maxProviderError), truncate(q.Get("error_description"), maxProviderErrorDescription))
 	}
 	cookie, err := r.Cookie(oidcStateCookie)
 	if err != nil {

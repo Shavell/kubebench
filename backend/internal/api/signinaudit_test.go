@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"kubebench/internal/identity"
 	"kubebench/internal/plugin"
 	"kubebench/internal/store"
 )
@@ -130,5 +131,28 @@ func TestChangePasswordIsAudited(t *testing.T) {
 			strings.Contains(r.Detail, testPassword) {
 			t.Fatalf("an audit row holds a password: %+v", r)
 		}
+	}
+}
+
+// A provider error on the callback is request input: it must not be able
+// to end the log line and forge another one, nor change the refusal.
+func TestOIDCCallbackErrorCannotForgeLogLines(t *testing.T) {
+	e, _ := oidcEnv(t, nil)
+	logs := captureLog(t)
+	log.SetFlags(0)
+	req := httptest.NewRequest(http.MethodGet, oidcCallbackPath+
+		"?error=access_denied%0D%0A[auth]%20forged&error_description=x%0D%0A[audit]%20forged"+strings.Repeat("y", 4000), nil)
+	refusedWith(t, e.serve(req), identity.ClassProviderError)
+	out := logs.String()
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != 1 || strings.Contains(out, "\r") {
+		t.Fatalf("one refusal wrote %d log lines:\n%q", len(lines), out)
+	}
+	if !strings.HasPrefix(lines[0], "[auth] external sign-in refused:") || len(lines[0]) > 1024 {
+		t.Fatalf("log line = %q", lines[0])
+	}
+	rows := rowsOf(e, auditSignInAction)
+	if len(rows) != 1 || rows[0].Detail != `{"address":"192.0.2.1","reason":"provider_error","source":"oidc"}` {
+		t.Fatalf("audit rows = %+v", rows)
 	}
 }

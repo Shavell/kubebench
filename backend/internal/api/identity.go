@@ -12,6 +12,7 @@ import (
 	"kubebench/internal/identity"
 	"kubebench/internal/identity/ldapauth"
 	"kubebench/internal/identity/oidcauth"
+	"kubebench/internal/logsafe"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
 	"kubebench/internal/store"
@@ -170,10 +171,12 @@ var signInReasons = map[string]reason.Code{
 
 // signInError is the API error of a refused external sign-in; its reason
 // (auth.signin.<class>) lets the sign-in screen translate the failure
-// class. It logs the cause.
+// class. It logs the cause, which may quote request input (the callback's
+// error parameters, a username, a provider response) and so has its line
+// breaks escaped.
 func signInError(err error) *apiError {
 	class := identity.ClassOf(err)
-	log.Printf("[auth] external sign-in refused: %v", err)
+	log.Printf("[auth] external sign-in refused: %s", logsafe.Text(err.Error()))
 	rc, ok := signInReasons[class]
 	if !ok {
 		rc = reasonSignInRefused
