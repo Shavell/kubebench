@@ -158,13 +158,15 @@ func (s *Store) CheckPassword(userID int64, password string) (bool, error) {
 }
 
 // SetPassword replaces the user's password and revokes all of their
-// sessions except keepToken (empty revokes every session).
-func (s *Store) SetPassword(userID int64, password string, mustChangePassword bool, keepToken string) error {
+// sessions except keepToken (empty revokes every session). It returns the
+// number of sessions it revoked.
+func (s *Store) SetPassword(userID int64, password string, mustChangePassword bool, keepToken string) (int64, error) {
 	hash, err := hashPassword(password)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return s.withTx(func(tx *sql.Tx) error {
+	var revoked int64
+	err = s.withTx(func(tx *sql.Tx) error {
 		res, err := tx.Exec(
 			`UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?`,
 			hash, boolInt(mustChangePassword), userID,
@@ -175,9 +177,14 @@ func (s *Store) SetPassword(userID int64, password string, mustChangePassword bo
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		_, err = tx.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, userID, hashToken(keepToken))
+		res, err = tx.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash != ?`, userID, hashToken(keepToken))
+		if err != nil {
+			return err
+		}
+		revoked, err = res.RowsAffected()
 		return err
 	})
+	return revoked, err
 }
 
 // SetMustChangePassword flags (or clears) a forced password change.

@@ -357,6 +357,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `config.trustProxy` | `null` | `KUBEBENCH_TRUST_PROXY`; `null` = `true` when `ingress.enabled`, `httpRoute.enabled` or behind an edge or reencrypt Route. |
 | `config.sessionTTL` | `168h` | `KUBEBENCH_SESSION_TTL` (Go duration, at least `1m`). |
 | `config.auditRetentionDays` | `90` | `KUBEBENCH_AUDIT_RETENTION_DAYS` (`0` = keep forever). |
+| `config.loginMaxFailuresPerIP` | `50` | `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP`: failed sign-ins one client IP may make in 15 minutes, whatever the usernames (`0` = off). Users behind one NAT share an address. |
 | `config.allowPathKubeconfig` | `false` | `KUBEBENCH_ALLOW_PATH_KUBECONFIG`: add clusters by a path inside the pod. |
 | `config.allowAmbientCloudIdentity` | `false` | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`: pasted EKS, GKE and AKS kubeconfigs may sign in with the pod's own cloud identity (workload identity). Every admin can then obtain its token ([security](../../docs/security.md#cloud-identities-eks-aks-gke)). |
 | `config.updateMode` | `stable` | `KUBEBENCH_UPDATE_MODE`: check GitHub for new releases (`stable`, `prerelease`) or never (`off`, for air-gapped clusters). Admins can change it in Settings. |

@@ -189,7 +189,7 @@ func TestPasswordsAndSessions(t *testing.T) {
 	keep, _ := s.CreateSession(alice.ID, time.Hour)
 	other, _ := s.CreateSession(alice.ID, time.Hour)
 
-	if err := s.SetPassword(alice.ID, "new-password-1", true, keep); err != nil {
+	if _, err := s.SetPassword(alice.ID, "new-password-1", true, keep); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.UserBySession(keep); err != nil {

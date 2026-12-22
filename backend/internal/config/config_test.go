@@ -31,7 +31,7 @@ func TestDefaults(t *testing.T) {
 	if c.SecureCookies != CookiesAuto || c.TrustProxy || c.TLS() {
 		t.Fatalf("unexpected transport defaults: %+v", c)
 	}
-	if c.SessionTTL != 168*time.Hour || c.AuditRetentionDays != 90 {
+	if c.SessionTTL != 168*time.Hour || c.AuditRetentionDays != 90 || c.LoginMaxFailuresPerIP != 50 {
 		t.Fatalf("unexpected retention defaults: %+v", c)
 	}
 	if !c.AllowPathKubeconfig {
@@ -55,17 +55,18 @@ func TestInClusterDisablesPathKubeconfig(t *testing.T) {
 
 func TestExplicitValues(t *testing.T) {
 	c, err := FromEnv(env(map[string]string{
-		"PORT":                           "8080",
-		"KUBEBENCH_LISTEN_ADDR":          "127.0.0.1:9000",
-		"KUBEBENCH_DB":                   "/var/lib/kubebench/kubebench.db",
-		"KUBEBENCH_ADMIN_PASSWORD":       "s3cret-pass",
-		"KUBEBENCH_SECURE_COOKIES":       "TRUE",
-		"KUBEBENCH_TRUST_PROXY":          "1",
-		"KUBEBENCH_TLS_CERT":             "/tls/tls.crt",
-		"KUBEBENCH_TLS_KEY":              "/tls/tls.key",
-		"KUBEBENCH_SESSION_TTL":          "12h",
-		"KUBEBENCH_AUDIT_RETENTION_DAYS": "0",
-		"KUBECONFIG":                     "/home/me/.kube/config",
+		"PORT":                                "8080",
+		"KUBEBENCH_LISTEN_ADDR":               "127.0.0.1:9000",
+		"KUBEBENCH_DB":                        "/var/lib/kubebench/kubebench.db",
+		"KUBEBENCH_ADMIN_PASSWORD":            "s3cret-pass",
+		"KUBEBENCH_SECURE_COOKIES":            "TRUE",
+		"KUBEBENCH_TRUST_PROXY":               "1",
+		"KUBEBENCH_TLS_CERT":                  "/tls/tls.crt",
+		"KUBEBENCH_TLS_KEY":                   "/tls/tls.key",
+		"KUBEBENCH_SESSION_TTL":               "12h",
+		"KUBEBENCH_AUDIT_RETENTION_DAYS":      "0",
+		"KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP": "0",
+		"KUBECONFIG":                          "/home/me/.kube/config",
 	}), false)
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestExplicitValues(t *testing.T) {
 	if c.AdminPasswordIsDefault || c.SecureCookies != CookiesSecure || !c.TrustProxy || !c.TLS() {
 		t.Fatalf("unexpected values: %+v", c)
 	}
-	if c.SessionTTL != 12*time.Hour || c.AuditRetentionDays != 0 || c.Kubeconfig != "/home/me/.kube/config" {
+	if c.SessionTTL != 12*time.Hour || c.AuditRetentionDays != 0 || c.LoginMaxFailuresPerIP != 0 || c.Kubeconfig != "/home/me/.kube/config" {
 		t.Fatalf("unexpected values: %+v", c)
 	}
 }
@@ -140,13 +141,14 @@ func TestAmbientCloudIdentityIsOptIn(t *testing.T) {
 
 func TestValidationReportsEveryProblem(t *testing.T) {
 	_, err := FromEnv(env(map[string]string{
-		"PORT":                           "http",
-		"KUBEBENCH_SECURE_COOKIES":       "sometimes",
-		"KUBEBENCH_TRUST_PROXY":          "maybe",
-		"KUBEBENCH_TLS_CERT":             "/tls/tls.crt",
-		"KUBEBENCH_SESSION_TTL":          "forever",
-		"KUBEBENCH_REQUEST_TIMEOUT":      "10ms",
-		"KUBEBENCH_AUDIT_RETENTION_DAYS": "-1",
+		"PORT":                                "http",
+		"KUBEBENCH_SECURE_COOKIES":            "sometimes",
+		"KUBEBENCH_TRUST_PROXY":               "maybe",
+		"KUBEBENCH_TLS_CERT":                  "/tls/tls.crt",
+		"KUBEBENCH_SESSION_TTL":               "forever",
+		"KUBEBENCH_REQUEST_TIMEOUT":           "10ms",
+		"KUBEBENCH_AUDIT_RETENTION_DAYS":      "-1",
+		"KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP": "-1",
 	}), false)
 	if err == nil {
 		t.Fatal("expected validation errors")
@@ -154,7 +156,7 @@ func TestValidationReportsEveryProblem(t *testing.T) {
 	for _, key := range []string{
 		"PORT", "KUBEBENCH_SECURE_COOKIES", "KUBEBENCH_TRUST_PROXY",
 		"KUBEBENCH_TLS_CERT/KUBEBENCH_TLS_KEY", "KUBEBENCH_SESSION_TTL", "KUBEBENCH_AUDIT_RETENTION_DAYS",
-		"KUBEBENCH_REQUEST_TIMEOUT",
+		"KUBEBENCH_REQUEST_TIMEOUT", "KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP",
 	} {
 		if !strings.Contains(err.Error(), key+":") {
 			t.Errorf("error does not mention %s: %v", key, err)

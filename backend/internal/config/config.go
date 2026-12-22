@@ -52,6 +52,10 @@ type Config struct {
 
 	SessionTTL         time.Duration
 	AuditRetentionDays int
+	// LoginMaxFailuresPerIP is how many failed sign-ins (local, directory
+	// and OIDC, and wrong current passwords) one client IP may make in the
+	// login window, whatever usernames it tries; 0 turns the cap off.
+	LoginMaxFailuresPerIP int
 	// RequestTimeout bounds the non-streaming API requests that work on a
 	// cluster (KUBEBENCH_REQUEST_TIMEOUT): lists, reads and changes. Log
 	// streams, live updates, terminals and the operations with their own
@@ -98,6 +102,10 @@ type Config struct {
 
 // DefaultRequestTimeout is the default of KUBEBENCH_REQUEST_TIMEOUT.
 const DefaultRequestTimeout = 30 * time.Second
+
+// DefaultLoginMaxFailuresPerIP is the default of
+// KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP.
+const DefaultLoginMaxFailuresPerIP = 50
 
 // DefaultUpdateURL lists the releases of KubeBench's GitHub repository.
 const DefaultUpdateURL = "https://api.github.com/repos/Shavell/kubebench/releases"
@@ -171,6 +179,10 @@ func FromEnv(lookup func(string) (string, bool), inCluster bool) (*Config, error
 	c.AuditRetentionDays = p.integer("KUBEBENCH_AUDIT_RETENTION_DAYS", 90)
 	if c.AuditRetentionDays < 0 {
 		p.fail("KUBEBENCH_AUDIT_RETENTION_DAYS", "must be 0 (keep forever) or a positive number of days")
+	}
+	c.LoginMaxFailuresPerIP = p.integer("KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP", DefaultLoginMaxFailuresPerIP)
+	if c.LoginMaxFailuresPerIP < 0 {
+		p.fail("KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP", "must be 0 (no per-address limit) or a positive number")
 	}
 
 	// A pasted kubeconfig is whatever an admin's browser sent: running its

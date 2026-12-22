@@ -313,7 +313,17 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   → `429 rate_limited` with `Retry-After`. Behind a trusted proxy the client
   IP is the last `X-Forwarded-For` entry. Wrong current passwords in
   `POST /api/auth/password` count against the same limit. The limiter keeps
-  a digest of the username, at most 10 000 entries.
+  a digest of the username, at most 10 000 entries; when full it evicts
+  ended windows, then the oldest unblocked ones (1% at a time), never a
+  running block.
+  With every entry blocked, a new key's failures count against its client
+  IP in an overflow table (at most 1 000 IPs, same limit), which
+  `blocked` checks too. Every failure (local, directory, OIDC callbacks
+  that count, wrong current passwords) also counts per client IP against
+  `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP` (default 50, `0` off); a success
+  does not reset that count. Local password checks run at most
+  2×GOMAXPROCS at once; more get `429 rate_limited` (`auth.busy`) with
+  `Retry-After: 1`.
 - Requests must be read within 1 minute (`ReadTimeout`; headers within
   10 s). The deadline ends once the request has been read, so streams and
   long operations are not limited.
@@ -475,14 +485,18 @@ audited. TLS to the provider is verified (system roots plus
 `KUBEBENCH_OIDC_CA_FILE` / `KUBEBENCH_LDAP_CA_FILE`);
 `KUBEBENCH_LDAP_INSECURE_SKIP_VERIFY` (tests only) and an unencrypted
 `ldap://` URL are logged as warnings at startup and shown as warnings in
-Settings > Authentication. Callbacks refused after the provider redeemed
-their code (not those with a wrong state or a refused code, which anyone
-can send) and failed password-provider sign-ins count against the login
+Settings > Authentication. Callbacks whose ID token fails verification
+(not those with a wrong state or a refused code, which anyone can send, nor
+provider outages or refusals by KubeBench's own policy such as no mapped
+group) and failed password-provider sign-ins count against the login
 limit (§3.5; callbacks per client IP, directory
 sign-ins per client IP and normalized login).
-Every external sign-in writes an audit row (`auth.signin`, target
-`user/<name>`, detail `{"source"}` or `{"source","reason":"<class>"}`), as
-does every mapping change (target `mapping/<group>`).
+Every sign-in, local or external, writes an audit row (`auth.signin`,
+target `user/<name>` with the name cut to 64 characters, detail
+`{"source","address"}` or `{"source","address","reason":"<class>"}`; a
+blocked login writes its `rate_limited` row once per window), as does
+every mapping change (target `mapping/<group>`) and every change of one's
+own password (`auth.password`, §3.5).
 
 ## 4. API changes (core)
 

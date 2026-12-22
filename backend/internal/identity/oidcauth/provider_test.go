@@ -240,3 +240,22 @@ func TestFinishMarksFailuresBeforeRedemption(t *testing.T) {
 		t.Fatalf("refusal after redemption: %v", err)
 	}
 }
+
+func TestFinishMarksVerificationFailures(t *testing.T) {
+	idp := oidctest.New(t)
+	idp.SetUser(map[string]any{"sub": "u-1", "preferred_username": "alice"})
+	p := newProvider(t, idp, func(c *config.OIDCConfig) { c.AllowedDomains = []string{"example.com"} })
+	idp.SetNonce("another-sign-in")
+	login, q := signIn(t, p)
+	if _, _, err := p.Finish(context.Background(), login, q.Get("code")); !errors.Is(err, ErrVerification) {
+		t.Fatalf("wrong nonce: %v", err)
+	}
+	idp.SetNonce("")
+	login, q = signIn(t, p)
+	if _, _, err := p.Finish(context.Background(), login, q.Get("code")); err == nil || errors.Is(err, ErrVerification) {
+		t.Fatalf("a refused domain is not a verification failure: %v", err)
+	}
+	if _, _, err := p.Finish(context.Background(), login, "made-up"); errors.Is(err, ErrVerification) {
+		t.Fatalf("a made-up code is not a verification failure: %v", err)
+	}
+}

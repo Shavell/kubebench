@@ -78,6 +78,8 @@ spec:
               value: {{ .Values.config.sessionTTL | quote }}
             - name: KUBEBENCH_AUDIT_RETENTION_DAYS
               value: {{ .Values.config.auditRetentionDays | quote }}
+            - name: KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP
+              value: {{ .Values.config.loginMaxFailuresPerIP | quote }}
             - name: KUBEBENCH_ALLOW_PATH_KUBECONFIG
               value: {{ .Values.config.allowPathKubeconfig | quote }}
             - name: KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY

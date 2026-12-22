@@ -7,6 +7,7 @@ package api
 
 import (
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -38,8 +39,12 @@ type Server struct {
 
 	mux     *http.ServeMux
 	limiter *loginLimiter
-	detect  *detectCache
-	streams streamSettings // log streams and terminals
+	// passwordChecks bounds the local sign-ins checking a password at
+	// once: each costs a bcrypt comparison, and a flood must not take
+	// every CPU from the other users.
+	passwordChecks chan struct{}
+	detect         *detectCache
+	streams        streamSettings // log streams and terminals
 	// streamLimits counts each user's open log streams and terminals.
 	streamLimits *streamLimiter
 	// updates checks for new releases (§7.11).
@@ -65,9 +70,11 @@ func New(cfg *config.Config, st *store.Store, manager *kube.Manager, build Build
 		build:   build,
 		plugins: slices.Clone(plugins),
 		mux:     http.NewServeMux(),
-		limiter: newLoginLimiter(time.Now),
-		detect:  newDetectCache(time.Now),
-		streams: defaultStreamSettings(),
+		limiter: newLoginLimiter(time.Now, cfg.LoginMaxFailuresPerIP),
+
+		passwordChecks: make(chan struct{}, 2*runtime.GOMAXPROCS(0)),
+		detect:         newDetectCache(time.Now),
+		streams:        defaultStreamSettings(),
 
 		streamLimits: newStreamLimiter(),
 		updates:      updates.New(updates.Options{URL: cfg.UpdateURL, Version: build.Version}),

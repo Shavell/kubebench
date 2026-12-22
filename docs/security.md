@@ -203,6 +203,11 @@ Kubernetes impersonation headers naming them:
 Every write, exec and admin action is recorded by the router: time, user,
 cluster, action, target, HTTP status and a short detail, **including refused
 attempts**. Terminals are recorded once when they open (`exec.session`).
+Sign-ins (`auth.signin`, local and external) and changes of one's own
+password (`auth.password`, with the number of other sessions it ended) are
+recorded with the client address and the outcome; a login blocked by the
+rate limit writes one row per block, not one per attempt. Passwords are
+never recorded.
 Request bodies are never stored (they may contain passwords or Secret
 data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
 `0` keeps them). Admins read and filter the log in the Audit view or with
@@ -229,7 +234,19 @@ data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
   directory's `repositories.yaml`) cannot be hashed; their `0600` file
   modes protect them.
 - Logins are throttled: 10 failures per client IP and username in 15
-  minutes → `429`. Wrong current passwords count too.
+  minutes → `429`. Wrong current passwords count too. The limiter holds at
+  most 10 000 such counts; when it is full it drops ended windows first,
+  then the oldest ones that block nothing, and never a running block, so a
+  flood of made-up usernames cannot lift one. If every count is a block,
+  further failures count per client IP alone, with the same limit.
+- One client IP may fail at most `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP`
+  (default 50) sign-ins in 15 minutes across all usernames and sources
+  (local, directory, OIDC, wrong current passwords); a success does not
+  reset the count. This stops password spraying from one address. Users
+  behind one NAT or proxy share the limit: raise it for large offices, and
+  set `KUBEBENCH_TRUST_PROXY` behind a reverse proxy so that it sees the
+  real client. Local password checks (bcrypt) run at most twice the CPU
+  count at once; more concurrent sign-ins get `429` with `Retry-After: 1`.
 - State-changing requests and WebSocket upgrades must carry an `Origin`
   matching the host (CSRF defence in depth on top of SameSite). GETs of
   write and exec routes (such as Helm release values) are refused when the
@@ -287,20 +304,24 @@ provider, and with `KUBEBENCH_LDAP_*` with their directory account
   users have no local password.
 - **Break-glass.** The last local admin cannot be deleted or demoted, so
   local sign-in keeps working when the provider is unavailable. Keep that
-  password in your secret store and use it only in emergencies (its
-  sign-ins are visible in the server log; external sign-ins are audited).
+  password in your secret store and use it only in emergencies. Every
+  sign-in, local or external, writes an audit row (`auth.signin`) with
+  the client address, and local sign-ins also write one server log line.
 - **Revocation.** There is no background sync: disabling a user at the
   provider stops new sign-ins, while open sessions last until they expire
   (`KUBEBENCH_SESSION_TTL`) unless the user tries to sign in again (a
   directory account found disabled loses its sessions then). Use a short
   TTL with external sign-in, or delete the user in Users to end their
   sessions at once.
-- **Audit and throttling.** Every external sign-in is audited
+- **Audit and throttling.** Every sign-in is audited
   (`auth.signin`, with the failure class of refused ones), as is every
-  group mapping change; callbacks refused after the provider redeemed
-  their code are throttled per client IP like failed logins (callbacks
-  with a wrong state or a made-up code prove nothing and do not count, so
-  they cannot lock out other users behind the same address), failed directory sign-ins per client IP and login name
+  group mapping change; callbacks whose ID token fails verification
+  (signature, issuer, audience, expiry or nonce) are throttled per client
+  IP like failed logins. Other refused callbacks (a wrong state, a made-up
+  code, a provider outage, or KubeBench's own refusal such as no mapped
+  group or a taken username) are audited but do not count, so neither a
+  stranger nor one refused user can lock out other users behind the same
+  address. Failed directory sign-ins are throttled per client IP and login name
   (all forms of a login, such as `CORP\jdoe` and `jdoe`, share one count).
 
 ## Service browser

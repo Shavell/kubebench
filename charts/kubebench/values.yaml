@@ -38,6 +38,10 @@ config:
   sessionTTL: 168h
   # KUBEBENCH_AUDIT_RETENTION_DAYS: prune older audit rows daily (0 = keep forever).
   auditRetentionDays: 90
+  # KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP: failed sign-ins one client IP may make
+  # in 15 minutes, whatever the usernames (0 = no per-address limit). Users
+  # behind one NAT share an address.
+  loginMaxFailuresPerIP: 50
   # KUBEBENCH_ALLOW_PATH_KUBECONFIG: allow adding clusters by a path on the server's filesystem.
   allowPathKubeconfig: false
   # KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY: let pasted EKS/GKE/AKS kubeconfigs

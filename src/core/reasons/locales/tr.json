@@ -47,6 +47,7 @@
   },
   "auth": {
     "admin_required": "Bu işlem için yönetici gerekir",
+    "busy": "Aynı anda çok fazla giriş yapılıyor; birazdan tekrar deneyin",
     "external_password": "Bu hesap bir kimlik sağlayıcı üzerinden giriş yapar; parolası orada yönetilir",
     "invalid_credentials": "Kullanıcı adı veya parola geçersiz",
     "invalid_mapping_id": "Geçersiz eşleme kimliği \"{{id}}\"",

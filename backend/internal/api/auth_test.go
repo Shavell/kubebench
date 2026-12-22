@@ -204,7 +204,7 @@ func TestLoginWithDefaultPasswordForcesChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.SetPassword(alice.ID, config.DefaultAdminPassword, false, ""); err != nil {
+	if _, err := e.store.SetPassword(alice.ID, config.DefaultAdminPassword, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	rec := e.serve(loginRequest("alice", config.DefaultAdminPassword))

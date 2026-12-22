@@ -31,10 +31,13 @@ const (
 
 // oidcCallbackKey is the login limiter's username for OIDC callbacks,
 // whose user is unknown until the provider's token is verified: failed
-// callbacks are throttled per client IP. Only callbacks whose code the
-// provider redeemed count; the others (no or another browser's state, a
-// made-up code) cost nothing and would let anyone lock SSO for everyone
-// behind the same address. The NUL keeps it apart from every username.
+// callbacks are throttled per client IP. Only callbacks whose ID token
+// failed verification count (oidcauth.ErrVerification). The others (no or
+// another browser's state, a made-up code, a provider outage, a refusal by
+// KubeBench's own policy such as no mapped group) are audited but not
+// counted: they would let anyone, or one refused user, lock SSO for
+// everyone behind the same address. The NUL keeps it apart from every
+// username.
 const oidcCallbackKey = "\x00oidc-callback"
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request, _ *call) {
@@ -46,7 +49,7 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request, _ *call
 	login, authURL, err := s.ident.oidc.Start(r.Context(), base+oidcCallbackPath)
 	if err != nil {
 		log.Printf("[auth] OIDC sign-in cannot start: %v", err)
-		s.auditSignIn(store.UserSourceOIDC, "", http.StatusBadGateway, identity.ClassOf(err))
+		s.auditSignIn(r, store.UserSourceOIDC, "", http.StatusBadGateway, identity.ClassOf(err))
 		redirectSignInError(w, r, base, identity.ClassOf(err))
 		return
 	}
@@ -77,16 +80,18 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.secureRequest(r)})
 	key := newLimiterKey(s.clientIP(r), oidcCallbackKey)
 	if err := s.throttled(w, key); err != nil {
-		s.auditSignIn(store.UserSourceOIDC, "", http.StatusTooManyRequests, identity.ClassRateLimited)
+		if s.limiter.firstRefusal(key) {
+			s.auditSignIn(r, store.UserSourceOIDC, "", http.StatusTooManyRequests, identity.ClassRateLimited)
+		}
 		redirectSignInError(w, r, base, identity.ClassRateLimited)
 		return
 	}
 	user, username, idToken, err := s.finishOIDC(r)
 	if err != nil {
-		if !errors.Is(err, errNotAttempted) && !errors.Is(err, oidcauth.ErrNotRedeemed) {
+		if errors.Is(err, oidcauth.ErrVerification) {
 			s.limiter.fail(key)
 		}
-		s.auditSignIn(store.UserSourceOIDC, username, signInError(err).status, identity.ClassOf(err))
+		s.auditSignIn(r, store.UserSourceOIDC, username, signInError(err).status, identity.ClassOf(err))
 		redirectSignInError(w, r, base, identity.ClassOf(err))
 		return
 	}
@@ -97,13 +102,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 		redirectSignInError(w, r, base, identity.ClassProviderError)
 		return
 	}
-	s.auditSignIn(store.UserSourceOIDC, user.Username, http.StatusOK, "")
+	s.auditSignIn(r, store.UserSourceOIDC, user.Username, http.StatusOK, "")
 	http.SetCookie(w, s.sessionCookie(r, token, int(s.cfg.SessionTTL.Seconds())))
 	http.Redirect(w, r, base+"/", http.StatusFound)
 }
 
+// Characters kept of a callback's error and error_description parameters.
+const (
+	maxProviderError            = 64
+	maxProviderErrorDescription = 256
+)
+
 // errNotAttempted marks a callback refused before its code went to the
-// provider: it does not count against the login limit.
+// provider.
 var errNotAttempted = errors.New("the callback was refused before the code was redeemed")
 
 // finishOIDC validates the callback and signs its user in. username is
@@ -112,8 +123,9 @@ var errNotAttempted = errors.New("the callback was refused before the code was r
 func (s *Server) finishOIDC(r *http.Request) (user *store.User, username, idToken string, err error) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		return nil, "", "", identity.Fail(identity.ClassProviderError, "%w: the provider refused the sign-in: %s %s",
-			errNotAttempted, e, q.Get("error_description"))
+		// Anyone can send these parameters: quoted and cut for the log.
+		return nil, "", "", identity.Fail(identity.ClassProviderError, "%w: the provider refused the sign-in: %q %q",
+			errNotAttempted, truncate(e, maxProviderError), truncate(q.Get("error_description"), maxProviderErrorDescription))
 	}
 	cookie, err := r.Cookie(oidcStateCookie)
 	if err != nil {

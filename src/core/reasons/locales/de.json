@@ -47,6 +47,7 @@
   },
   "auth": {
     "admin_required": "Diese Aktion erfordert einen Administrator",
+    "busy": "Zu viele gleichzeitige Anmeldungen; versuchen Sie es gleich erneut",
     "external_password": "Dieses Konto meldet sich über einen Identitätsanbieter an; sein Passwort wird dort verwaltet",
     "invalid_credentials": "Ungültiger Benutzername oder ungültiges Passwort",
     "invalid_mapping_id": "Ungültige Zuordnungs-ID \"{{id}}\"",
