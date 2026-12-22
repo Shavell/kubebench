@@ -343,6 +343,15 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   A GET or HEAD of a write or exec route marked `Sec-Fetch-Site:
   cross-site` (a link or navigation from another site, which the Lax
   cookie accompanies) → `403 forbidden` too.
+- Response headers (outermost, before the Origin check, so refusals carry
+  them too): `X-Frame-Options: DENY`, `Content-Security-Policy:
+  frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, and `Strict-Transport-Security:
+  max-age=31536000` when the request arrived over TLS or, with
+  `KUBEBENCH_TRUST_PROXY`, with `X-Forwarded-Proto: https` (the cookie
+  mode does not matter). A handler may replace them. `/proxy/` (§7.14) and
+  the `/api/k8s/` passthrough set their own. A full `default-src` policy
+  is not part of this.
 - Session cookie `kubebench_session`: HttpOnly, SameSite=Lax, Secure per
   `KUBEBENCH_SECURE_COOKIES`. Expired sessions pruned hourly.
 - Session tokens (256 random bits, hex) are stored only as their SHA-256
