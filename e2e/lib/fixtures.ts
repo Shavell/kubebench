@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { adminPassword, baseURL, image, kubeconfig, kubeconfig2 } from './env.ts'
+import { adminPassword, apiServer, assertDisposableTarget, baseURL, image, kubeconfig, kubeconfig2, sameServer, TargetError } from './env.ts'
 import { KubeBench, type ClusterEntry } from './kubebench.ts'
 import { Kubectl, type Fixture, type Manifest } from './kubectl.ts'
 
@@ -18,6 +18,8 @@ export type State = {
   created: (Fixture & { second: boolean })[]
   /** Set before attempting the bootstrap password change. */
   adminPasswordChanged: boolean
+  /** KUBECONFIG's API server; clusterId is the one KubeBench cluster with this address. */
+  server: string
   clusterName: string
   clusterId: number
   nsA: string
@@ -35,7 +37,7 @@ export type State = {
   originalImpersonation: Record<string, unknown>
   originalAllowedNamespaces: string[]
   /** The second cluster registered in KubeBench for the two-tab scenario. */
-  second?: { name: string; id: number; ns: string; deployment: string }
+  second?: { name: string; id: number; ns: string; deployment: string; server: string }
 }
 
 const secret = () => randomBytes(12).toString('base64url')
@@ -51,12 +53,53 @@ function save(s: Partial<State>): void {
   writeFileSync(stateFile, JSON.stringify(s), { mode: 0o600 })
 }
 
+/** The KubeBench cluster with the given id, refused unless its API server is still `server`. */
+async function managedCluster(kb: KubeBench, id: number, server: string): Promise<ClusterEntry> {
+  const cluster = (await kb.send<ClusterEntry[]>('GET', '/api/clusters')).find((c) => c.id === id)
+  if (!cluster || !sameServer(cluster.server, server)) throw new TargetError(`KubeBench cluster ${id} is no longer ${server}`)
+  return cluster
+}
+
+/** Refuses to go on when a kubeconfig no longer names the API server the run started on. */
+function checkTargets(s: State): void {
+  assertDisposableTarget()
+  if (!s.server) throw new TargetError('run state does not record the API server')
+  const now = apiServer(kubeconfig())
+  if (!sameServer(now, s.server)) throw new TargetError(`KUBECONFIG names ${now}, the run used ${s.server}`)
+  const second = kubeconfig2()
+  if (s.second && second) {
+    const now2 = apiServer(second, 'KUBECONFIG2')
+    if (!sameServer(now2, s.second.server)) throw new TargetError(`KUBECONFIG2 names ${now2}, the run used ${s.second.server}`)
+  }
+}
+
+/**
+ * Picks the one KubeBench cluster whose API server is KUBECONFIG's and keeps
+ * its settings for the restore. Anything else is refused before a change.
+ */
+async function matchCluster(s: State, kb: KubeBench): Promise<void> {
+  const clusters = await kb.send<ClusterEntry[]>('GET', '/api/clusters')
+  const matches = clusters.filter((c) => sameServer(c.server, s.server))
+  if (matches.length !== 1) {
+    const known = clusters.map((c) => c.server).filter(Boolean).join(', ') || 'none'
+    const found = matches.length ? `${matches.length} KubeBench clusters` : 'no KubeBench cluster'
+    throw new TargetError(`KUBECONFIG's API server ${s.server} matches ${found} (KubeBench has: ${known})`)
+  }
+  const [cluster] = matches
+  s.clusterName = cluster.name
+  s.clusterId = cluster.id
+  s.originalImpersonation = cluster.impersonation ?? {}
+  s.originalAllowedNamespaces = cluster.allowedNamespaces ?? []
+  save(s)
+}
+
 /** Signs in as the bootstrap admin, whatever state a previous run left it in. */
 async function adminSession(s: State): Promise<KubeBench> {
   const kb = await KubeBench.open(baseURL())
   const orig = adminPassword()
   try {
     const r = await kb.login('admin', orig)
+    await matchCluster(s, kb)
     s.adminPasswordChanged = r.mustChangePassword
     if (!r.mustChangePassword) s.adminPassword = orig
     save(s)
@@ -66,8 +109,9 @@ async function adminSession(s: State): Promise<KubeBench> {
     }
     await kb.markVersionSeen()
     return kb
-  } catch {
+  } catch (e) {
     await kb.dispose()
+    if (e instanceof TargetError) throw e
     throw new Error('admin sign-in or password change failed')
   }
 }
@@ -153,9 +197,14 @@ const readRole = (name: string, namespace: string, run: string, user: string): M
 
 /** Creates everything the scenarios need. On any failure it removes what it made and rethrows. */
 export async function setup(): Promise<void> {
+  assertDisposableTarget()
   if (existsSync(stateFile)) throw new Error('previous run state exists, run cleanup first')
   const run = `e2e${Date.now().toString(36)}`
   const k = new Kubectl(kubeconfig())
+  const server = apiServer(kubeconfig())
+  const config2 = kubeconfig2()
+  const server2 = config2 ? apiServer(config2, 'KUBECONFIG2') : ''
+  if (config2 && sameServer(server, server2)) throw new TargetError('KUBECONFIG2 names the same API server as KUBECONFIG')
   const prefix = 'kubebench:'
   const person = (n: string): Person => ({ username: `${run}-${n}`, password: secret(), k8sUser: `${prefix}${run}-${n}` })
   const s: State = {
@@ -163,6 +212,7 @@ export async function setup(): Promise<void> {
     created: [],
     adminPassword: secret(),
     adminPasswordChanged: false,
+    server,
     clusterName: '',
     clusterId: 0,
     nsA: `${run}-a`,
@@ -178,6 +228,7 @@ export async function setup(): Promise<void> {
     userIds: [],
     originalImpersonation: {},
     originalAllowedNamespaces: [],
+    second: config2 ? { name: `${run}-second`, id: 0, ns: `${run}-x`, deployment: `${run}-same`, server: server2 } : undefined,
   }
   save(s)
   try {
@@ -196,13 +247,8 @@ export async function setup(): Promise<void> {
 async function provision(s: State, k: Kubectl, kb: KubeBench): Promise<void> {
   const run = s.run
   const ns = (name: string) => ({ apiVersion: 'v1', kind: 'Namespace', metadata: { name, labels: owned(run) } })
-  const cluster = (await kb.send<ClusterEntry[]>('GET', '/api/clusters'))[0]
-  if (!cluster) throw new Error('KubeBench has no cluster')
-  s.clusterName = cluster.name
-  s.clusterId = cluster.id
-  s.originalImpersonation = cluster.impersonation ?? {}
-  s.originalAllowedNamespaces = (cluster as unknown as { allowedNamespaces?: string[] }).allowedNamespaces ?? []
-  save(s)
+  checkTargets(s)
+  await managedCluster(kb, s.clusterId, s.server)
 
   create(s, k, [
     ns(s.nsA),
@@ -299,17 +345,15 @@ async function provision(s: State, k: Kubectl, kb: KubeBench): Promise<void> {
   save(s)
 
   const second = kubeconfig2()
-  if (second) await provisionSecond(s, kb, new Kubectl(second), second)
+  if (second && s.second) await provisionSecond(s, s.second, kb, new Kubectl(second), second)
 
   k.run(['wait', '--for=condition=Available', `deployment/${s.deployment}`, '-n', s.nsA, '--timeout=120s'])
   k.run(['wait', '--for=condition=Available', `deployment/${s.deployment}`, '-n', s.nsB, '--timeout=120s'])
 }
 
-async function provisionSecond(s: State, kb: KubeBench, k2: Kubectl, path: string): Promise<void> {
-  const ns = `${s.run}-x`
-  const name = `${s.run}-same`
-  s.second = { name: `${s.run}-second`, id: 0, ns, deployment: name }
-  save(s)
+async function provisionSecond(s: State, second: NonNullable<State['second']>, kb: KubeBench, k2: Kubectl, path: string): Promise<void> {
+  const { ns, deployment: name } = second
+  checkTargets(s)
   const manifests = [
     { apiVersion: 'v1', kind: 'Namespace', metadata: { name: ns, labels: owned(s.run) } },
     deployment(name, ns, s.run),
@@ -317,17 +361,20 @@ async function provisionSecond(s: State, kb: KubeBench, k2: Kubectl, path: strin
   create(s, k2, manifests, true)
   create(s, new Kubectl(kubeconfig()), manifests)
   const content = readFileSync(path, 'utf8')
-  const r = await kb.send<{ id: number }>('POST', '/api/clusters', { name: s.second.name, content })
-  s.second.id = r.id
+  const r = await kb.send<{ id: number }>('POST', '/api/clusters', { name: second.name, content })
+  second.id = r.id
   save(s)
+  await managedCluster(kb, second.id, second.server)
   k2.run(['wait', '--for=condition=Available', `deployment/${name}`, '-n', ns, '--timeout=120s'])
   new Kubectl(kubeconfig()).run(['wait', '--for=condition=Available', `deployment/${name}`, '-n', ns, '--timeout=120s'])
 }
 
 /** Removes what setup created; collects every error and throws them together, so a leftover fails the run. */
 export async function teardown(): Promise<void> {
+  assertDisposableTarget()
   if (!existsSync(stateFile)) return
   const s = JSON.parse(readFileSync(stateFile, 'utf8')) as State
+  checkTargets(s)
   const errors: string[] = []
   const step = async (what: string, f: () => unknown) => {
     try {
@@ -348,11 +395,19 @@ export async function teardown(): Promise<void> {
         restore = false
       }
       for (const id of s.userIds) await step(`delete user ${id}`, () => kb.send('DELETE', `/api/users/${id}`))
-      if (s.second?.id) await step('delete second cluster', () => kb.send('DELETE', `/api/clusters?name=${encodeURIComponent(s.second!.name)}`))
+      const second = s.second
+      if (second?.id) {
+        await step('delete second cluster', async () => {
+          const cluster = await managedCluster(kb, second.id, second.server)
+          if (cluster.name !== second.name) throw new TargetError(`KubeBench cluster ${second.id} is no longer ${second.name}`)
+          await kb.send('DELETE', `/api/clusters?name=${encodeURIComponent(second.name)}`)
+        })
+      }
       if (s.clusterId) {
-        await step('restore cluster settings', () =>
-          kb.send('PATCH', `/api/clusters/${s.clusterId}`, { impersonation: s.originalImpersonation, allowedNamespaces: s.originalAllowedNamespaces }),
-        )
+        await step('restore cluster settings', async () => {
+          await managedCluster(kb, s.clusterId, s.server)
+          await kb.send('PATCH', `/api/clusters/${s.clusterId}`, { impersonation: s.originalImpersonation, allowedNamespaces: s.originalAllowedNamespaces })
+        })
       }
       if (restore) await kb.changePassword(s.adminPassword, orig)
     } catch {

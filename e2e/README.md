@@ -15,8 +15,10 @@ KubeBench must be a fresh instance (bootstrap admin, the cluster seeded from
 `KUBECONFIG`). Set `KUBECONFIG2` (a second disposable cluster) for the two-tab
 scenario, which skips without it. `E2E_IMAGE` (default `busybox:1.37`) must
 already be on the cluster's nodes; run `npm ci` first. Nothing is downloaded,
-and no cluster is created or deleted. The script refuses contexts that are not
-k3d, kind or minikube unless `E2E_ALLOW_ANY_CLUSTER=1`.
+and no cluster is created or deleted. Setup and cleanup refuse contexts that
+are not k3d, kind or minikube unless `E2E_ALLOW_ANY_CLUSTER=1`, also when
+Playwright or `e2e/lib/cli.ts` runs directly, and change nothing unless
+`KUBECONFIG`'s API server is exactly one of KubeBench's clusters.
 
 Scenarios: sign-in, Pod list parity, namespace isolation, Admission bindings
 shown as Unknown when unreadable, `?demo`, and (two clusters) a scale from a
