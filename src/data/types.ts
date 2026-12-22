@@ -72,7 +72,8 @@ export interface AppUser {
   /** Name and email reported by the identity provider; empty for local users. */
   displayName: string
   email: string
-  /** Assigned cluster names (kept for v0.4 compatibility). */
+  /** Assigned cluster names (kept for v0.4 compatibility).
+   * @deprecated removed in v0.14; read `assignments`. */
   clusters: string[]
   assignments: ClusterAssignment[]
 }

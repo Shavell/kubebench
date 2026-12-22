@@ -50,6 +50,14 @@ those commits.
   nothing is exposed before the first sign-in; create the Route afterwards
   (deploy/openshift/README.md). Applying the new file keeps an existing Route.
 
+### Deprecated
+
+- API: The v0.4 request forms are deprecated and will be removed in v0.14:
+  `POST /api/clusters` with query parameters (send a JSON body),
+  `clusterIds` in `PUT /api/users/{id}/clusters` (send `assignments`), and the
+  `clusters` field of `GET /api/users` (read `assignments`). Responses to the
+  deprecated requests carry `Deprecation: true`.
+
 ### Fixed
 
 - Live updates for Deployments and other grouped resources now reach impersonated users who can list them.

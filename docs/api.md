@@ -16,6 +16,18 @@ The API is made for the KubeBench UI and external UI plugins. It is not a
 stable public API before 1.0: a minor release may change it, and the
 CHANGELOG says how.
 
+## Deprecated
+
+These forms still work but are removed in v0.14
+([deprecation rule](releasing.md#compatibility-and-deprecation)). A response
+to a request that uses one carries the header `Deprecation: true`.
+
+| Deprecated form | Use instead |
+|---|---|
+| `POST /api/clusters` with query parameters (`?name=&path=&address=&context=`) and no JSON body | a JSON body `{"name", "path" \| "content" \| "address", "context"?}` |
+| `PUT /api/users/{id}/clusters` with `{"clusterIds":[…]}` (grants operator) | `{"assignments":[{"clusterId","role"}]}` |
+| the `clusters` field (cluster names) of `GET /api/users` (no header: the field is always present) | `assignments[].cluster` |
+
 ## Conventions
 
 - **Session.** `POST /api/auth/login` sets the HttpOnly cookie
@@ -245,11 +257,11 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
-| GET | `/api/users` | admin | — | `[{"id","username","role","mustChangePassword","clusters":["name"],"assignments":[{"clusterId","cluster","role"}],"source":"local"\|"oidc"\|"ldap","displayName","email"}]` (`AppUser`) |
+| GET | `/api/users` | admin | — | `[{"id","username","role","mustChangePassword","clusters":["name"] (deprecated),"assignments":[{"clusterId","cluster","role"}],"source":"local"\|"oidc"\|"ldap","displayName","email"}]` (`AppUser`) |
 | POST | `/api/users` | admin | `{"username","password","role":"admin"\|"user"}` | `{"id"}`; the user must change the password at the first sign-in. `409` (`users.exists`) when the name is taken, ignoring case |
 | PATCH | `/api/users/{id}` | admin | `{"role"?, "password"?}` | `{"ok":true}`; a reset sets must-change and ends the user's sessions; external users have no password to reset (`400`), and their role and assignments are replaced at their next sign-in (§3.6) |
 | DELETE | `/api/users/{id}` | admin | — | `{"ok":true}`; not yourself, not the last local admin (`409`): it is the break-glass account |
-| PUT | `/api/users/{id}/clusters` | admin | `{"assignments":[{"clusterId","role":"viewer"\|"operator"}]}` or the v0.4 form `{"clusterIds":[…]}` (operator) | `{"ok":true}` |
+| PUT | `/api/users/{id}/clusters` | admin | `{"assignments":[{"clusterId","role":"viewer"\|"operator"}]}` or the deprecated v0.4 form `{"clusterIds":[…]}` (operator; [Deprecated](#deprecated)) | `{"ok":true}` |
 
 ## Authentication settings (admin, §3.6)
 
@@ -268,7 +280,7 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 |---|---|---|---|---|
 | GET | `/api/clusters` | authed | — | `ClusterEntry[]`: `{"id","name","source","active","context"?,"server"?,"address"?,"error"?,"readOnly","environment","role","platform","allowedNamespaces"}`; admins also get `kubeconfigPath`, `cloudAuth`, `cloudCredentials` (the provider only, never the secrets), `impersonation` (the settings below) and `origin`: how the cluster was added (`pasted`, `path`, `environment` = seeded from `KUBECONFIG`, `incluster`, `address`, or `unknown` for kubeconfigs stored before v0.9). Listing never connects to a cluster |
 | POST | `/api/clusters/activate` | authed | `?name=` or `?id=` | `{"ok":true}`; `404` for a missing cluster, `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
-| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` (the v0.4 query form `?name=&path=&address=&context=` still works) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
+| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` (the deprecated v0.4 query form `?name=&path=&address=&context=` still works; [Deprecated](#deprecated)) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
 | PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names], "impersonation"?: object}` | `{"ok":true}`; `impersonation` changes only the fields given (a concurrent change to those settings during the merge returns `409 conflict`, retry with fresh settings); `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
 | DELETE | `/api/clusters` | admin | `?name=` | `{"ok":true}`; sessions' active cluster and assignments go with it |
 

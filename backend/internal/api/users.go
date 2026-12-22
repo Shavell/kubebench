@@ -24,7 +24,7 @@ type userView struct {
 	Username           string           `json:"username"`
 	Role               string           `json:"role"`
 	MustChangePassword bool             `json:"mustChangePassword"`
-	Clusters           []string         `json:"clusters"` // assigned cluster names, for v0.4 clients
+	Clusters           []string         `json:"clusters"` // assigned cluster names, for v0.4 clients; deprecated
 	Assignments        []assignmentView `json:"assignments"`
 	// Source is local, oidc or ldap (§3.6); the role and assignments of
 	// external users are re-computed from their groups at every sign-in.
@@ -209,6 +209,7 @@ func (s *Server) handleSetAssignments(w http.ResponseWriter, r *http.Request, c 
 			list = append(list, store.Assignment{ClusterID: a.ClusterID, Role: a.Role})
 		}
 	case body.ClusterIDs != nil:
+		markDeprecated(w) // the v0.4 shape (docs/api.md)
 		for _, id := range body.ClusterIDs {
 			list = append(list, store.Assignment{ClusterID: id, Role: store.ClusterRoleOperator})
 		}
