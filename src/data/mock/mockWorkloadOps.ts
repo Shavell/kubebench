@@ -155,6 +155,10 @@ export function createMockWorkloadOps(): WorkloadOpsProvider {
         if (kind !== 'Deployment' && kind !== 'StatefulSet' && kind !== 'ReplicaSet') {
           throw reasonError(400, 'bad_request', 'workload.scale_kind', { kind })
         }
+        // All three built-in kinds are namespaced, with or without an apiVersion (like the backend's scalableKinds).
+        if (!ns) {
+          throw reasonError(400, 'bad_request', 'resource.namespaced_kind', { kind })
+        }
         if (kind === 'Deployment') {
           const d = deployments.find((x) => x.namespace === ns && x.name === name)
           if (!d) throw notFound('deployments.apps', name)
