@@ -297,10 +297,13 @@ provider, and with `KUBEBENCH_LDAP_*` with their directory account
   sessions at once.
 - **Audit and throttling.** Every external sign-in is audited
   (`auth.signin`, with the failure class of refused ones), as is every
-  group mapping change; callbacks refused after the provider redeemed
-  their code are throttled per client IP like failed logins (callbacks
-  with a wrong state or a made-up code prove nothing and do not count, so
-  they cannot lock out other users behind the same address), failed directory sign-ins per client IP and login name
+  group mapping change; callbacks whose ID token fails verification
+  (signature, issuer, audience, expiry or nonce) are throttled per client
+  IP like failed logins. Other refused callbacks (a wrong state, a made-up
+  code, a provider outage, or KubeBench's own refusal such as no mapped
+  group or a taken username) are audited but do not count, so neither a
+  stranger nor one refused user can lock out other users behind the same
+  address. Failed directory sign-ins are throttled per client IP and login name
   (all forms of a login, such as `CORP\jdoe` and `jdoe`, share one count).
 
 ## Service browser

@@ -31,10 +31,13 @@ const (
 
 // oidcCallbackKey is the login limiter's username for OIDC callbacks,
 // whose user is unknown until the provider's token is verified: failed
-// callbacks are throttled per client IP. Only callbacks whose code the
-// provider redeemed count; the others (no or another browser's state, a
-// made-up code) cost nothing and would let anyone lock SSO for everyone
-// behind the same address. The NUL keeps it apart from every username.
+// callbacks are throttled per client IP. Only callbacks whose ID token
+// failed verification count (oidcauth.ErrVerification). The others (no or
+// another browser's state, a made-up code, a provider outage, a refusal by
+// KubeBench's own policy such as no mapped group) are audited but not
+// counted: they would let anyone, or one refused user, lock SSO for
+// everyone behind the same address. The NUL keeps it apart from every
+// username.
 const oidcCallbackKey = "\x00oidc-callback"
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request, _ *call) {
@@ -83,7 +86,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 	}
 	user, username, idToken, err := s.finishOIDC(r)
 	if err != nil {
-		if !errors.Is(err, errNotAttempted) && !errors.Is(err, oidcauth.ErrNotRedeemed) {
+		if errors.Is(err, oidcauth.ErrVerification) {
 			s.limiter.fail(key)
 		}
 		s.auditSignIn(store.UserSourceOIDC, username, signInError(err).status, identity.ClassOf(err))
@@ -103,7 +106,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 }
 
 // errNotAttempted marks a callback refused before its code went to the
-// provider: it does not count against the login limit.
+// provider.
 var errNotAttempted = errors.New("the callback was refused before the code was redeemed")
 
 // finishOIDC validates the callback and signs its user in. username is

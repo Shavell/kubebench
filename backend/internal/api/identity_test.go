@@ -258,14 +258,28 @@ func TestOIDCJunkCallbacksDoNotLockTheIP(t *testing.T) {
 	signedIn(t, e, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "kb-dev")), "carol")
 }
 
-// Sign-ins the provider completed and KubeBench refused count against the
-// client IP.
-func TestOIDCCallbackRateLimit(t *testing.T) {
+// Sign-ins the provider completed and KubeBench refused by its own policy
+// (no mapped group, a taken username) are audited but do not count against
+// the client IP: one such user must not lock SSO for everyone behind the
+// same address.
+func TestOIDCPolicyRefusalsDoNotLockTheIP(t *testing.T) {
 	e, idp := oidcEnv(t, map[string]string{"KUBEBENCH_AUTH_REQUIRE_GROUP": "true"})
-	for range loginMaxFailures {
+	for range loginMaxFailures + 1 {
 		refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "other")), identity.ClassNoMatchingGroup)
 	}
-	refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "kb-dev")), identity.ClassRateLimited)
+	refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s2", "alice", "kb-dev")), identity.ClassUsernameConflict)
+	signedIn(t, e, oidcSignIn(t, e, idp, claimsOf("s3", "dave", "kb-dev")), "dave")
+}
+
+// Callbacks whose ID token fails verification count against the client IP.
+func TestOIDCCallbackRateLimit(t *testing.T) {
+	e, idp := oidcEnv(t, nil)
+	idp.SetNonce("another-sign-in")
+	for range loginMaxFailures {
+		refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "kb-dev")), identity.ClassInvalidRequest)
+	}
+	idp.SetNonce("")
+	refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s3", "dave", "kb-dev")), identity.ClassRateLimited)
 }
 
 // Starting sign-ins keeps nothing on the server, so a flood of starts

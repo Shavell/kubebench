@@ -137,6 +137,13 @@ func (p *Provider) Start(ctx context.Context, redirectURL string) (*Login, strin
 // about who is signing in.
 var ErrNotRedeemed = errors.New("the authorization code was not redeemed")
 
+// ErrVerification marks a Finish failure of the ID token the provider
+// returned for a redeemed code: its signature, issuer, audience, expiry or
+// nonce did not verify. Only these failures say something about the
+// callback itself; a refusal by KubeBench's own policy (no mapped group, a
+// taken username, a domain not allowed) or a provider outage does not.
+var ErrVerification = errors.New("the ID token did not verify")
+
 // Finish completes a sign-in with the authorization code of the callback:
 // it redeems the code with the PKCE verifier, verifies the ID token
 // (signature, issuer, audience, expiry, nonce) and reads the identity from
@@ -162,10 +169,10 @@ func (p *Provider) Finish(ctx context.Context, login *Login, code string) (*iden
 	}
 	idToken, err := discovered.Verifier(&oidc.Config{ClientID: p.cfg.ClientID}).Verify(ctx, rawIDToken)
 	if err != nil {
-		return nil, "", identity.Fail(identity.ClassInvalidRequest, "verify the ID token: %v", err)
+		return nil, "", identity.Fail(identity.ClassInvalidRequest, "%w: %v", ErrVerification, err)
 	}
 	if idToken.Nonce != login.Nonce {
-		return nil, "", identity.Fail(identity.ClassInvalidRequest, "the ID token's nonce does not match the sign-in")
+		return nil, "", identity.Fail(identity.ClassInvalidRequest, "%w: the nonce does not match the sign-in", ErrVerification)
 	}
 	claims := map[string]any{}
 	if err := idToken.Claims(&claims); err != nil {

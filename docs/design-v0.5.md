@@ -475,9 +475,10 @@ audited. TLS to the provider is verified (system roots plus
 `KUBEBENCH_OIDC_CA_FILE` / `KUBEBENCH_LDAP_CA_FILE`);
 `KUBEBENCH_LDAP_INSECURE_SKIP_VERIFY` (tests only) and an unencrypted
 `ldap://` URL are logged as warnings at startup and shown as warnings in
-Settings > Authentication. Callbacks refused after the provider redeemed
-their code (not those with a wrong state or a refused code, which anyone
-can send) and failed password-provider sign-ins count against the login
+Settings > Authentication. Callbacks whose ID token fails verification
+(not those with a wrong state or a refused code, which anyone can send, nor
+provider outages or refusals by KubeBench's own policy such as no mapped
+group) and failed password-provider sign-ins count against the login
 limit (§3.5; callbacks per client IP, directory
 sign-ins per client IP and normalized login).
 Every external sign-in writes an audit row (`auth.signin`, target
