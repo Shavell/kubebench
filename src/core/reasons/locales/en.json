@@ -219,6 +219,8 @@
     "unavailable": "Helm is not available on this cluster: cannot list the release Secrets ({{detail}})",
     "upload_invalid": "invalid chart: {{detail}}",
     "upload_not_found": "upload {{id}} does not exist or has expired; upload the chart again",
+    "upload_quota_total": "the uploaded charts of all users reach the limit of {{files}} files or {{size}} MiB; uploads expire 24 hours after they are made",
+    "upload_quota_user": "you already keep the most uploaded charts one user may ({{files}} files or {{size}} MiB); uploads expire 24 hours after they are made",
     "upload_version": "an uploaded chart has its own version; chart.version must be empty"
   },
   "impersonation": {

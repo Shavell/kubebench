@@ -32,6 +32,8 @@ type harness struct {
 	mux    *http.ServeMux
 	access map[string]plugin.Access // "METHOD /path" → access
 	rt     *kube.Runtime
+	// user is the caller the handlers see (nil: none).
+	user *store.User
 	// audit is the last refinement a handler made of its audit row.
 	audit struct{ target, detail string }
 }
@@ -81,6 +83,7 @@ func (h *harness) Handle(method, path string, access plugin.Access, fn plugin.Ha
 	h.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		fn(w, r, &plugin.Context{
 			Runtime:  h.rt,
+			User:     h.user,
 			SetAudit: func(target, detail string) { h.audit.target, h.audit.detail = target, detail },
 		})
 	})

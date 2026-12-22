@@ -44,6 +44,17 @@ those commits.
   on production clusters for the application's name.
 - Notes: The editor is locked while a note is saved, and text typed during a
   save is no longer lost.
+  save is no longer replaced by the saved version or lost after a conflict.
+### Security
+
+- Helm: Uploaded charts are limited per user and in total (`409` beyond the
+  limit), so uploads can no longer fill the disk that holds KubeBench's data.
+
+### Fixed
+
+- Helm: The list of chart repositories is replaced as a whole when it
+  changes, so a failed write (for example on a full disk) keeps the previous
+  list and its credentials.
 
 ## [0.11.0] - 2026-12-22
 

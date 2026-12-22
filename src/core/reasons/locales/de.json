@@ -219,6 +219,8 @@
     "unavailable": "Helm ist auf diesem Cluster nicht verfügbar: Die Release-Secrets können nicht aufgelistet werden ({{detail}})",
     "upload_invalid": "Ungültiges Chart: {{detail}}",
     "upload_not_found": "Der Upload {{id}} existiert nicht oder ist abgelaufen; laden Sie das Chart erneut hoch",
+    "upload_quota_total": "Die hochgeladenen Charts aller Benutzer erreichen das Limit von {{files}} Dateien oder {{size}} MiB; Uploads laufen 24 Stunden nach dem Hochladen ab",
+    "upload_quota_user": "Sie haben bereits die meisten hochgeladenen Charts, die ein Benutzer behalten darf ({{files}} Dateien oder {{size}} MiB); Uploads laufen 24 Stunden nach dem Hochladen ab",
     "upload_version": "Ein hochgeladenes Chart hat seine eigene Version; chart.version muss leer sein"
   },
   "impersonation": {

@@ -565,7 +565,7 @@ Available when the credential can list the Helm release Secrets.
 | GET | `/charts/search` | read | `?q=` | ≤ 100 charts with their versions |
 | GET | `/charts/values` | read | `?repo=&chart=&version=` or `?uploadId=` | `{"chart","values"}` |
 | POST | `/charts/oci/values` | write | `{"ref":"oci://…","version"}` | `{"chart","values"}` |
-| POST | `/charts/upload` | write | multipart field `chart` (`.tgz`, ≤ 20 MiB) | `{"uploadId","chart","expiresAt"}` (24 h) |
+| POST | `/charts/upload` | write | multipart field `chart` (`.tgz`, ≤ 20 MiB) | `{"uploadId","chart","expiresAt"}` (24 h); `409` when the upload quota is reached |
 
 The optional query flags `dryRun` (install and upgrade), `keepHistory` (uninstall)
 and `all` (values) each accept a single `true` or `false`. Invalid flags return

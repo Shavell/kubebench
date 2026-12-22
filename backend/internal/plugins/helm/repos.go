@@ -3,6 +3,7 @@ package helm
 import (
 	"errors"
 	"io/fs"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,7 +14,9 @@ import (
 
 	"helm.sh/helm/v3/pkg/helmpath"
 	"helm.sh/helm/v3/pkg/repo"
+	"sigs.k8s.io/yaml"
 
+	"kubebench/internal/fsutil"
 	"kubebench/internal/reason"
 )
 
@@ -68,11 +71,35 @@ func (in RepoInput) validate() error {
 
 // loadRepoFile reads repositories.yaml; a missing file is an empty one.
 func (e *environment) loadRepoFile() (*repo.File, error) {
-	f, err := repo.LoadFile(e.settings.RepositoryConfig)
+	path := e.settings.RepositoryConfig
+	f, err := repo.LoadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return repo.NewFile(), nil
 	}
+	if err == nil && len(f.Repositories) == 0 {
+		// KubeBench never writes an empty file (an empty list is still
+		// YAML); an empty one was cut short outside KubeBench.
+		if info, serr := os.Stat(path); serr == nil && info.Size() == 0 {
+			log.Printf("[helm] %s is empty: the chart repositories and their credentials were lost; add them again", path)
+		}
+	}
 	return f, err
+}
+
+// writeRepoFile replaces repositories.yaml as a whole: a failed write (a
+// full disk, a crash) keeps the previous file, which holds the only copy
+// of the repositories' credentials. Helm's own File.WriteFile truncates
+// the file before writing it.
+func (e *environment) writeRepoFile(f *repo.File) error {
+	data, err := yaml.Marshal(f)
+	if err != nil {
+		return err
+	}
+	path := e.settings.RepositoryConfig
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, data, 0o600)
 }
 
 func (e *environment) hasRepo(name string) bool {
@@ -132,7 +159,7 @@ func (e *environment) addRepo(in RepoInput) (*Repo, error) {
 		return nil, badRequest(reasonRepoIndex, reason.Params{"url": in.URL, "detail": err.Error()})
 	}
 	f.Update(entry)
-	if err := f.WriteFile(e.settings.RepositoryConfig, 0o600); err != nil {
+	if err := e.writeRepoFile(f); err != nil {
 		return nil, err
 	}
 	repos, err := e.listRepos()
@@ -158,7 +185,7 @@ func (e *environment) removeRepo(name string) error {
 	if !f.Remove(name) {
 		return notFound(reasonRepoMissing, reason.Params{"name": name})
 	}
-	if err := f.WriteFile(e.settings.RepositoryConfig, 0o600); err != nil {
+	if err := e.writeRepoFile(f); err != nil {
 		return err
 	}
 	for _, file := range []string{helmpath.CacheIndexFile(name), helmpath.CacheChartsFile(name)} {

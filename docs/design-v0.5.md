@@ -1435,7 +1435,12 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
   matching name, description or keywords; exact names first.
 - Upload: multipart field `chart`, ≤ 20 MiB, validated with
   `loader.LoadArchive` → `{uploadId,chart,expiresAt}`; uploads expire
-  (and are removed) after 24 h.
+  (and are removed) after 24 h. Unexpired uploads are bounded to 20 files
+  and 200 MiB in all and 10 files and 100 MiB per user, counted from the
+  uploads directory (so across restarts); beyond that the upload is a
+  `409` (`helm.upload_quota_user` / `helm.upload_quota_total`). An upload
+  stays usable after an install, as dry run, preview and install share
+  its id.
 - Audit targets: `release/<ns>/<name>` (install refines its row with the
   body's release and `{"chart","createNamespace"}`), `repo/<name>`,
   `chart/<name>` for uploads.

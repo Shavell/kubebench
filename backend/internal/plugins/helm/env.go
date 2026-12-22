@@ -20,6 +20,7 @@ import (
 //	cache/              repository indexes and downloaded charts
 //	registry/config.json OCI registry credentials
 //	uploads/<id>.tgz    uploaded charts, removed after uploadTTL
+//	uploads/<id>.owner  the user id that uploaded <id>.tgz (upload quota)
 //
 // It never reads the server account's own Helm configuration (~/.config/
 // helm, HELM_* variables) and never runs Helm plugins: the getters are the
@@ -29,6 +30,11 @@ type environment struct {
 	getters  getter.Providers
 	registry *registry.Client
 	uploads  string
+	quota    uploadQuota
+
+	// uploadMu serializes writing and removing uploads, so the quota
+	// check sees every upload that counts.
+	uploadMu sync.Mutex
 
 	// repoMu serializes changes to repositories.yaml and the index cache.
 	repoMu  sync.Mutex
@@ -61,6 +67,7 @@ func newEnvironment(dir string) (*environment, error) {
 		getters:  getter.Getters(),
 		registry: reg,
 		uploads:  uploads,
+		quota:    defaultUploadQuota,
 	}, nil
 }
 

@@ -219,6 +219,8 @@
     "unavailable": "Helm bu cluster'da kullanılamıyor: release Secret'ları listelenemiyor ({{detail}})",
     "upload_invalid": "Geçersiz chart: {{detail}}",
     "upload_not_found": "{{id}} yüklemesi yok veya süresi doldu; chart'ı yeniden yükleyin",
+    "upload_quota_total": "Tüm kullanıcıların yüklediği chart'lar {{files}} dosya veya {{size}} MiB sınırına ulaştı; yüklemelerin süresi 24 saat sonra dolar",
+    "upload_quota_user": "Bir kullanıcının tutabileceği en fazla yüklenmiş chart'a ulaştınız ({{files}} dosya veya {{size}} MiB); yüklemelerin süresi 24 saat sonra dolar",
     "upload_version": "Yüklenen bir chart'ın kendi sürümü vardır; chart.version boş olmalı"
   },
   "impersonation": {

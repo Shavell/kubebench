@@ -419,6 +419,10 @@ export function createMockHelm(): HelmData {
         .join('')
         .padEnd(32, '0')
         .slice(0, 32)
+      // The server's per-user upload quota: at most 10 uploads are kept.
+      if (!uploads.has(id) && uploads.size >= 10) {
+        return delayReject(reasonError(409, 'conflict', 'helm.upload_quota_user', { files: 10, size: 100 }))
+      }
       const info = otherChartInfo(match[1], match[2], match[2], `Uploaded chart ${match[1]}`)
       uploads.set(id, { info, image: `example.com/${match[1]}` })
       return delay({ uploadId: id, chart: info, expiresAt: '2026-08-12T09:15:00Z' })
