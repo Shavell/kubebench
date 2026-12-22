@@ -141,7 +141,34 @@ func (p *Plugin) handleReleaseValues(w http.ResponseWriter, r *http.Request, c *
 		writeError(w, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	plugin.WriteJSON(w, map[string]string{"values": text})
+}
+
+// handleReleaseNotes serves the latest revision's notes: NOTES.txt is
+// rendered from the values, so it needs the values' access level.
+func (p *Plugin) handleReleaseNotes(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
+	ns, name, err := releaseRef(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	cfg, err := p.actions(c.Runtime, ns)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	rel, err := releaseRevision(cfg, name, 0)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	notes := ""
+	if rel.Info != nil {
+		notes = rel.Info.Notes
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	plugin.WriteJSON(w, map[string]string{"notes": notes})
 }
 
 func (p *Plugin) handleReleaseManifest(w http.ResponseWriter, r *http.Request, c *plugin.Context) {

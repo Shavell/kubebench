@@ -1319,9 +1319,10 @@ Detect: can list Secrets labelled `owner=helm` (run after the capability
 probe, cached like every Detect).
 
 `GET /releases?ns=`, `GET /releases/{ns}/{name}` (info, chart metadata,
-notes, hooks), `GET /releases/{ns}/{name}/values?all=&revision=` (exec:
+hooks), `GET /releases/{ns}/{name}/values?all=&revision=` (exec:
 values often carry credentials, so reading them is like revealing a
-Secret and is audited), `GET /releases/{ns}/{name}/manifest?revision=`,
+Secret and is audited), `GET /releases/{ns}/{name}/notes` (exec, like
+the values they are rendered from), `GET /releases/{ns}/{name}/manifest?revision=`,
 `POST /releases/{ns}/{name}/rollback {revision}`,
 `DELETE /releases/{ns}/{name}?keepHistory=`,
 `POST /install {name,namespace,createNamespace,chart:{repo,name,version}|{ref,version}|{uploadId},values,dryRun}` → `{release,manifest,notes}`,
@@ -1338,12 +1339,14 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
 
 - A release is `{name,namespace,chart,chartVersion,appVersion,revision,status,updated,description}`
   (Helm's status verbatim, RFC 3339 times); the detail adds
-  `firstDeployed`, `notes`, `chartInfo` (Chart.yaml), `hooks`
+  `firstDeployed`, `chartInfo` (Chart.yaml), `hooks`
   (`{name,kind,events,weight,phase,startedAt,completedAt}`) and `history`
   (newest first). The list includes releases uninstalled with
   `keepHistory` (status `uninstalled`), which can be rolled back.
 - `values` → `{"values": "<yaml>"}` (`""` when empty; `revision` 0 or
-  absent = latest; `all=true` merges the chart defaults); `manifest` →
+  absent = latest; `all=true` merges the chart defaults); `notes` →
+  `{"notes"}` of the latest revision (`""` when none); both answer with
+  `Cache-Control: no-store`; `manifest` →
   `{"revision","manifest"}` with hooks appended. Rollback answers
   `{"release"}` (the new revision; `revision` 0 = the previous one),
   uninstall `{"ok":true,"release"}`.
@@ -2739,7 +2742,8 @@ returns them to admins, with `userPrefix` `kubebench:` when never set):
 
 `PATCH` changes only the fields given; turning impersonation off keeps
 the prefixes. Prefixes are at most 64 bytes, without white space or
-control characters, and may not start with `system:` (`400`,
+control characters, and may not start with `system:`; `groupPrefix` may
+not start with `kubebench:role:` either (any case; `400`,
 `impersonation.invalid_prefix`). A change rebuilds the cluster's runtime
 (like any record change) and ends the live streams opened under the old
 settings (`impersonation.changed`). If another edit changes the settings
@@ -2758,7 +2762,10 @@ groups = `groupPrefix` + each group of an external user's last sign-in
 sorted, deduplicated, at most 256 (more are left out: RBAC only grants, so
 a missing group only takes permissions away). Groups that would start
 with `system:` (any case), are empty, longer than 256 bytes or not
-printable are left out; a user name that would start with `system:` is
+printable are left out, and so are external groups that would start with
+`kubebench:role:` (any case, `groupPrefix` included, whether or not
+`roleGroup` is on): those names belong to KubeBench's role groups, which
+the cluster's RBAC grants KubeBench's roles to; a user name that would start with `system:` is
 refused (`403 forbidden`, `impersonation.reserved_user`), so an identity
 provider's group or user can never become `system:masters` or a node or
 ServiceAccount identity. The API server adds `system:authenticated`.

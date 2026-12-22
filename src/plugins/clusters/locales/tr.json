@@ -182,7 +182,7 @@
     "externalUserPrefix": "Tek oturum açma kullanıcıları için önek",
     "externalUserPrefixHelp": "OIDC ve LDAP kullanıcılarının adlarının önüne eklenir; boş bırakılırsa ad, kimlik sağlayıcının verdiği gibi gönderilir.",
     "groupPrefix": "Gruplar için önek",
-    "groupPrefixHelp": "OIDC ve LDAP kullanıcılarının gruplarının önüne eklenir. system: ile başlayan gruplar asla gönderilmez.",
+    "groupPrefixHelp": "OIDC ve LDAP kullanıcılarının gruplarının önüne eklenir. system: veya kubebench:role: ile başlayan gruplar asla gönderilmez.",
     "roleGroup": "KubeBench rolünü grup olarak gönder",
     "roleGroupHelp": "RoleBinding'lerin başvurabileceği kubebench:role:viewer, kubebench:role:operator veya kubebench:role:admin grubunu ekler.",
     "sourceExtra": "Hesap kaynağını gönder",
@@ -194,7 +194,8 @@
     "errors": {
       "tooLong": "En fazla {{max}} bayt.",
       "space": "Boşluk veya denetim karakteri içeremez.",
-      "system": "system: kümenin kendi kullanıcıları ve grupları için ayrılmıştır."
+      "system": "system: kümenin kendi kullanıcıları ve grupları için ayrılmıştır.",
+      "roleGroup": "kubebench:role: KubeBench rollerinin grupları için ayrılmıştır."
     }
   }
 }

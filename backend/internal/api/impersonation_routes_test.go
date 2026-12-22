@@ -251,6 +251,26 @@ func TestPatchClusterImpersonation(t *testing.T) {
 		}
 	})
 
+	t.Run("400: a group prefix of the role groups, nothing stored", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "admin",
+			map[string]any{"impersonation": map[string]any{"enabled": true, "groupPrefix": "KubeBench:Role:"}})
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		if got := errorBody(t, rec); got.Reason != "impersonation.invalid_prefix" || got.Params["field"] != "groupPrefix" {
+			t.Fatalf("error = %+v, want impersonation.invalid_prefix for groupPrefix", got)
+		}
+		if got := settings(t, ie); !reflect.DeepEqual(got, &store.Impersonation{UserPrefix: "kubebench:"}) {
+			t.Fatalf("settings = %+v, want those before", got)
+		}
+	})
+
+	t.Run("200: kubebench:role: as a user prefix", func(t *testing.T) {
+		ie := newImpersonationEnv(t)
+		rec := ie.do(http.MethodPatch, path(ie), "admin",
+			map[string]any{"impersonation": map[string]any{"externalUserPrefix": "kubebench:role:"}})
+		expect(t, rec, http.StatusOK, "")
+	})
+
 	t.Run("400: settings that are not an object", func(t *testing.T) {
 		ie := newImpersonationEnv(t)
 		rec := ie.do(http.MethodPatch, path(ie), "admin", map[string]any{"impersonation": true})

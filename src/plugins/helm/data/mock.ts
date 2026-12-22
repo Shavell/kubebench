@@ -218,7 +218,6 @@ export function createMockHelm(): HelmData {
       const detail: HelmReleaseDetail = {
         ...summary(release),
         firstDeployed: release.revisions[release.revisions.length - 1].updated,
-        notes: notesFor(name, namespace),
         chartInfo: chart
           ? chartInfo(chart, latest.chartVersion, latest.appVersion)
           : otherChartInfo(latest.chart, latest.chartVersion, latest.appVersion),
@@ -252,6 +251,11 @@ export function createMockHelm(): HelmData {
     getValues: async (namespace, name, query = {}) => {
       const r = revisionOf(findRelease(namespace, name), query.revision)
       return delay(query.all ? yamlText(allValues(r)) : r.values)
+    },
+
+    getNotes: async (namespace, name) => {
+      findRelease(namespace, name)
+      return delay(notesFor(name, namespace))
     },
 
     getManifest: async (namespace, name, revision) => {

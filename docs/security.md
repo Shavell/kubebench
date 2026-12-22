@@ -95,7 +95,11 @@ Kubernetes impersonation headers naming them:
   `kubebench:role:<viewer|operator|admin>` and the extra field
   `kubebench.io/source`. Names and groups starting with `system:` are
   never sent: a user is refused, a group left out. An identity provider
-  therefore cannot hand anyone `system:masters` through KubeBench.
+  therefore cannot hand anyone `system:masters` through KubeBench. Groups
+  starting with `kubebench:role:` (any case, group prefix included) are
+  reserved for KubeBench's role groups and never taken from an identity
+  provider, whether or not the role group is sent; the group prefix may
+  not start with `kubebench:role:` either.
 - **Two gates.** KubeBench's roles and the read-only flag are checked
   first, as always; then the cluster's RBAC decides for the user. Admins
   are impersonated too: bind `kubebench:role:admin` (or the admins' names)
@@ -172,7 +176,9 @@ Kubernetes impersonation headers naming them:
 - Revealing values is a separate `exec` route, audited, answered with
   `Cache-Control: no-store`; the UI keeps them in the dialog only.
 - Helm release values often contain credentials, so reading them needs
-  `exec` and is audited. Dry runs of apply/edit that touch a Secret (or
+  `exec` and is audited. The same holds for release notes, which charts
+  render from the values; the release detail served at `read` level
+  leaves them out. Both answer with `Cache-Control: no-store`. Dry runs of apply/edit that touch a Secret (or
   one of the kinds above) are treated like the change itself (write,
   audited), because their outcome would confirm guessed values.
 - The `/api/k8s` passthrough used by external plugins refuses Secrets and

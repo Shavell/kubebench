@@ -91,7 +91,9 @@
       "aria": "Manifest of {{name}}"
     },
     "notes": {
-      "none": "The chart has no notes"
+      "none": "The chart has no notes",
+      "loading": "Loading notes…",
+      "execRequired": "Release notes are rendered from the values, which often hold credentials, so reading them needs the same permission as revealing a Secret."
     },
     "history": {
       "revision": "Revision",

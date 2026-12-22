@@ -126,7 +126,11 @@ func (body *impersonationSettings) apply(current store.Impersonation) (store.Imp
 		if src == nil {
 			return nil
 		}
-		if err := kube.ValidatePrefix(field, *src); err != nil {
+		validate := kube.ValidatePrefix
+		if field == "groupPrefix" {
+			validate = kube.ValidateGroupPrefix
+		}
+		if err := validate(field, *src); err != nil {
 			return refuse(http.StatusBadRequest, plugin.CodeBadRequest, err)
 		}
 		*dst = *src

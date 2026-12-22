@@ -152,7 +152,9 @@ default.
 | Send the account source (`sourceExtra`) | off | adds the extra field `kubebench.io/source` (`local`, `oidc`, `ldap`) |
 
 Prefixes are at most 64 bytes without spaces and may not start with
-`system:`. The cluster's credential needs the `impersonate` verb on
+`system:`; the group prefix may not start with `kubebench:role:` either.
+Groups of an identity provider that would start with `system:` or
+`kubebench:role:` are never sent. The cluster's credential needs the `impersonate` verb on
 `users` and `groups` (and on `userextras/kubebench.io/source` in
 `authentication.k8s.io` with the source), for example:
 

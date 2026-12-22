@@ -69,11 +69,11 @@ type Hook struct {
 }
 
 // ReleaseDetail is GET /releases/{ns}/{name}: the latest revision with its
-// chart, notes, hooks and history (newest first).
+// chart, hooks and history (newest first). Its notes are rendered from the
+// values, so they are served apart, at the values' access level.
 type ReleaseDetail struct {
 	Release
 	FirstDeployed string     `json:"firstDeployed"`
-	Notes         string     `json:"notes"`
 	ChartInfo     ChartInfo  `json:"chartInfo"`
 	Hooks         []Hook     `json:"hooks"`
 	History       []Revision `json:"history"`
@@ -192,7 +192,6 @@ func getRelease(cfg *action.Configuration, name string) (*ReleaseDetail, error) 
 	}
 	if latest.Info != nil {
 		detail.FirstDeployed = timestamp(latest.Info.FirstDeployed.Time)
-		detail.Notes = latest.Info.Notes
 	}
 	for _, r := range revisions {
 		detail.History = append(detail.History, revisionOf(r))

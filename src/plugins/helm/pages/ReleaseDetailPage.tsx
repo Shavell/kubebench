@@ -19,6 +19,7 @@ import { NS } from '../i18n'
 import { openUpgradeTab } from '../tabs'
 import { HistoryTab } from './release/HistoryTab'
 import { ManifestTab } from './release/ManifestTab'
+import { NotesTab } from './release/NotesTab'
 import { OverviewTab } from './release/OverviewTab'
 import { UninstallDialog } from './release/UninstallDialog'
 import { ValuesTab } from './release/ValuesTab'
@@ -132,12 +133,7 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
           {view === 'overview' && <OverviewTab release={release} />}
           {view === 'values' && <ValuesTab release={release} />}
           {view === 'manifest' && <ManifestTab release={release} />}
-          {view === 'notes' &&
-            (release.notes ? (
-              <pre className="helm-notes">{release.notes}</pre>
-            ) : (
-              <EmptyState icon="note" title={t('release.notes.none')} />
-            ))}
+          {view === 'notes' && <NotesTab release={release} />}
           {view === 'history' && (
             <HistoryTab release={release} onRollback={(revision) => setConfirming({ action: 'rollback', revision })} />
           )}

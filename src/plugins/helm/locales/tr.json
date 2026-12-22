@@ -91,7 +91,9 @@
       "aria": "{{name}} manifest'i"
     },
     "notes": {
-      "none": "Chart'ın notu yok"
+      "none": "Chart'ın notu yok",
+      "loading": "Notlar yükleniyor…",
+      "execRequired": "Release notları, çoğu zaman kimlik bilgileri içeren değerlerden oluşturulur; bu yüzden onları okumak, bir Secret'ı göstermekle aynı izni gerektirir."
     },
     "history": {
       "revision": "Revizyon",

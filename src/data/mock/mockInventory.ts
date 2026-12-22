@@ -91,11 +91,11 @@ function normalizeImpersonation(settings: Partial<ClusterImpersonation>): Cluste
 function impersonationPrefixError(settings: Partial<ClusterImpersonation>): ApiError | null {
   for (const field of ['userPrefix', 'externalUserPrefix', 'groupPrefix'] as const) {
     const value = settings[field]
-    if (value !== undefined && impersonationPrefixProblem(value)) {
+    if (value !== undefined && impersonationPrefixProblem(value, field === 'groupPrefix')) {
       return reasonError(400, 'bad_request', 'impersonation.invalid_prefix', {
         field,
         value,
-        detail: 'it is longer than 64 bytes, contains white space or starts with system:',
+        detail: 'it is longer than 64 bytes, contains white space or starts with system: (or, for groups, kubebench:role:)',
       })
     }
   }

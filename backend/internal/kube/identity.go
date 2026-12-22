@@ -17,7 +17,10 @@ import (
 
 // RoleGroupPrefix starts the group that carries a user's KubeBench role on
 // the cluster (Impersonation.RoleGroup): kubebench:role:viewer, …:operator
-// or …:admin.
+// or …:admin. Groups starting with it (any case) are KubeBench's own: an
+// identity provider's group of that name is left out, whether or not
+// RoleGroup is set, since the cluster's RBAC grants KubeBench's roles to
+// them.
 const RoleGroupPrefix = "kubebench:role:"
 
 // SourceExtraKey is the extra field that says where the account comes from
@@ -116,6 +119,27 @@ func ValidatePrefix(field, value string) error {
 	return nil
 }
 
+// ValidateGroupPrefix checks the group prefix of the impersonation
+// settings: ValidatePrefix, and not RoleGroupPrefix, which would make every
+// group of an identity provider one of KubeBench's role groups.
+func ValidateGroupPrefix(field, value string) error {
+	if err := ValidatePrefix(field, value); err != nil {
+		return err
+	}
+	if strings.HasPrefix(strings.ToLower(value), RoleGroupPrefix) {
+		return reason.New(ReasonImpersonationPrefix, reason.Params{"field": field, "value": value,
+			"detail": "kubebench:role: is reserved for the groups of KubeBench's roles"})
+	}
+	return nil
+}
+
+// reservedGroup reports a group KubeBench never takes from an identity
+// provider: the cluster's own (system:) and KubeBench's role groups.
+func reservedGroup(g string) bool {
+	g = strings.ToLower(g)
+	return strings.HasPrefix(g, reservedPrefix) || strings.HasPrefix(g, RoleGroupPrefix)
+}
+
 // printableName reports a name without white space or control
 // characters, which could not be sent in a header.
 func printableName(s string) bool {
@@ -138,7 +162,8 @@ func printableName(s string) bool {
 //   - extra: SourceExtraKey = [source] when SourceExtra is set.
 //
 // Groups that would start with system: (or are empty, too long or not
-// printable) are left out; a user name that would start with system: is
+// printable) are left out, and so are the external groups that would start
+// with RoleGroupPrefix; a user name that would start with system: is
 // refused. The API server adds system:authenticated itself.
 func IdentityFor(settings store.Impersonation, s Subject) (*Identity, error) {
 	prefix := settings.UserPrefix
@@ -156,7 +181,9 @@ func IdentityFor(settings store.Impersonation, s Subject) (*Identity, error) {
 	groups := map[string]bool{}
 	if external {
 		for _, g := range s.Groups {
-			groups[settings.GroupPrefix+g] = true
+			if g := settings.GroupPrefix + g; !reservedGroup(g) {
+				groups[g] = true
+			}
 		}
 	}
 	if settings.RoleGroup && s.Role != "" {

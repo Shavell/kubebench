@@ -71,4 +71,16 @@ describe('impersonationPrefixProblem', () => {
   it('system: later in the prefix', () => {
     assert.equal(impersonationPrefixProblem('corp:system:'), null)
   })
+
+  it('the role group prefix, for groups only and in any case', () => {
+    assert.equal(impersonationPrefixProblem('kubebench:role:', true), 'roleGroup')
+    assert.equal(impersonationPrefixProblem('KubeBench:Role:x', true), 'roleGroup')
+    assert.equal(impersonationPrefixProblem('kubebench:role:'), null)
+  })
+
+  it('prefixes short of the role group prefix', () => {
+    assert.equal(impersonationPrefixProblem('kubebench:', true), null)
+    assert.equal(impersonationPrefixProblem('kubebench:ro', true), null)
+    assert.equal(impersonationPrefixProblem('kubebench:roles:', true), null)
+  })
 })

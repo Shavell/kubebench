@@ -61,6 +61,36 @@ func TestValidatePrefix(t *testing.T) {
 	}
 }
 
+func TestValidateGroupPrefix(t *testing.T) {
+	const role = "kubebench:role: is reserved for the groups of KubeBench's roles"
+	invalid := func(value, detail string) error {
+		return reason.New(ReasonImpersonationPrefix, reason.Params{"field": "groupPrefix", "value": value, "detail": detail})
+	}
+	for _, tc := range []struct {
+		name  string
+		value string
+		want  error
+	}{
+		{"an empty prefix", "", nil},
+		{"kubebench:", "kubebench:", nil},
+		{"kubebench:ro", "kubebench:ro", nil},
+		{"kubebench:roles:", "kubebench:roles:", nil},
+		{"the role group prefix", "kubebench:role:", invalid("kubebench:role:", role)},
+		{"the role group prefix in capitals", "KubeBench:Role:x", invalid("KubeBench:Role:x", role)},
+		{"the general checks still apply", "system:", invalid("system:", "system: is reserved for the cluster's own users and groups")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidateGroupPrefix("groupPrefix", tc.value); !sameError(err, tc.want) {
+				t.Fatalf("ValidateGroupPrefix(%q) = %#v, want %#v", tc.value, err, tc.want)
+			}
+		})
+	}
+	// The user prefixes name users, not groups: kubebench:role: is fine there.
+	if err := ValidatePrefix("userPrefix", "kubebench:role:"); err != nil {
+		t.Fatalf("ValidatePrefix(userPrefix) = %v, want nil", err)
+	}
+}
+
 // groupsOf are n groups g0000, g0001, … in order.
 func groupsOf(prefix string, n int) []string {
 	out := make([]string, n)
@@ -146,6 +176,62 @@ func TestIdentityFor(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("IdentityFor = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The groups starting with RoleGroupPrefix belong to KubeBench: only the
+// role group it makes itself is sent, never one an identity provider names.
+func TestIdentityForReservesRoleGroups(t *testing.T) {
+	oidc := func(role string, groups ...string) Subject {
+		return Subject{Username: "eve", Source: store.UserSourceOIDC, Groups: groups, Role: role}
+	}
+	withRole := func(prefix string) store.Impersonation {
+		return store.Impersonation{Enabled: true, GroupPrefix: prefix, RoleGroup: true}
+	}
+	withoutRole := func(prefix string) store.Impersonation {
+		return store.Impersonation{Enabled: true, GroupPrefix: prefix}
+	}
+	for _, tc := range []struct {
+		name     string
+		settings store.Impersonation
+		subject  Subject
+		want     []string
+	}{
+		{"without a group prefix", withRole(""), oidc("viewer", "kubebench:role:admin", "dev"),
+			[]string{"dev", "kubebench:role:viewer"}},
+		{"in capitals", withRole(""), oidc("viewer", "KubeBench:Role:Admin", "KUBEBENCH:ROLE:operator", "dev"),
+			[]string{"dev", "kubebench:role:viewer"}},
+		{"a group prefix of kubebench:", withRole("kubebench:"), oidc("viewer", "role:admin", "dev"),
+			[]string{"kubebench:dev", "kubebench:role:viewer"}},
+		{"a group prefix of kubebench:ro", withRole("kubebench:ro"), oidc("viewer", "le:admin", "ot"),
+			[]string{"kubebench:role:viewer", "kubebench:root"}},
+		{"a group prefix in capitals", withRole("KubeBench:"), oidc("viewer", "Role:Admin", "dev"),
+			[]string{"KubeBench:dev", "kubebench:role:viewer"}},
+		{"a group prefix that is the reserved one", withRole("kubebench:role:"), oidc("viewer", "admin", "dev"),
+			[]string{"kubebench:role:viewer"}},
+		{"the provider names the user's own role group", withRole(""), oidc("admin", "kubebench:role:admin"),
+			[]string{"kubebench:role:admin"}},
+		{"without a role", withRole(""), oidc("", "kubebench:role:admin", "dev"),
+			[]string{"dev"}},
+		{"role group off, without a group prefix", withoutRole(""), oidc("viewer", "kubebench:role:admin", "dev"),
+			[]string{"dev"}},
+		{"role group off, a group prefix of kubebench:", withoutRole("kubebench:"), oidc("admin", "role:admin", "dev"),
+			[]string{"kubebench:dev"}},
+		{"kubebench:role without the colon is not reserved", withRole(""), oidc("viewer", "kubebench:roles", "kubebench:role"),
+			[]string{"kubebench:role", "kubebench:role:viewer", "kubebench:roles"}},
+		{"a local user keeps the role group", withRole("kubebench:"),
+			Subject{Username: "alice", Source: store.UserSourceLocal, Groups: []string{"role:admin"}, Role: "operator"},
+			[]string{"kubebench:role:operator"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := IdentityFor(tc.settings, tc.subject)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Groups, tc.want) {
+				t.Fatalf("groups = %q, want %q", got.Groups, tc.want)
 			}
 		})
 	}
