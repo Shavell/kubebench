@@ -1,3 +1,5 @@
+import type { AccessChecks } from '@/core/clusterAccess'
+import type { Permission } from '@/core/permissions'
 import type { MouseEvent } from 'react'
 import { create } from 'zustand'
 import { uiZoom } from './zoom'
@@ -9,6 +11,7 @@ export type ContextMenuItem =
       icon?: string
       danger?: boolean
       disabled?: boolean
+      access?: { permission: Permission; check: AccessChecks }
       /** Tooltip, e.g. why a disabled item cannot be used. */
       title?: string
       onClick: () => void

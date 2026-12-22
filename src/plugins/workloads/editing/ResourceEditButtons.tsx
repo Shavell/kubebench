@@ -1,4 +1,4 @@
-import { objectCheck, useAccessPermission } from '@/core/clusterAccess'
+import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { openNewResourceTab, openYamlTab } from '@/core/plugin/editorTabs'
 import type { ResourceRef } from '@/core/plugin/types'
 import { Button } from '@/shared/Button'
@@ -25,9 +25,9 @@ export function ResourceEditButtons({
   const target = targetOf(resource)
   // With impersonation the cluster's RBAC decides too (design §7.20).
   const ref = target ?? { kind: '', name: '' }
-  const write = useAccessPermission('write', objectCheck(ref, 'patch'))
-  const remove = useAccessPermission('write', objectCheck(ref, 'delete'))
-  const exec = useAccessPermission('exec', objectCheck(ref, 'get'))
+  const write = useAccessPermission('write', actionChecks.metadata(ref))
+  const remove = useAccessPermission('write', actionChecks.delete(ref))
+  const exec = useAccessPermission('exec', actionChecks.reveal(ref))
   if (!target) return null
 
   return (

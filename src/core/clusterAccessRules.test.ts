@@ -3,6 +3,11 @@ import { describe, it } from 'node:test'
 import { answerState, denialReason, keyOf, objectCheck, scopeOf } from './clusterAccessRules.ts'
 
 describe('scopeOf', () => {
+  it('distinguishes a comma in one group from two groups', () => {
+    const scope = (groups: string[]) => scopeOf({ id: 1 }, { user: 'u', groups })
+    assert.notEqual(scope(['a,b']), scope(['a', 'b']))
+  })
+
   it('no cluster', () => {
     assert.equal(scopeOf(undefined, { user: 'kubebench:admin', groups: [] }), null)
   })
@@ -12,11 +17,11 @@ describe('scopeOf', () => {
   })
 
   it('a user without groups', () => {
-    assert.equal(scopeOf({ id: 1 }, { user: 'kubebench:admin', groups: [] }), '1\u0000kubebench:admin\u0000')
+    assert.equal(scopeOf({ id: 1 }, { user: 'kubebench:admin', groups: [] }), '1\u0000kubebench:admin\u0000[]')
   })
 
   it('a user with groups', () => {
-    assert.equal(scopeOf({ id: 2 }, { user: 'bob', groups: ['oidc:dev', 'oidc:ops'] }), '2\u0000bob\u0000oidc:dev,oidc:ops')
+    assert.equal(scopeOf({ id: 2 }, { user: 'bob', groups: ['oidc:dev', 'oidc:ops'] }), '2\u0000bob\u0000["oidc:dev","oidc:ops"]')
   })
 })
 

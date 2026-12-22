@@ -58,9 +58,6 @@ export function createApiCluster(capabilities: LiveCapabilities): ClusterProvide
     deletePod: async (ns, name) => {
       await apiDelete('/pods', { ns, name })
     },
-    scaleDeployment: async (ns, name, replicas) => {
-      await apiPost('/deployments/scale', undefined, { ns, name, replicas })
-    },
     restartDeployment: async (ns, name) => {
       await apiPost('/deployments/restart', undefined, { ns, name })
     },
