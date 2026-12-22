@@ -44,6 +44,7 @@ describe('YAML editor', () => {
     expect((screen.getByRole('button', { name: 'Apply' }) as HTMLButtonElement).disabled).toBe(true)
     answer.resolve(applied)
     await flush()
+    screen.getByRole('button', { name: 'Edit' })
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
   })
 

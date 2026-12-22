@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { DataContext } from '@/data/DataContext'
 import { dataMode } from '@/data/mode'
@@ -69,8 +69,10 @@ it('leaves actions the role rules out of the row menu', async () => {
     <ContextMenuHost />
   </DataContext.Provider>)
   await act(async () => { fireEvent.contextMenu(screen.getByText('Row')) })
-  expect(screen.queryByText('Trigger now')).toBeNull()
-  expect(screen.queryByText('Delete…')).toBeNull()
+  const menu = await screen.findByRole('menu')
+  within(menu).getByRole('menuitem', { name: 'Copy name' })
+  expect(within(menu).queryByText('Trigger now')).toBeNull()
+  expect(within(menu).queryByText('Delete…')).toBeNull()
   fireEvent.keyDown(window, { key: 'Escape' })
 })
 

@@ -148,6 +148,7 @@ describe('Helm install wizard', () => {
     answerA.resolve(installResult('manifest'))
     await flush()
 
+    expect((screen.getByRole('button', { name: 'Dry Run' }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
   })
 })
