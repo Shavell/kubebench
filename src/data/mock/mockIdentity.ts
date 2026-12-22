@@ -2,8 +2,9 @@ import type { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
 import type { IdentityProvider } from '../providers'
 import { USERNAME_PATTERN } from '../rules'
-import type { AssignmentRole, AuthSettings, GroupMapping, GroupMappingInput, SignInPreview } from '../types'
+import type { AssignmentRole, AuthSettings, GroupMappingInput, SignInPreview } from '../types'
 import { delay, delayReject } from './delay'
+import { mockMappings } from './mockGroupMappings'
 import { mockClusterNames } from './mockInventory'
 import { mockAccount } from './mockUsers'
 
@@ -78,11 +79,7 @@ function directoryAccount(login: string): string {
 }
 
 let nextId = 4
-const mappings: Omit<GroupMapping, 'clusterExists'>[] = [
-  { id: 1, group: 'platform-admins', source: '', role: 'admin', cluster: '' },
-  { id: 2, group: 'sre', source: 'oidc', role: 'operator', cluster: 'prod-eu-west-1' },
-  { id: 3, group: 'developers', source: '', role: 'viewer', cluster: 'staging' },
-]
+const mappings = mockMappings
 
 const notFound = () => reasonError(404, 'not_found', 'api.not_found')
 

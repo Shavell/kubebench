@@ -127,6 +127,7 @@
     "path_disabled": "Das Hinzufügen von Clustern über einen serverseitigen Pfad ist deaktiviert (KUBEBENCH_ALLOW_PATH_KUBECONFIG); fügen Sie stattdessen die kubeconfig ein",
     "path_written": "{{path}} liegt in {{dir}}, das KubeBench mit Inhalten aus Anfragen beschreibt; fügen Sie stattdessen eine eigene kubeconfig des Servers hinzu",
     "read_kubeconfig": "Die kubeconfig {{path}} kann nicht gelesen werden: {{detail}}",
+    "rename_mapping_conflict": "Für den Cluster \"{{name}}\" gibt es bereits Gruppenzuordnungen der Gruppen {{groups}}: Ändern oder löschen Sie sie, bevor Sie den Cluster so umbenennen",
     "server_side_references": "Die kubeconfig verwendet {{references}}, was dieser Server in eingefügten kubeconfigs nicht erlaubt (KUBEBENCH_ALLOW_KUBECONFIG_EXEC); betten Sie die Anmeldedaten als *-data-Felder oder Token ein",
     "source_required": "kubeconfig-Inhalt, Pfad oder API-Adresse ist erforderlich",
     "too_many_namespaces": "Höchstens {{max}} erlaubte Namespaces",

@@ -379,12 +379,12 @@ func (s *Server) handleDeleteCluster(w http.ResponseWriter, r *http.Request, c *
 		return
 	}
 	c.setAudit("cluster/"+cluster.Name, "")
-	s.removeCluster(w, cluster)
+	s.removeCluster(w, c, cluster)
 }
 
 // handleDeleteClusterByName is the deprecated v0.4 form DELETE
 // /api/clusters?name= (removed in v0.14).
-func (s *Server) handleDeleteClusterByName(w http.ResponseWriter, r *http.Request, _ *call) {
+func (s *Server) handleDeleteClusterByName(w http.ResponseWriter, r *http.Request, c *call) {
 	markDeprecated(w)
 	name := r.URL.Query().Get("name")
 	cluster, err := s.store.ClusterByName(name)
@@ -396,14 +396,17 @@ func (s *Server) handleDeleteClusterByName(w http.ResponseWriter, r *http.Reques
 		writeErr(w, err)
 		return
 	}
-	s.removeCluster(w, cluster)
+	s.removeCluster(w, c, cluster)
 }
 
-func (s *Server) removeCluster(w http.ResponseWriter, cluster *store.Cluster) {
-	if err := s.store.DeleteCluster(cluster.ID); err != nil {
+// removeCluster deletes the cluster; the group mappings that name it go with it.
+func (s *Server) removeCluster(w http.ResponseWriter, c *call, cluster *store.Cluster) {
+	deleted, err := s.store.DeleteClusterAndMappings(cluster.ID)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	c.setAudit("", auditJSON(map[string]any{"groupMappingsDeleted": deleted}))
 	s.manager.Remove(cluster.ID)
 	writeOK(w)
 }
@@ -519,12 +522,19 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 			return
 		}
 	}
-	if err := s.store.UpdateCluster(id, update); err != nil {
+	// A rename moves the cluster's group mappings along (or is refused
+	// when they would clash with mappings of the new name).
+	moved, err := s.store.UpdateClusterAndMappings(id, update)
+	if err != nil {
 		if errors.Is(err, store.ErrImpersonationChanged) {
 			err = fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
 		}
 		writeErr(w, err)
 		return
+	}
+	if update.Name != nil && *update.Name != cluster.Name {
+		changes["groupMappingsMoved"] = moved
+		c.setAudit("", auditJSON(changes))
 	}
 	s.manager.Drop(id)
 	writeOK(w)

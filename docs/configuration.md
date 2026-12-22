@@ -213,6 +213,10 @@ token is verified against the provider's discovery document and keys.
 3. Map groups to roles in Settings > Authentication (or seed them with
    `KUBEBENCH_AUTH_GROUP_MAPPINGS`): a group grants the global admin role,
    or the viewer or operator role on a cluster named in the inventory.
+   A mapping may name a cluster before it is added; it grants nothing
+   until then (Settings > Authentication marks it), and it does not count
+   for `KUBEBENCH_AUTH_REQUIRE_GROUP`. Renaming a cluster moves its
+   mappings to the new name; deleting a cluster deletes them.
 
 ### LDAP and Active Directory
 

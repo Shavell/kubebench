@@ -4,6 +4,7 @@ import { DEFAULT_IMPERSONATION, impersonationPrefixProblem, MAX_ALLOWED_NAMESPAC
 import type { InventoryProvider } from '../providers'
 import type { CloudCredentialProvider, ClusterEnvironment, ClusterEntry, ClusterImpersonation, ClusterOrigin } from '../types'
 import { delay, delayReject } from './delay'
+import { deleteMappingsOf, mappingClashes, moveMappings } from './mockGroupMappings'
 import { mockPlatform } from './mockPlatforms'
 
 /**
@@ -190,8 +191,10 @@ export function createMockInventory(): InventoryProvider {
     },
     removeCluster: (id) => {
       const clusters = load()
-      if (!clusters.some((c) => c.id === id)) return delayReject(reasonError(404, 'not_found', 'clusters.id_not_found', { id }))
+      const target = clusters.find((c) => c.id === id)
+      if (!target) return delayReject(reasonError(404, 'not_found', 'clusters.id_not_found', { id }))
       save(clusters.filter((c) => c.id !== id))
+      deleteMappingsOf(target.name)
       return delay(undefined)
     },
     activateCluster: (id) => {
@@ -207,6 +210,14 @@ export function createMockInventory(): InventoryProvider {
       if (!target) return delayReject(reasonError(404, 'not_found', 'clusters.id_not_found', { id }))
       if (update.name && clusters.some((c) => c.id !== id && c.name === update.name)) {
         return delayReject(reasonError(409, 'conflict', 'clusters.exists', { name: update.name }))
+      }
+      const previousName = target.name
+      const renamed = update.name !== undefined && update.name !== target.name
+      const clashes = renamed ? mappingClashes(target.name, update.name!) : []
+      if (clashes.length > 0) {
+        return delayReject(
+          reasonError(409, 'conflict', 'clusters.rename_mapping_conflict', { name: update.name!, groups: clashes.join(', ') }),
+        )
       }
       if (update.credentials && target.cloudAuth !== update.credentials.provider) {
         return delayReject(
@@ -232,6 +243,7 @@ export function createMockInventory(): InventoryProvider {
         if (invalid) return delayReject(invalid)
         target.impersonation = normalizeImpersonation({ ...target.impersonation, ...update.impersonation })
       }
+      if (renamed) moveMappings(previousName, target.name)
       save(clusters)
       return delay(undefined)
     },

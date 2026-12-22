@@ -129,17 +129,7 @@ func (s *Server) handleListMappings(w http.ResponseWriter, _ *http.Request, _ *c
 }
 
 // clusterNames is the set of the inventory's cluster names.
-func (s *Server) clusterNames() (map[string]bool, error) {
-	clusters, err := s.store.ListClusters(&store.User{Role: store.RoleAdmin})
-	if err != nil {
-		return nil, err
-	}
-	names := make(map[string]bool, len(clusters))
-	for _, c := range clusters {
-		names[c.Name] = true
-	}
-	return names, nil
-}
+func (s *Server) clusterNames() (map[string]bool, error) { return s.store.ClusterNames() }
 
 type mappingBody struct {
 	Group   string `json:"group"`
