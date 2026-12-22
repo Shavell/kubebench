@@ -2,12 +2,9 @@
 
 ## Supported versions
 
-Security fixes ship as patch releases of the supported minor lines:
-
-- **Before 1.0** (now): the latest minor line only. Upgrade to its newest
-  patch release to get a fix.
-- **From 1.0**: the latest minor line, and the previous minor line for
-  three months after its successor is released (security fixes only).
+Security fixes ship as patch releases of the latest minor line only, before
+and after 1.0. Upgrade to its newest patch release to get a fix; a new minor
+release ends support for the previous one.
 
 | Version | Supported |
 |---|---|

@@ -78,9 +78,8 @@ sections become the GitHub release notes (`scripts/extract-changelog.sh`).
 2. `make manifests` to re-render `deploy/kubernetes/kubebench.yaml`.
 3. Date the CHANGELOG section.
 4. For a new minor or major version, update the table in `SECURITY.md`
-   (the new line `X.Y.x` supported; the previous line supported for the
-   time its support window allows, then not). The 1.0.x row arrives with
-   the 1.0.0 release, not before.
+   (the new line `X.Y.x` supported, the previous line no longer
+   supported). The 1.0.x row arrives with the 1.0.0 release, not before.
 5. `scripts/check-release.sh X.Y.Z` must report "ready" (it also checks
    that `SECURITY.md` supports `X.Y.x`, except for pre-releases), and
    `make test lint chart-lint` must pass.
