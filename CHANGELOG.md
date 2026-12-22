@@ -16,6 +16,8 @@ those commits.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
 ### Security
 
 - Impersonation: groups from identity providers can no longer use names reserved for KubeBench's role groups.
@@ -800,7 +802,8 @@ resource names, the forced password change, the moved Helm routes).
 - Container image and Helm chart for running KubeBench inside the cluster it
   manages.
 
-[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/Shavell/kubebench/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Shavell/kubebench/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Shavell/kubebench/compare/v0.8.4...v0.9.0
 [0.8.4]: https://github.com/Shavell/kubebench/compare/v0.8.3...v0.8.4
