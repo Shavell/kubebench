@@ -122,6 +122,12 @@ re-run) and fails otherwise. Review the draft on GitHub (its notes
 must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
 and to users.
 
+The repository uses GitHub's immutable releases: once published, a
+release's tag and assets can no longer change or be added to. Check the
+draft carefully before publishing (every artifact of
+[What a release contains](#what-a-release-contains), the notes); a missing
+or wrong asset needs a new patch release.
+
 Only this workflow writes to `ghcr.io/shavell/kubebench` and
 `oci://ghcr.io/shavell/charts`. The other manual workflows never push:
 
@@ -162,6 +168,8 @@ scripts/offline-bundle.sh 0.8.2 --chart build/extra/kubebench-0.8.2.tgz \
   --image-tar build/kubebench_0.8.2_linux_amd64.tar --image-tar build/kubebench_0.8.2_linux_arm64.tar
 gh release upload v0.8.2 build/extra/kubebench-offline-0.8.2.tar.gz{,.sha256}
 ```
+
+Upload everything while the release is still a draft, then publish it.
 
 ### Dry runs
 

@@ -20,21 +20,21 @@ those commits.
 
 - API: `DELETE /api/clusters/{id}` removes a cluster by its ID.
 
-### Fixed
-
-- Native TLS: A renewed certificate and key (cert-manager, the OpenShift
-  service CA, a renewal timer) are served without a restart; the files are
-  checked every 30 seconds, and the log warns from seven days before the
-  certificate's expiry.
-- Clusters: Removing or switching to a cluster now selects it by its ID, so a
-  list opened before another administrator renamed clusters can no longer act
-  on a different cluster.
-
 ### Deprecated
 
 - API: `DELETE /api/clusters?name=` and `POST /api/clusters/activate?name=` are
   deprecated and will be removed in v0.14; use `DELETE /api/clusters/{id}` and
   `activate?id=`. Responses carry `Deprecation: true`.
+
+### Fixed
+
+- Clusters: Removing or switching to a cluster selects it by its ID, so a list
+  opened before another administrator renamed clusters can no longer act on a
+  different cluster.
+- Native TLS: A renewed certificate and key (cert-manager, the OpenShift
+  service CA, a renewal timer) are served without a restart; the files are
+  checked every 30 seconds, and the log warns from seven days before the
+  certificate's expiry.
 
 ## [0.11.0] - 2026-12-22
 
