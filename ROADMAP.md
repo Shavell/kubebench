@@ -147,6 +147,17 @@ service browser (a frontend plugin on new core proxy routes).
 - **Component tests and an end-to-end suite** that runs on disposable
   clusters.
 
+## v0.11 (released 2026-12-22)
+
+- **Safer sign-in**: per-address limits on failed sign-ins, audited local
+  sign-ins and password changes, and a random first admin password instead
+  of a well-known one.
+- **Tighter permissions**: buttons and menus check the permission each
+  action needs, Helm release notes need the same access as values, and
+  accepted security risks follow each user's own view.
+- **Hardened releases**: security headers, publishing only from the release
+  workflow, and a written support and compatibility policy.
+
 ## Next (candidates)
 
 Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
