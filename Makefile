@@ -77,13 +77,13 @@ run: build ## Build and run the server on :9876 (state in build/run/; honours KU
 
 ##@ Quality
 
-test: node_modules/.package-lock.json ## Run Go tests, the frontend checks (tsc, oxlint, i18n, unit tests) and the e2e and release-script self-tests
+test: node_modules/.package-lock.json ## Run Go tests, the frontend checks (tsc, oxlint, i18n, unit tests) and the e2e, release-script and installer self-tests
 	npx tsc -b
 	npx tsc --noEmit -p e2e/tsconfig.json
 	npm run lint
 	npm run i18n:check
 	npm test
-	node --test e2e/safety.test.mjs scripts/check-release.test.mjs
+	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs
 	go -C backend test ./...
 
 e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)

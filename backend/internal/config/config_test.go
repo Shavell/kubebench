@@ -37,6 +37,9 @@ func TestDefaults(t *testing.T) {
 	if !c.AllowPathKubeconfig {
 		t.Fatal("path kubeconfigs must be allowed outside a cluster")
 	}
+	if c.SkipMigrationBackup {
+		t.Fatal("the database must be backed up before a migration by default")
+	}
 }
 
 func TestInClusterDisablesPathKubeconfig(t *testing.T) {
@@ -66,6 +69,7 @@ func TestExplicitValues(t *testing.T) {
 		"KUBEBENCH_SESSION_TTL":               "12h",
 		"KUBEBENCH_AUDIT_RETENTION_DAYS":      "0",
 		"KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP": "0",
+		"KUBEBENCH_SKIP_MIGRATION_BACKUP":     "1",
 		"KUBECONFIG":                          "/home/me/.kube/config",
 	}), false)
 	if err != nil {
@@ -80,7 +84,8 @@ func TestExplicitValues(t *testing.T) {
 	if c.AdminPassword != "s3cret-pass" || c.SecureCookies != CookiesSecure || !c.TrustProxy || !c.TLS() {
 		t.Fatalf("unexpected values: %+v", c)
 	}
-	if c.SessionTTL != 12*time.Hour || c.AuditRetentionDays != 0 || c.LoginMaxFailuresPerIP != 0 || c.Kubeconfig != "/home/me/.kube/config" {
+	if c.SessionTTL != 12*time.Hour || c.AuditRetentionDays != 0 || c.LoginMaxFailuresPerIP != 0 || c.Kubeconfig != "/home/me/.kube/config" ||
+		!c.SkipMigrationBackup {
 		t.Fatalf("unexpected values: %+v", c)
 	}
 }

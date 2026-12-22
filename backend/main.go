@@ -122,7 +122,7 @@ func serve(cfg *config.Config) error {
 	if err := prepareDirs(cfg); err != nil {
 		return err
 	}
-	st, err := store.Open(cfg.DBPath)
+	st, err := store.OpenWith(cfg.DBPath, store.Options{SkipMigrationBackup: cfg.SkipMigrationBackup})
 	if err != nil {
 		return fmt.Errorf("open database %s: %w", cfg.DBPath, err)
 	}

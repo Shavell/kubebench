@@ -200,6 +200,7 @@ keeps the configuration and the data.
 | `--kubeconfig FILE` | copy to `/etc/kubebench/kubeconfig` (`root:kubebench 0640`) and seed the inventory from it |
 | `--data-dir DIR` | data directory other than `/var/lib/kubebench` (writes a systemd drop-in) |
 | `--no-start` | install and configure without starting |
+| `--force` | install a release older than the installed one ([rolling back](#rolling-back)); refused otherwise |
 | `--uninstall [--purge] [--yes]` | remove; `--purge` also deletes configuration, data and the user |
 | `--dry-run` | print the steps without changing anything |
 
@@ -572,8 +573,19 @@ expiry.
 ## Upgrades
 
 KubeBench migrates its database forward when it starts; an older version
-refuses to open a newer database, so **back up before upgrading** and do not
-downgrade without restoring that backup.
+refuses to open a newer database. Before a release changes the schema of an
+existing database, it copies the database next to itself as
+`kubebench.db.pre-v<new>-from-v<old>.bak` (`0600`, a consistent snapshot
+checked before the migration starts) and logs the path; the two newest
+copies are kept. Each migration step is saved on its own: when one fails,
+the next start copies the database at the schema it reached under a new
+name, and the copy of the original schema stays.
+The copy needs free space about the size of the database: when it cannot be
+written, KubeBench does not start and says so; free the space, or set
+`KUBEBENCH_SKIP_MIGRATION_BACKUP=true` to migrate without a copy. That copy
+is the way back to the older release ([rolling back](#rolling-back)); it is
+no substitute for regular [backups](#backup-and-restore) of the whole data
+directory.
 
 | Install | Upgrade |
 |---|---|
@@ -601,6 +613,32 @@ together with the time the service manager waits: the chart's
 `terminationGracePeriodSeconds` (the chart sets `KUBEBENCH_SHUTDOWN_GRACE` 5 s
 below it), or `KUBEBENCH_SHUTDOWN_GRACE` in `/etc/kubebench/kubebench.env`
 with `TimeoutStopSec` in a drop-in for `kubebench.service`.
+
+### Rolling back
+
+An older release starts only on a database at its own schema, so going back
+means restoring the copy taken before the upgrade (changes made since then
+are lost) and then installing the older release:
+
+1. Stop KubeBench: `sudo systemctl stop kubebench`, `docker stop
+   kubebench`, or `kubectl -n kubebench scale deploy/kubebench --replicas 0`.
+2. In the data directory (`/var/lib/kubebench`, the Docker volume, or the
+   PVC through the helper pod of [Backup and restore](#backup-and-restore)),
+   copy the backup over the database and delete its `-wal` and `-shm`
+   files, keeping the owner:
+
+   ```bash
+   cd /var/lib/kubebench
+   sudo cp --preserve=mode,ownership kubebench.db.pre-v11-from-v10.bak kubebench.db
+   sudo rm -f kubebench.db-wal kubebench.db-shm
+   ```
+
+3. Start the older release: `install.sh --version vX.Y.Z --force` (the
+   installer refuses a downgrade without `--force`), the older package, the
+   older Docker tag, or `helm rollback kubebench <revision> -n kubebench`
+   (`helm history kubebench -n kubebench` lists the revisions; the rollback
+   also restores the replica count). Without a matching backup, restore a
+   [backup](#backup-and-restore) of the whole data directory instead.
 
 ### Update checks
 

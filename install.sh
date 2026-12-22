@@ -13,6 +13,7 @@ set -Eeuo pipefail
 
 readonly REPO="Shavell/kubebench"
 readonly RELEASES="https://github.com/${REPO}/releases"
+readonly DOCS_DEPLOYMENT="https://github.com/${REPO}/blob/main/docs/deployment.md"
 readonly SERVICE_USER=kubebench
 readonly CONF_DIR=/etc/kubebench
 readonly ENV_FILE=/etc/kubebench/kubebench.env
@@ -37,6 +38,7 @@ opt_uninstall=false
 opt_purge=false
 opt_dry_run=false
 opt_yes=false
+opt_force=false
 
 arch=""               # amd64 | arm64
 rpm_arch=""           # x86_64 | aarch64
@@ -70,6 +72,9 @@ Usage: install.sh [options]
   --uninstall                remove KubeBench (configuration and data stay)
   --purge                    with --uninstall: also delete configuration,
                              data and the kubebench user
+  --force                    install a release older than the installed one;
+                             restore the database backup taken before the
+                             upgrade first (docs/deployment.md, Rolling back)
   --dry-run                  print what would happen; change nothing
   -y, --yes                  do not ask for confirmation
   -h, --help                 show this help
@@ -134,6 +139,7 @@ parse_args() {
       --no-start) opt_start=false ;;
       --uninstall) opt_uninstall=true ;;
       --purge) opt_purge=true ;;
+      --force) opt_force=true ;;
       --dry-run) opt_dry_run=true ;;
       -y | --yes) opt_yes=true ;;
       -h | --help)
@@ -239,6 +245,91 @@ choose_method() {
 
 binary_path() {
   if [[ "$1" == tarball ]]; then echo "$TARBALL_BIN"; else echo /usr/bin/kubebench; fi
+}
+
+# --- versions ----------------------------------------------------------------
+
+readonly SEMVER='^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$'
+
+# artifact_version FILE prints the version in a release file name
+# (kubebench_<v>_<arch>.deb, kubebench-<v>-<release>.<arch>.rpm,
+# kubebench_<v>_linux_<arch>.tar.gz), or nothing. Packages spell a
+# prerelease such as 1.0.0-rc.1 as 1.0.0~rc.1.
+artifact_version() {
+  local name v=""
+  name="$(basename "$1")"
+  if [[ "$name" =~ ^kubebench_(.+)_linux_[^_]+[.]tar[.]gz$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  elif [[ "$name" =~ ^kubebench_(.+)_[^_]+[.]deb$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  elif [[ "$name" =~ ^kubebench-(.+)-[^-]+[.][^.]+[.]rpm$ ]]; then
+    v="${BASH_REMATCH[1]}"
+  fi
+  v="${v//\~/-}"
+  if [[ "$v" =~ $SEMVER ]]; then echo "$v"; fi
+}
+
+# installed_version BIN prints the release version of an installed
+# binary ("kubebench 0.11.0 (...)"), or nothing for a development build.
+installed_version() {
+  local v
+  v="$("$1" --version 2>/dev/null | awk '{ print $2; exit }')" || true
+  if [[ "$v" =~ $SEMVER ]]; then echo "$v"; fi
+}
+
+# version_lt A B reports whether release A is older than release B
+# (semantic versioning precedence; build metadata is ignored).
+version_lt() {
+  local a="${1%%+*}" b="${2%%+*}" ap="" bp="" i x y
+  local -a xa xb
+  [[ "$a" == *-* ]] && ap="${a#*-}"
+  [[ "$b" == *-* ]] && bp="${b#*-}"
+  IFS=. read -r -a xa <<<"${a%%-*}"
+  IFS=. read -r -a xb <<<"${b%%-*}"
+  for i in 0 1 2; do
+    if ((10#${xa[i]} != 10#${xb[i]})); then
+      ((10#${xa[i]} < 10#${xb[i]}))
+      return
+    fi
+  done
+  # The same release: a prerelease of it is older; the release is not.
+  if [[ -z "$ap" || -z "$bp" ]]; then
+    [[ -n "$ap" && -z "$bp" ]]
+    return
+  fi
+  IFS=. read -r -a xa <<<"$ap"
+  IFS=. read -r -a xb <<<"$bp"
+  for ((i = 0; i < ${#xa[@]} && i < ${#xb[@]}; i++)); do
+    x="${xa[i]}" y="${xb[i]}"
+    [[ "$x" != "$y" ]] || continue
+    if [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]]; then
+      ((10#$x < 10#$y))
+      return
+    fi
+    # Numeric identifiers are older than alphanumeric ones.
+    if [[ "$x" =~ ^[0-9]+$ ]]; then return 0; fi
+    if [[ "$y" =~ ^[0-9]+$ ]]; then return 1; fi
+    [[ "$x" < "$y" ]]
+    return
+  done
+  ((${#xa[@]} < ${#xb[@]}))
+}
+
+# check_downgrade INSTALLED TARGET refuses to replace release INSTALLED
+# by the older TARGET unless --force: an older release cannot open a
+# database that a newer one has migrated.
+check_downgrade() {
+  local installed="$1" target="$2"
+  if [[ -z "$installed" || -z "$target" ]]; then
+    warn "cannot compare the installed version (${installed:-unknown}) with the new one (${target:-unknown}); not checking for a downgrade"
+    return 0
+  fi
+  version_lt "$target" "$installed" || return 0
+  if $opt_force; then
+    warn "downgrading KubeBench $installed to $target (--force): it only starts on a database backed up before the upgrade to $installed"
+    return 0
+  fi
+  die "KubeBench $installed is installed and $target is older. An older release cannot open a database that a newer one has migrated: restore the backup taken before the upgrade (\"Rolling back\" in ${DOCS_DEPLOYMENT}), then run again with --force"
 }
 
 # --- downloads and checksums -------------------------------------------------
@@ -733,6 +824,9 @@ main() {
   method="$artifact_method"
   data_dir="${opt_data_dir:-$(data_dir_current)}"
 
+  if [[ "$current" != none ]]; then
+    check_downgrade "$(installed_version "$(binary_path "$current")")" "$(artifact_version "$artifact")"
+  fi
   if [[ "$current" != none && "$current" != "$method" ]]; then
     log "replacing the $current install with the $method one (configuration and data stay)"
     remove_program "$current"

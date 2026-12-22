@@ -15,6 +15,7 @@ exits with status 2. Values are trimmed; an empty value counts as unset.
 | `KUBEBENCH_DB` | `kubebench.db` | SQLite database file (created `0600`) |
 | `KUBEBENCH_DATA_DIR` | directory of `KUBEBENCH_DB` | Writable state: Helm repository cache and chart uploads (`helm/`), plugin data, external plugins |
 | `KUBEBENCH_PLUGINS_DIR` | `$KUBEBENCH_DATA_DIR/plugins` | External (frontend) plugins, one folder per plugin id |
+| `KUBEBENCH_SKIP_MIGRATION_BACKUP` | `false` | Migrate an existing database to a new schema without first copying it to `<KUBEBENCH_DB>.pre-v<new>-from-v<old>.bak` ([upgrades](deployment.md#upgrades)). Only for when the copy cannot be written (no free space) and a backup exists elsewhere: without the copy, going back to the older release needs a full backup |
 | `KUBEBENCH_ADMIN_PASSWORD` | unset | Password of the bootstrap `admin` user, read only when the database is new; 8 characters to 72 bytes. Unset: the server generates a random password and writes it to `$KUBEBENCH_DATA_DIR/initial-admin-password` (mode `0600`, never logged; `kubebench initial-admin-password` prints it). Either way the admin must change it at the first sign-in |
 | `KUBEBENCH_SECURE_COOKIES` | `auto` | `Secure` attribute of the session cookie: `auto` (when the request is TLS, or carries a trusted `X-Forwarded-Proto: https`), `true` or `false` |
 | `KUBEBENCH_TRUST_PROXY` | `false` | Honour `X-Forwarded-Proto`, `X-Forwarded-For` and `X-Forwarded-Host`; enable only behind a reverse proxy that sets them |

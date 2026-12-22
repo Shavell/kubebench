@@ -61,6 +61,11 @@ OpenShift: the pod is pinned to SCC "{{ include "kubebench.requiredSCC" . }}"; t
 user and fsGroup. Check with:
      oc -n {{ .Release.Namespace }} get pod -l app.kubernetes.io/instance={{ .Release.Name }} -o jsonpath='{.items[*].metadata.annotations.openshift\.io/scc}'
 {{- end }}
+
+Upgrades: before a new release migrates the database it copies it to
+/data/kubebench.db.pre-v<new>-from-v<old>.bak. "helm rollback" past a
+migration needs that copy restored first; see "Rolling back" in
+https://github.com/Shavell/kubebench/blob/main/docs/deployment.md
 {{- if not .Values.persistence.enabled }}
 
 WARNING: persistence is disabled. Users, sessions and the cluster inventory

@@ -62,6 +62,35 @@ those commits.
   on production clusters for the application's name.
 - Notes: The editor is locked while a note is saved, and text typed during a
   save is no longer lost.
+  save is no longer replaced by the saved version or lost after a conflict.
+### Security
+
+- Helm: Uploaded charts are limited per user and in total (`409` beyond the
+  limit), so uploads can no longer fill the disk that holds KubeBench's data.
+- Helm: Downloaded charts are removed once they are loaded, downloads are
+  limited in size (50 MiB) and number (4 at a time, `429` beyond that), and
+  chart archives left in the repository cache are removed at start.
+
+### Fixed
+
+- Helm operations that are running when KubeBench stops now get up to 25
+  seconds to finish instead of 10 (`KUBEBENCH_SHUTDOWN_GRACE`; the chart
+  derives it from `terminationGracePeriodSeconds`), and a release left
+  pending by an interrupted operation says how to recover it.
+- Helm: After a failed upgrade, the upgrade preview now compares with the
+  deployed revision that Helm upgrades from, not with the failed one, and
+  the editor starts from that revision's values. An upgrade while another
+  operation on the release is pending is refused with `409` and a hint.
+- Helm: The list of chart repositories is replaced as a whole when it
+  changes, so a failed write (for example on a full disk) keeps the previous
+  list and its credentials.
+- Upgrades: Before migrating an existing database to a new schema, KubeBench
+  copies it next to itself (`kubebench.db.pre-v<new>-from-v<old>.bak`, the two
+  newest kept) and does not start when the copy cannot be written
+  (`KUBEBENCH_SKIP_MIGRATION_BACKUP` skips it). The deployment guide describes
+  how to roll back with it.
+- Installer: `install.sh` refuses to install a release older than the
+  installed one unless `--force` is given.
 
 ## [0.11.0] - 2026-12-22
 

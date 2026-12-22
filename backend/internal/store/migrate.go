@@ -2,7 +2,17 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -22,7 +32,11 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateV10,
 }
 
-func (s *Store) migrate() error {
+// migrate brings the database at path to the latest schema. A database
+// with data is first copied next to itself (backupBeforeMigration): an
+// older release cannot open the migrated schema, so the copy is the way
+// back to it.
+func (s *Store) migrate(path string, opts Options) error {
 	latest := len(migrations)
 	var version int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
@@ -31,6 +45,24 @@ func (s *Store) migrate() error {
 	if version > latest {
 		return fmt.Errorf("database schema v%d is newer than this KubeBench supports (v%d); upgrade KubeBench",
 			version, latest)
+	}
+	if version < latest {
+		hasData, err := s.hasData(version)
+		if err != nil {
+			return err
+		}
+		switch {
+		case !hasData:
+		case opts.SkipMigrationBackup:
+			log.Printf("[store] migrating %s from schema v%d to v%d without a backup (KUBEBENCH_SKIP_MIGRATION_BACKUP)",
+				path, version, latest)
+		default:
+			if err := s.backupBeforeMigration(path, version, latest); err != nil {
+				return fmt.Errorf("back up the database before migrating it from schema v%d to v%d: %w; "+
+					"free disk space or make the directory writable, or set KUBEBENCH_SKIP_MIGRATION_BACKUP=true "+
+					"to migrate without a backup", version, latest, err)
+			}
+		}
 	}
 	for v := version; v < latest; v++ {
 		err := s.withTx(func(tx *sql.Tx) error {
@@ -45,6 +77,159 @@ func (s *Store) migrate() error {
 		}
 	}
 	return nil
+}
+
+// hasData reports whether a database at schema version holds anything
+// worth a backup: every versioned database does, and so does a v0.4 one,
+// which has its tables but no user_version.
+func (s *Store) hasData(version int) (bool, error) {
+	if version > 0 {
+		return true, nil
+	}
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'users'`).Scan(&n)
+	return n > 0, err
+}
+
+// keptBackups is how many pre-migration backups of a database are kept.
+const keptBackups = 2
+
+// backupName is the file a database at path is copied to before it is
+// migrated from schema version from to version to.
+func backupName(path string, from, to int) string {
+	return fmt.Sprintf("%s.pre-v%d-from-v%d.bak", path, to, from)
+}
+
+// backupBeforeMigration copies the database at path, still at schema
+// version from, to backupName with VACUUM INTO (a consistent snapshot,
+// the WAL included), owner-only like the database. The copy is written
+// under a temporary name, checked and renamed, so a backup never holds a
+// partial copy. A backup of the same name is replaced only by a complete
+// new copy: each migration step commits on its own, so a database still
+// at schema version from holds what the older release last wrote (after
+// a rollback, or a failed first step), and a migration that failed at a
+// later step is retried from a newer version, under another name, which
+// leaves the copy of the original schema in place. Afterwards only the
+// newest keptBackups backups of the database stay.
+func (s *Store) backupBeforeMigration(path string, from, to int) error {
+	dest := backupName(path, from, to)
+	tmp := dest + ".tmp"
+	// VACUUM INTO writes into an empty file, which keeps the mode it is
+	// created with here.
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, dbFileMode)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, dbFileMode); err != nil {
+		return err
+	}
+	if err := s.copyTo(tmp, from); err != nil {
+		removeDatabaseFiles(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		removeDatabaseFiles(tmp)
+		return err
+	}
+	log.Printf("[store] backed up %s (schema v%d) to %s before migrating it to v%d", path, from, dest, to)
+	pruneBackups(path)
+	return nil
+}
+
+// copyTo writes the database to the empty file dest and checks that the
+// copy opens read-only at schema version want.
+func (s *Store) copyTo(dest string, want int) error {
+	if _, err := s.db.Exec(`VACUUM INTO ?`, dest); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dest, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	// A file: URI (file:///C:/... on Windows) lets SQLite apply mode=ro.
+	uri := &url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(abs), "/")}
+	copied, err := sql.Open("sqlite", uri.String()+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer copied.Close()
+	var version int
+	if err := copied.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return fmt.Errorf("check the copy: %w", err)
+	}
+	if version != want {
+		return fmt.Errorf("check the copy: schema v%d, want v%d", version, want)
+	}
+	return nil
+}
+
+// removeDatabaseFiles removes a database file with its -wal and -shm files.
+func removeDatabaseFiles(file string) {
+	for _, f := range []string{file, file + "-wal", file + "-shm"} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("[store] cannot remove %s: %v", f, err)
+		}
+	}
+}
+
+var backupSuffix = regexp.MustCompile(`^\.pre-v(\d+)-from-v(\d+)\.bak$`)
+
+// pruneBackups removes all but the newest keptBackups backups of the
+// database at path, newest by the schema versions in their names.
+func pruneBackups(path string) {
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		log.Printf("[store] cannot list old backups: %v", err)
+		return
+	}
+	type backup struct {
+		name     string
+		to, from int
+	}
+	var found []backup
+	base := filepath.Base(path)
+	for _, e := range entries {
+		name := e.Name()
+		rest, ok := strings.CutPrefix(name, base)
+		if !ok || !e.Type().IsRegular() {
+			continue
+		}
+		m := backupSuffix.FindStringSubmatch(rest)
+		if m == nil {
+			continue
+		}
+		to, _ := strconv.Atoi(m[1])
+		from, _ := strconv.Atoi(m[2])
+		found = append(found, backup{name, to, from})
+	}
+	slices.SortFunc(found, func(a, b backup) int {
+		if a.to != b.to {
+			return b.to - a.to
+		}
+		return b.from - a.from
+	})
+	for _, old := range found[min(len(found), keptBackups):] {
+		file := filepath.Join(filepath.Dir(path), old.name)
+		if err := os.Remove(file); err != nil {
+			log.Printf("[store] cannot remove the old backup %s: %v", file, err)
+		} else {
+			log.Printf("[store] removed the old backup %s", file)
+		}
+	}
 }
 
 // migrateV1 is the v0.4 schema. Its statements are idempotent because v0.4

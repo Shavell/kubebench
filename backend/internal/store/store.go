@@ -97,8 +97,18 @@ func ValidClusterRole(role string) bool {
 	return role == ClusterRoleViewer || role == ClusterRoleOperator
 }
 
+// Options tune how Open prepares the database.
+type Options struct {
+	// SkipMigrationBackup migrates an existing database without copying
+	// it first (KUBEBENCH_SKIP_MIGRATION_BACKUP).
+	SkipMigrationBackup bool
+}
+
 // Open opens (creating if needed) and migrates the database at path.
-func Open(path string) (*Store, error) {
+func Open(path string) (*Store, error) { return OpenWith(path, Options{}) }
+
+// OpenWith is Open with options.
+func OpenWith(path string, opts Options) (*Store, error) {
 	if err := restrictFiles(path); err != nil {
 		return nil, err
 	}
@@ -113,7 +123,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1) // modernc sqlite prefers a single writer
 	s := &Store{db: db}
-	if err := s.migrate(); err != nil {
+	if err := s.migrate(path, opts); err != nil {
 		db.Close()
 		return nil, err
 	}
