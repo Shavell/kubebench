@@ -50,8 +50,9 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
 		out := flag.CommandLine.Output()
-		fmt.Fprintln(out, "Usage: kubebench [--version] [healthcheck]")
-		fmt.Fprintln(out, "\nWithout a command kubebench serves the workbench; healthcheck probes a running server.")
+		fmt.Fprintln(out, "Usage: kubebench [--version] [healthcheck | initial-admin-password]")
+		fmt.Fprintln(out, "\nWithout a command kubebench serves the workbench; healthcheck probes a running server;")
+		fmt.Fprintln(out, "initial-admin-password prints the password generated for the first admin.")
 		fmt.Fprintln(out, "Settings are read from environment variables (PORT, KUBEBENCH_*, KUBECONFIG).")
 		flag.PrintDefaults()
 	}
@@ -60,7 +61,7 @@ func main() {
 		fmt.Printf("kubebench %s (%s, %s)\n", version, commit, date)
 		return
 	}
-	if flag.NArg() > 1 || (flag.NArg() == 1 && flag.Arg(0) != "healthcheck") {
+	if flag.NArg() > 1 || (flag.NArg() == 1 && flag.Arg(0) != "healthcheck" && flag.Arg(0) != "initial-admin-password") {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -72,6 +73,13 @@ func main() {
 	}
 	if flag.Arg(0) == "healthcheck" {
 		os.Exit(healthcheck(cfg))
+	}
+	if flag.Arg(0) == "initial-admin-password" {
+		if err := printInitialAdminPassword(cfg, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "kubebench: %v (it exists only when KubeBench generated the first admin password)\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := serve(cfg); err != nil {
 		var cerr *configError

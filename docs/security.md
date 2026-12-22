@@ -219,6 +219,10 @@ data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
   bootstrap admin, users created by an admin and passwords reset by an
   admin must be changed at the next sign-in; until then only the session
   routes work.
+- There is no default password: without `KUBEBENCH_ADMIN_PASSWORD` the
+  first start generates the bootstrap admin's password into
+  `initial-admin-password` in the data directory (mode `0600`, never
+  logged).
 - Session cookie `kubebench_session`: HttpOnly, SameSite=Lax, `Secure` on
   TLS (`KUBEBENCH_SECURE_COOKIES`). Sessions last `KUBEBENCH_SESSION_TTL`
   (default 7 days); a password change ends the user's other sessions.
@@ -505,8 +509,9 @@ clicks them.
 
 **Everywhere**
 
-- [ ] Change the bootstrap password at once (KubeBench forces it) and keep
-      the configured `KUBEBENCH_ADMIN_PASSWORD` source protected.
+- [ ] Change the bootstrap password at once (KubeBench forces it), keep
+      the configured `KUBEBENCH_ADMIN_PASSWORD` source protected and delete
+      a generated `initial-admin-password` file once it has been changed.
 - [ ] Serve over TLS (Ingress, reverse proxy or `KUBEBENCH_TLS_*`); set
       `KUBEBENCH_TRUST_PROXY=true` only behind a proxy you control.
 - [ ] Give people `viewer` by default and `operator` where needed; keep the

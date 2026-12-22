@@ -143,6 +143,8 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 			return
 		}
 	} else {
+		// The v0.4 query form, deprecated (docs/api.md).
+		markDeprecated(w)
 		q := r.URL.Query()
 		body.Name, body.Path, body.Address, body.Context = q.Get("name"), q.Get("path"), q.Get("address"), q.Get("context")
 	}

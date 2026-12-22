@@ -298,7 +298,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write # add the image digest to the draft release notes
       packages: write # push the image, its signature and attestation
       id-token: write # keyless cosign signature and provenance attestation
       attestations: write # store the provenance attestation
@@ -348,6 +348,22 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
+      # The digest identifies the release image even if a tag moves: it goes
+      # to the job summary and the draft release notes (docs/releasing.md).
+      - name: Record the image digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ needs.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          line="Container image: \`${IMAGE}@${DIGEST}\`"
+          echo "$line" >>"$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json body --jq .body >"$RUNNER_TEMP/notes.md"
+          if ! grep -qF "$DIGEST" "$RUNNER_TEMP/notes.md"; then
+            printf '\n%s\n' "$line" >>"$RUNNER_TEMP/notes.md"
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
       # Signs the multi-arch index by digest; every tag points at it.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the image
@@ -378,10 +394,31 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
+      # A published chart version is never replaced: when the version
+      # exists, the push is skipped if it is this very package (a re-run)
+      # and fails otherwise. Any error but "not found" stops the job.
       - name: helm push
         env:
           VERSION: ${{ needs.release.outputs.version }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          chart="kubebench-$VERSION.tgz"
           printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          helm push "kubebench-$VERSION.tgz" "$CHART_REPOSITORY"
+          mkdir -p "$RUNNER_TEMP/published"
+          if helm pull "$CHART_REPOSITORY/kubebench" --version "$VERSION" \
+            --destination "$RUNNER_TEMP/published" 2>"$RUNNER_TEMP/pull.log"; then
+            if cmp -s "$RUNNER_TEMP/published/$chart" "$chart"; then
+              echo "Chart $VERSION is already published with this content." >>"$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error::chart $VERSION is already published with other content; a published chart is never replaced"
+            exit 1
+          elif ! grep -qiE 'not found|manifest unknown' "$RUNNER_TEMP/pull.log"; then
+            cat "$RUNNER_TEMP/pull.log" >&2
+            echo "::error::cannot tell whether chart $VERSION is already published"
+            exit 1
+          fi
+          helm push "$chart" "$CHART_REPOSITORY" >"$RUNNER_TEMP/push.log" 2>&1 || { cat "$RUNNER_TEMP/push.log"; exit 1; }
+          cat "$RUNNER_TEMP/push.log"
+          digest="$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")"
+          echo "Helm chart: \`$CHART_REPOSITORY/kubebench:$VERSION@$digest\`" >>"$GITHUB_STEP_SUMMARY"

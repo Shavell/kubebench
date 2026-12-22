@@ -25,8 +25,8 @@ func TestDefaults(t *testing.T) {
 	if c.PluginsDir != "plugins" {
 		t.Fatalf("PluginsDir = %q", c.PluginsDir)
 	}
-	if !c.AdminPasswordIsDefault || c.AdminPassword != DefaultAdminPassword {
-		t.Fatal("expected the default admin password")
+	if c.AdminPassword != "" {
+		t.Fatal("expected no admin password: the first start generates one")
 	}
 	if c.SecureCookies != CookiesAuto || c.TrustProxy || c.TLS() {
 		t.Fatalf("unexpected transport defaults: %+v", c)
@@ -77,7 +77,7 @@ func TestExplicitValues(t *testing.T) {
 	if c.DataDir != "/var/lib/kubebench" || c.PluginsDir != filepath.Join("/var/lib/kubebench", "plugins") {
 		t.Fatalf("data dirs not derived from the DB path: %+v", c)
 	}
-	if c.AdminPasswordIsDefault || c.SecureCookies != CookiesSecure || !c.TrustProxy || !c.TLS() {
+	if c.AdminPassword != "s3cret-pass" || c.SecureCookies != CookiesSecure || !c.TrustProxy || !c.TLS() {
 		t.Fatalf("unexpected values: %+v", c)
 	}
 	if c.SessionTTL != 12*time.Hour || c.AuditRetentionDays != 0 || c.LoginMaxFailuresPerIP != 0 || c.Kubeconfig != "/home/me/.kube/config" {

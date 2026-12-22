@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -28,6 +30,42 @@ func prepareDirs(cfg *config.Config) error {
 	return nil
 }
 
+// initialAdminPasswordFile, in the data directory, holds the password
+// generated for the first admin when KUBEBENCH_ADMIN_PASSWORD is unset.
+const initialAdminPasswordFile = "initial-admin-password"
+
+// writeSecretFile replaces path with content, readable by its owner only.
+// The content goes to a new 0600 file first, so a reader never sees a
+// partial file and an older file's mode does not carry over.
+func writeSecretFile(path, content string) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // a no-op once renamed
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// printInitialAdminPassword writes the generated first admin password to
+// out (`kubebench initial-admin-password`): the image has no shell to read
+// the file with. Once the admin has changed it, the file is stale.
+func printInitialAdminPassword(cfg *config.Config, out io.Writer) error {
+	content, err := os.ReadFile(filepath.Join(cfg.DataDir, initialAdminPasswordFile))
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(content)
+	return err
+}
+
 // configError is a configuration problem found after config.Load: a
 // setting that only matters for a new database. main reports it like
 // config.Load's errors, with exit status 2.
@@ -50,23 +88,34 @@ func bootstrap(cfg *config.Config, st *store.Store) error {
 		return nil
 	}
 	// KUBEBENCH_ADMIN_PASSWORD is read for a new database only, so it is
-	// checked here: a chosen password is kept and must meet the policy, the
-	// default has to be changed at first sign-in anyway.
-	if !cfg.AdminPasswordIsDefault {
-		if err := password.Check(cfg.AdminPassword); err != nil {
+	// checked here: a chosen password must meet the policy. Without one a
+	// random password is generated and written to a file in the data
+	// directory that only the server's user may read; it is never logged.
+	pw, file := cfg.AdminPassword, ""
+	if pw != "" {
+		if err := password.Check(pw); err != nil {
 			return &configError{key: "KUBEBENCH_ADMIN_PASSWORD", msg: err.Error()}
+		}
+	} else {
+		pw = rand.Text()
+		file = filepath.Join(cfg.DataDir, initialAdminPasswordFile)
+		if err := writeSecretFile(file, pw+"\n"); err != nil {
+			return fmt.Errorf("write the initial admin password: %w", err)
 		}
 	}
 	// The password must be replaced at the first sign-in, also when it was
-	// configured: the default is well known, and a configured one stays in
-	// the environment, an env file or a Kubernetes Secret (the chart's),
-	// readable by others, e.g. by anyone who may read that Secret through
-	// KubeBench itself (§3.5: every password someone else knows).
-	if _, err := st.CreateUser("admin", cfg.AdminPassword, store.RoleAdmin, true); err != nil {
+	// configured: a configured one stays in the environment, an env file or
+	// a Kubernetes Secret (the chart's), readable by others, e.g. by anyone
+	// who may read that Secret through KubeBench itself, and a generated one
+	// stays in its file (§3.5: every password someone else knows).
+	if _, err := st.CreateUser("admin", pw, store.RoleAdmin, true); err != nil {
+		if file != "" {
+			_ = os.Remove(file)
+		}
 		return fmt.Errorf("create the initial admin: %w", err)
 	}
-	if cfg.AdminPasswordIsDefault {
-		log.Printf(`[auth] created user "admin" with the default password; it must be changed at first sign-in`)
+	if file != "" {
+		log.Printf(`[auth] created user "admin" with a generated password, stored in %s; it must be changed at first sign-in`, file)
 	} else {
 		log.Printf(`[auth] created user "admin" with KUBEBENCH_ADMIN_PASSWORD; it must be changed at first sign-in`)
 	}

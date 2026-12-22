@@ -4,6 +4,8 @@
 #   - CHANGELOG.md has a dated "## [<version>] - YYYY-MM-DD" section with entries
 #   - deploy/kubernetes/kubebench.yaml matches a fresh render of the chart
 #   - the chart's LICENSE is the repository's
+#   - SECURITY.md lists the release's minor line as supported
+#     ("| X.Y.x | yes |"); not checked for pre-releases (X.Y.Z-rc.N)
 # Every problem is reported before exiting 1.
 #
 # Usage: scripts/check-release.sh <version>   (with or without "v")
@@ -37,6 +39,13 @@ fi
 "$root/scripts/extract-changelog.sh" "$version" >/dev/null || problems=$((problems + 1))
 "$root/scripts/render-manifests.sh" --check || problems=$((problems + 1))
 cmp -s "$root/LICENSE" "$root/charts/kubebench/LICENSE" || fail "charts/kubebench/LICENSE differs from LICENSE"
+
+if [[ "$version" != *-* ]]; then
+  line="$(cut -d. -f1-2 <<<"$version").x"
+  if ! grep -Eq "^\|[[:space:]]*${line//./\.}[[:space:]]*\|[[:space:]]*yes[[:space:]]*\|" "$root/SECURITY.md"; then
+    fail "SECURITY.md needs a supported-versions row \"| $line | yes |\""
+  fi
+fi
 
 if ((problems)); then
   printf 'check-release: %d problem(s); not ready to release %s\n' "$problems" "$version" >&2

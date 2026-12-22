@@ -31,10 +31,32 @@ those commits.
   and, over HTTPS, enable HSTS.
 - Security plugin: With impersonation, users list, accept and remove only the
   accepted risks of findings they can see; administrators keep the full list.
+- New installations no longer start with a well-known admin password: without
+  `KUBEBENCH_ADMIN_PASSWORD` the first start generates a random one into
+  `initial-admin-password` in the data directory (readable by the server's user
+  only, never logged; `kubebench initial-admin-password` prints it). Upgrading
+  keeps the existing users and passwords.
 
 ### Added
 
 - Clusters: Administrators can enable per-user Kubernetes impersonation while adding a kubeconfig-backed cluster, without reopening its settings.
+
+### Changed
+
+- SECURITY.md lists the supported versions again: security fixes ship for the
+  latest minor line only, before and after 1.0. docs/releasing.md defines what
+  1.0 keeps compatible and how deprecations work.
+- OpenShift manifests: `kubebench-openshift.yaml` no longer creates a Route, so
+  nothing is exposed before the first sign-in; create the Route afterwards
+  (deploy/openshift/README.md). Applying the new file keeps an existing Route.
+
+### Deprecated
+
+- API: The v0.4 request forms are deprecated and will be removed in v0.14:
+  `POST /api/clusters` with query parameters (send a JSON body),
+  `clusterIds` in `PUT /api/users/{id}/clusters` (send `assignments`), and the
+  `clusters` field of `GET /api/users` (read `assignments`). Responses to the
+  deprecated requests carry `Deprecation: true`.
 
 ### Fixed
 

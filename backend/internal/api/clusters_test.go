@@ -300,3 +300,31 @@ func TestAddClusterAuthProviders(t *testing.T) {
 	// An unsupported provider fails whatever the opt-in.
 	expect(t, add(trusting, "gcp", kubeconfigWithAuthProvider("gcp", nil)), http.StatusBadRequest, plugin.CodeBadRequest)
 }
+
+// The v0.4 request forms still work but are deprecated (removed in v0.14):
+// their responses carry `Deprecation: true`, the current forms' do not.
+func TestV04FormsAnnounceTheirDeprecation(t *testing.T) {
+	e := newTestEnv(t, nil)
+	deprecated := func(rec *httptest.ResponseRecorder) bool { return rec.Header().Get("Deprecation") == "true" }
+
+	// POST /api/clusters with query parameters instead of a JSON body.
+	if rec := e.do(http.MethodPost, "/api/clusters?name=legacy", "admin", nil); !deprecated(rec) {
+		t.Fatalf("query-form add: status %d, headers %v", rec.Code, rec.Header())
+	}
+	if rec := e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "current"}); deprecated(rec) {
+		t.Fatalf("JSON add must not be deprecated: %v", rec.Header())
+	}
+
+	// PUT /api/users/{id}/clusters with clusterIds instead of assignments.
+	target := fmt.Sprintf("/api/users/%d/clusters", e.users["bob"])
+	rec := e.do(http.MethodPut, target, "admin", map[string]any{"clusterIds": []int64{e.cluster}})
+	expect(t, rec, http.StatusOK, "")
+	if !deprecated(rec) {
+		t.Fatalf("clusterIds: headers %v", rec.Header())
+	}
+	rec = e.do(http.MethodPut, target, "admin", map[string]any{"assignments": []map[string]any{{"clusterId": e.cluster, "role": "viewer"}}})
+	expect(t, rec, http.StatusOK, "")
+	if deprecated(rec) {
+		t.Fatalf("assignments must not be deprecated: %v", rec.Header())
+	}
+}

@@ -16,6 +16,7 @@ import (
 
 	"kubebench/internal/config"
 	"kubebench/internal/kube"
+	"kubebench/internal/password"
 	"kubebench/internal/store"
 )
 
@@ -71,19 +72,58 @@ func openStore(t *testing.T, cfg *config.Config) *store.Store {
 	return st
 }
 
-func TestBootstrapForcesChangingTheDefaultPassword(t *testing.T) {
+// Without KUBEBENCH_ADMIN_PASSWORD the first admin gets a random password,
+// written to a file only its owner may read and never logged; there is no
+// well-known default any more.
+func TestBootstrapGeneratesTheFirstAdminPassword(t *testing.T) {
 	cfg := testConfig(t, nil)
 	st := openStore(t, cfg)
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	if err := bootstrap(cfg, st); err != nil {
 		t.Fatal(err)
 	}
-	admin, err := st.Authenticate("admin", config.DefaultAdminPassword)
+	file := filepath.Join(cfg.DataDir, initialAdminPasswordFile)
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatalf("no password file: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("password file mode = %v, want 0600", info.Mode().Perm())
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw := strings.TrimSuffix(string(content), "\n")
+	if err := password.Check(pw); err != nil || len(pw) < 20 {
+		t.Fatalf("generated password %q: %v", pw, err)
+	}
+	admin, err := st.Authenticate("admin", pw)
 	if err != nil || admin.Role != store.RoleAdmin || !admin.MustChangePassword {
 		t.Fatalf("admin = %+v (err %v)", admin, err)
 	}
+	if _, err := st.Authenticate("admin", config.LegacyAdminPassword); err == nil {
+		t.Fatal("the old well-known password must not work")
+	}
+	if strings.Contains(logs.String(), pw) || !strings.Contains(logs.String(), file) {
+		t.Fatalf("the log must name the file, not the password: %s", logs.String())
+	}
 
+	// Another new database gets another password.
+	other := testConfig(t, nil)
+	if err := bootstrap(other, openStore(t, other)); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(filepath.Join(other.DataDir, initialAdminPasswordFile)); string(again) == string(content) {
+		t.Fatal("the generated password must be random")
+	}
+}
+
+func TestBootstrapForcesChangingAConfiguredPassword(t *testing.T) {
 	custom := testConfig(t, map[string]string{"KUBEBENCH_ADMIN_PASSWORD": "chosen-by-the-operator"})
-	st = openStore(t, custom)
+	st := openStore(t, custom)
 	if err := bootstrap(custom, st); err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +131,50 @@ func TestBootstrapForcesChangingTheDefaultPassword(t *testing.T) {
 	// file, the chart's Secret), so it must be replaced too.
 	if admin, err := st.Authenticate("admin", "chosen-by-the-operator"); err != nil || !admin.MustChangePassword {
 		t.Fatalf("a configured password must be changed at first sign-in: %+v (err %v)", admin, err)
+	}
+	// The configured password wins: nothing is generated.
+	if _, err := os.Stat(filepath.Join(custom.DataDir, initialAdminPasswordFile)); !os.IsNotExist(err) {
+		t.Fatalf("a configured password must not write the password file: %v", err)
+	}
+}
+
+// A database that already has users keeps them: no password is generated
+// and none is written.
+func TestBootstrapLeavesAnExistingAdminAlone(t *testing.T) {
+	cfg := testConfig(t, nil)
+	st := openStore(t, cfg)
+	if _, err := st.CreateUser("admin", "an-existing-password", store.RoleAdmin, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := bootstrap(cfg, st); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, initialAdminPasswordFile)); !os.IsNotExist(err) {
+		t.Fatalf("an existing database must not get a password file: %v", err)
+	}
+	if _, err := st.Authenticate("admin", "an-existing-password"); err != nil {
+		t.Fatalf("the existing password must keep working: %v", err)
+	}
+}
+
+// `kubebench initial-admin-password` prints the generated password, for
+// images without a shell (kubectl exec).
+func TestPrintInitialAdminPassword(t *testing.T) {
+	cfg := testConfig(t, nil)
+	var out strings.Builder
+	if err := printInitialAdminPassword(cfg, &out); err == nil {
+		t.Fatal("a missing file must be an error")
+	}
+	if err := bootstrap(cfg, openStore(t, cfg)); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(filepath.Join(cfg.DataDir, initialAdminPasswordFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := printInitialAdminPassword(cfg, &out); err != nil || out.String() != string(content) {
+		t.Fatalf("printed %q (err %v), want %q", out.String(), err, content)
 	}
 }
 

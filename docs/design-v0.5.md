@@ -85,7 +85,7 @@ cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
 | `KUBEBENCH_DB` | `kubebench.db` | SQLite file |
 | `KUBEBENCH_DATA_DIR` | dir of `KUBEBENCH_DB` | Writable state: helm repo cache, uploads, plugins |
 | `KUBEBENCH_PLUGINS_DIR` | `$KUBEBENCH_DATA_DIR/plugins` | External (frontend) plugins |
-| `KUBEBENCH_ADMIN_PASSWORD` | `admin` | Bootstrap admin password (first run only). The admin must change it at first login, the default and a configured one alike |
+| `KUBEBENCH_ADMIN_PASSWORD` | — | Bootstrap admin password (first run only). Unset: v0.11 generates a random one into `$KUBEBENCH_DATA_DIR/initial-admin-password` (0600, never logged; `kubebench initial-admin-password` prints it). The admin must change it at first login, a generated and a configured one alike |
 | `KUBEBENCH_SECURE_COOKIES` | `auto` | `auto` (Secure when request is TLS or trusted `X-Forwarded-Proto: https`), `true`, `false` |
 | `KUBEBENCH_TRUST_PROXY` | `false` | Honour `X-Forwarded-Proto/For` (behind ingress/reverse proxy) |
 | `KUBEBENCH_TLS_CERT` / `KUBEBENCH_TLS_KEY` | — | Serve HTTPS natively (VM installs without a proxy) |
@@ -109,8 +109,8 @@ The backend parses these once into `internal/config.Config`; invalid values
 are all reported at once and the binary exits with status 2. Ports, in `PORT`
 and `KUBEBENCH_LISTEN_ADDR`, are numbers from 1 to 65535.
 `KUBEBENCH_ADMIN_PASSWORD` is only read for a new database and is checked
-then: a value other than the default that breaks the password policy
-(§3.5) stops the first start with status 2 before the admin is created.
+then: a value that breaks the password policy (§3.5) stops the first start
+with status 2 before the admin is created.
 
 "First run" means a new database (no users yet). Only then are the
 bootstrap admin created and the inventory seeded from `KUBECONFIG` and, in
@@ -358,11 +358,11 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   digest (`sessions.token_hash`, schema v6, v0.7) and looked up by it;
   the migration hashes the plain tokens of earlier versions in place, so
   live sessions survive the upgrade.
-- A successful sign-in with the well-known default password `admin` sets
-  `must_change_password` too, so accounts carried over from v0.4 (which had
-  no forced change) cannot keep it.
-- `users.must_change_password`: set for the bootstrap admin (the default
-  password is well known; a configured one stays in the environment, an
+- A successful sign-in with `admin`, the well-known bootstrap password
+  before v0.11, sets `must_change_password` too, so accounts carried over
+  from v0.4 (which had no forced change) cannot keep it.
+- `users.must_change_password`: set for the bootstrap admin (a generated
+  password stays in its file; a configured one stays in the environment, an
   env file or the chart's Secret, readable by whoever may read that
   Secret, through KubeBench too), for users an admin creates, and when an
   admin resets a password — every password someone else knows. While set, every

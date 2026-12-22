@@ -3,7 +3,9 @@
 #
 #   kubectl apply -f kubebench.yaml
 #
-# Sign in as admin/admin; KubeBench asks for a new password right away.
+# Sign in as admin with the password the first start generates:
+#   kubectl -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
+# KubeBench asks for a new password right away.
 # Guide: https://github.com/Shavell/kubebench/blob/main/deploy/kubernetes/README.md
 ---
 apiVersion: v1

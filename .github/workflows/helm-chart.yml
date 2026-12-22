@@ -1,15 +1,12 @@
 name: Helm chart
 
-# Manual on purpose (workflow_dispatch only): it packages and optionally
-# pushes the chart. Every push and pull request already lints the chart in
-# ci.yml (job `chart`); release charts come from release.yml.
+# Manual on purpose (workflow_dispatch only): it lints and packages the
+# chart and keeps the package as a workflow artifact. It never pushes: only
+# release.yml publishes charts, so a published version cannot be replaced
+# by hand. Every push and pull request already lints the chart in ci.yml
+# (job `chart`).
 on:
   workflow_dispatch:
-    inputs:
-      push:
-        description: Push the packaged chart to oci://ghcr.io/shavell/charts
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -19,18 +16,16 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CHART_REPOSITORY: oci://ghcr.io/shavell/charts
   HELM_VERSION: v3.22.1
   KUBECONFORM_VERSION: v0.8.0
 
 jobs:
   chart:
-    name: Lint, package${{ inputs.push && ' and push' || '' }}
+    name: Lint and package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: write # only used when pushing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,11 +53,3 @@ jobs:
           name: chart
           path: ${{ steps.package.outputs.file }}
           if-no-files-found: error
-      - name: Push
-        if: inputs.push
-        env:
-          CHART: ${{ steps.package.outputs.file }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          helm push "$CHART" "$CHART_REPOSITORY"

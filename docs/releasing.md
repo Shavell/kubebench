@@ -5,7 +5,8 @@
 KubeBench follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`,
 with pre-releases such as `0.8.2-rc.1`. Until 1.0, a minor version may break
 APIs, the plugin SDK or configuration; the CHANGELOG says how to migrate.
-Tags are `v` + the version (`v0.8.2`).
+From 1.0 the rules in [Compatibility and deprecation](#compatibility-and-deprecation)
+apply. Tags are `v` + the version (`v0.8.2`).
 
 One version identifies every artifact of a release:
 
@@ -22,6 +23,36 @@ Development builds get their version from `scripts/version.sh`:
 uncommitted changes), or `<package.json version>-<sha>` before the first
 tag. `make version` prints it. GoReleaser snapshots use
 `<next patch>-snapshot-<sha>` (`0.5.1-snapshot-abc1234`).
+
+## Compatibility and deprecation
+
+From 1.0, a minor or patch release does not break what Semantic Versioning
+covers; only a major release may. Covered:
+
+- the HTTP API: routes, methods, request and response fields, status
+  codes, the `code` of errors and the reason codes (`docs/api.md`);
+- the plugin SDK: `window.KubeBench`, its `apiVersion` and the React major
+  version it shares with plugins (`docs/plugins.md`);
+- the `KUBEBENCH_*` settings and their defaults (`docs/configuration.md`);
+- the chart values and `values.schema.json`;
+- the command line (`kubebench` flags and commands, `install.sh` options);
+- the audit log's action names.
+
+Not covered: Go packages under `backend/internal`, the frontend's own
+modules, the UI's layout and wording, log messages, and anything marked
+experimental in the docs. Adding fields, routes, settings or values is not
+a breaking change; clients ignore fields they do not know.
+
+Rules:
+
+- **Deprecate before removing.** Something covered is marked deprecated
+  (CHANGELOG `### Deprecated`, the docs, and where possible a `Deprecation`
+  response header or a log line) for at least one minor release before a
+  later minor (before 1.0) or the next major (from 1.0) removes it.
+- **The database schema only moves forward.** A release migrates the
+  database on its first start and an older release cannot open it again;
+  going back means restoring the backup taken before the upgrade.
+- **Security support** follows [SECURITY.md](../SECURITY.md#supported-versions).
 
 ## CHANGELOG discipline
 
@@ -46,8 +77,13 @@ sections become the GitHub release notes (`scripts/extract-changelog.sh`).
    `appVersion`.
 2. `make manifests` to re-render `deploy/kubernetes/kubebench.yaml`.
 3. Date the CHANGELOG section.
-4. `scripts/check-release.sh X.Y.Z` must report "ready", and `make test lint chart-lint` must pass.
-5. Merge into `main`.
+4. For a new minor or major version, update the table in `SECURITY.md`
+   (the new line `X.Y.x` supported, the previous line no longer
+   supported). The 1.0.x row arrives with the 1.0.0 release, not before.
+5. `scripts/check-release.sh X.Y.Z` must report "ready" (it also checks
+   that `SECURITY.md` supports `X.Y.x`, except for pre-releases), and
+   `make test lint chart-lint` must pass.
+6. Merge into `main`.
 
 ### 2. Release with GitHub Actions
 
@@ -78,14 +114,19 @@ notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
 and `install.sh`, builds the image tarballs and the offline bundle, uploads
 them to the draft and records build provenance attestations for all of
 them. With `push_image`, the pushed image is signed with cosign and gets
-an attestation in the registry too. Review the draft on GitHub (its notes
+an attestation in the registry too, and its digest is added to the job
+summary and the draft's notes ("Container image: ...@sha256:..."). With
+`push_chart`, a chart version that is already in the registry is never
+replaced: the job succeeds when the registry holds this very package (a
+re-run) and fails otherwise. Review the draft on GitHub (its notes
 must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
 and to users.
 
-The other manual workflows:
+Only this workflow writes to `ghcr.io/shavell/kubebench` and
+`oci://ghcr.io/shavell/charts`. The other manual workflows never push:
 
-- **Container image**: build (and optionally push) an image for any ref, tag and platforms.
-- **Helm chart**: lint, package and optionally push the chart.
+- **Container image**: build an image for any ref, tag and platforms.
+- **Helm chart**: lint and package the chart (kept as a workflow artifact).
 
 ### 3. Or release from a workstation
 
@@ -225,11 +266,11 @@ Scorecard's process alerts (CII Best Practices, Code-Review,
 Branch-Protection) stay open as reminders. The `main` ruleset blocks
 merging while a CodeQL alert of high severity or worse is open.
 
-Because they publish, these run only on a deliberate action: **Release**
-on a pushed `v*` tag or by hand, **Helm chart** by hand. **Container
-image** builds (never pushes) a `linux/amd64` image for pull requests that
-touch the image and smoke-tests it (`--version`, `/healthz`); by hand it
-can build and push any image. Every workflow above can be started by hand
+Only **Release** publishes, on a pushed `v*` tag or by hand. **Helm
+chart** runs by hand and only lints and packages. **Container image**
+builds a `linux/amd64` image for pull requests that touch the image and
+smoke-tests it (`--version`, `/healthz`); by hand it builds any ref. Neither
+can push, so a released image or chart cannot be replaced from them. Every workflow above can be started by hand
 from the Actions tab as well.
 
 The required status checks of `main` are job names: `frontend`, `backend`,

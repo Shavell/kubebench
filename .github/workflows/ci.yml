@@ -63,6 +63,8 @@ jobs:
         run: npx tsc --noEmit -p e2e/tsconfig.json
       - name: End-to-end self-tests
         run: node --test e2e/safety.test.mjs
+      - name: Release script self-tests
+        run: node --test scripts/check-release.test.mjs
 
   backend:
     name: backend
