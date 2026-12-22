@@ -1498,7 +1498,11 @@ UI: applications (grouped by project, sync/health badges), detail
 history + rollback, operation state), sync dialog (prune, dry-run,
 revision, selective resources), refresh/hard refresh, delete (cascade,
 type-to-confirm), projects, ApplicationSets; unavailable state when Argo
-CD is not installed.
+CD is not installed. A real (not dry-run) sync that can delete resources,
+with prune or with `Replace=true` (chosen in the dialog or taken from the
+application's `spec.syncPolicy.syncOptions`), asks through `ConfirmDialog`
+with what it may delete (`<namespace>/<name>` typed on production
+clusters) before it is sent; a plain or dry-run sync is sent at once.
 
 ### 7.6 Storage plugin (backend plugin `storage`, new) — PV/PVC creator
 

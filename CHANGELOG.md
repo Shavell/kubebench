@@ -33,6 +33,9 @@ those commits.
   administrator can turn it off.
 - Helm: Closing an install or upgrade tab with edited values now asks first
   instead of discarding them.
+- Argo CD: A sync with Prune or `Replace=true` now asks for confirmation
+  first, and on production clusters for the application's name, like the
+  other destructive actions.
 - Notes: The editor is locked while a note is saved, and text typed during a
   save is no longer replaced by the saved version or lost after a conflict.
 

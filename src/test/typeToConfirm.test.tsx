@@ -3,6 +3,7 @@ import { cloneElement, type ReactElement } from 'react'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { dataMode } from '@/data/mode'
 import type { ClusterEntry, ClusterEnvironment } from '@/data/types'
+import { SyncDialog } from '@/plugins/argocd/components/SyncDialog'
 import { argoCd } from '@/plugins/argocd/data'
 import { ApplicationDetailPage } from '@/plugins/argocd/pages/ApplicationDetailPage'
 import { ClustersPage } from '@/plugins/clusters/ClustersPage'
@@ -191,6 +192,18 @@ describe('type-to-confirm on a production cluster', () => {
     activeCluster('production')
     await open(user)
     await expectPhraseGate(user, mutation, `${namespace}/${name}`, confirmLabel)
+  })
+
+  it('Argo CD sync with prune runs nothing before the phrase is typed', async () => {
+    const { namespace, name } = await guestbook()
+    const app = await argoCd().getApplication(namespace, name)
+    const mutation = vi.spyOn(argoCd(), 'syncApplication').mockResolvedValue(undefined as never) as unknown as Mock
+    const { user } = renderWithApp(<SyncDialog app={app} onClose={() => {}} />)
+    activeCluster('production')
+    await user.click(screen.getByRole('checkbox', { name: /^Prune(?!Last)/ }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sync' }))
+    await expectPhraseGate(user, mutation, `${namespace}/${name}`, 'Sync')
+    expect(mutation.mock.calls[0][2]).toMatchObject({ prune: true, dryRun: false })
   })
 })
 

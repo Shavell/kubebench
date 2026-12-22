@@ -155,7 +155,13 @@
     "selectiveHelp": "Standardmäßig werden alle Ressourcen der Anwendung synchronisiert.",
     "noneSelected": "Wählen Sie mindestens eine Ressource aus.",
     "started": "Sync von {{name}} gestartet.",
-    "startedDryRun": "Probelauf-Sync von {{name}} gestartet."
+    "startedDryRun": "Probelauf-Sync von {{name}} gestartet.",
+    "confirm": {
+      "title": "{{name}} mit Löschungen synchronisieren?",
+      "message": "Diese Synchronisierung kann Ressourcen aus dem Cluster entfernen:",
+      "prune": "{{label}}: Ressourcen, die nicht mehr in der Quelle sind, werden gelöscht.",
+      "replace": "{{option}}: Ressourcen werden ersetzt statt angewendet und können gelöscht und neu erstellt werden."
+    }
   },
   "refresh": {
     "hint": "Die Anwendung erneut mit ihrer Quelle vergleichen",
