@@ -11,6 +11,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	authv1 "k8s.io/api/authorization/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -19,8 +20,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/kube"
@@ -80,6 +84,10 @@ type env struct {
 	kv     *memKV
 	mux    *http.ServeMux
 	audits []string // "target detail" given to SetAudit
+	// user and role are the caller's (alice, an operator, by default);
+	// as replaces them and rt with another user's view.
+	user, role string
+	base       *kube.Runtime
 }
 
 // newEnv is a plain Kubernetes cluster: the OpenShift APIs are not served.
@@ -116,7 +124,9 @@ func newEnvWith(t *testing.T, dyn *dynamicfake.FakeDynamicClient, objects ...run
 	e := &env{
 		t: t, cs: cs, rt: kube.NewRuntimeForTest(store.Cluster{ID: 7, Name: "lab"}, cs, dyn),
 		p: New(), kv: &memKV{m: map[string]string{}}, mux: http.NewServeMux(),
+		user: "alice", role: store.ClusterRoleOperator,
 	}
+	e.base = e.rt
 	e.p.now = func() time.Time { return testNow }
 	e.p.Routes(e)
 	return e
@@ -126,10 +136,49 @@ func newEnvWith(t *testing.T, dyn *dynamicfake.FakeDynamicClient, objects ...run
 func (e *env) Handle(method, path string, _ plugin.Access, h plugin.HandlerFunc) {
 	e.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
 		h(w, r, &plugin.Context{
-			Runtime: e.rt, User: &store.User{Username: "alice"}, KV: e.kv,
+			Runtime: e.rt, User: &store.User{Username: e.user}, Role: e.role, KV: e.kv,
 			SetAudit: func(target, detail string) { e.audits = append(e.audits, target+" "+detail) },
 		})
 	})
+}
+
+// newImpersonatingEnv is a cluster with impersonation enabled (§7.20):
+// each user's requests read views[<user>], the objects that user may see.
+func newImpersonatingEnv(t *testing.T, views map[string][]runtime.Object) *env {
+	t.Helper()
+	e := newEnv(t)
+	base := fake.NewClientset()
+	base.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		review := action.(k8stesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
+		review.Status.Allowed = true
+		return true, review, nil
+	})
+	e.rt = kube.NewRuntimeForTest(store.Cluster{ID: 7, Name: "lab", Impersonation: store.Impersonation{Enabled: true, UserPrefix: "kubebench:"}},
+		base, sccClient())
+	e.rt.SetViewClientsForTest(func(config *rest.Config) (kubernetes.Interface, dynamic.Interface) {
+		// A view probes its capabilities in the background: CRDs too.
+		dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+			openshift.SCCGVR: "SecurityContextConstraintsList",
+			{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}: "CustomResourceDefinitionList",
+		})
+		dyn.PrependReactor("list", openshift.SCCGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewNotFound(schema.GroupResource{Group: openshift.SCCGVR.Group, Resource: openshift.SCCGVR.Resource}, "")
+		})
+		return fake.NewClientset(views[strings.TrimPrefix(config.Impersonate.UserName, "kubebench:")]...), dyn
+	})
+	e.base = e.rt
+	return e
+}
+
+// as makes the following requests user's, with role on the cluster, through
+// the user's view when the cluster impersonates.
+func (e *env) as(user, role string) {
+	e.t.Helper()
+	view, _, err := e.base.ForUser(e.t.Context(), kube.Subject{Username: user, Source: store.UserSourceLocal, Role: role})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.user, e.role, e.rt = user, role, view
 }
 
 func (e *env) do(method, path string, body any) *httptest.ResponseRecorder {

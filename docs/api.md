@@ -602,9 +602,9 @@ Always available. Scans only read the cluster.
 | GET | `/report` | read | — | the last report of the cluster, or `null` |
 | GET | `/checks` | read | — | the check catalog |
 | GET | `/export` | read | `?format=md\|csv` | a file download; `404` before the first scan |
-| GET | `/accepted` | read | — | stored acceptances `{key, checkId, resource, by, reason, at, expiresAt?, expired}` |
-| POST | `/accept` | write | `{"key","reason","expiresAt"?}` | the acceptance |
-| DELETE | `/accept/{key}` | write | — | `{"ok":true}` |
+| GET | `/accepted` | read | — | stored acceptances `{key, checkId, resource, by, reason, at, expiresAt?, expired}`; with impersonation only those of findings in the caller's last scan (admins: all) |
+| POST | `/accept` | write | `{"key","reason","expiresAt"?}` | the acceptance; `409` before the caller's first scan, `404` when the caller's last scan has no such finding |
+| DELETE | `/accept/{key}` | write | — | `{"ok":true}`; with impersonation `404` unless the finding is in the caller's last scan (admins: any) |
 
 ### Access — `/api/plugins/access` (§7.8)
 

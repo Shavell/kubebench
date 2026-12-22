@@ -10,14 +10,21 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
+	"kubebench/internal/store"
 )
 
 // Accepted risks live in the plugin KV under
 // "cluster/<clusterID>/accepted/<finding key>", shared by every user of
 // the cluster. They outlive scans and restarts; one whose object is gone
 // stays listed (GET /accepted) until someone removes it.
+//
+// A finding can only be accepted from the caller's last scan. On a cluster
+// with impersonation (§7.20) that scan read what the user may read, so a
+// user also lists and removes only the acceptances of findings in it; the
+// cluster's admins see and remove them all.
 
 const (
 	maxReason = 500
@@ -30,6 +37,9 @@ type acceptRecord struct {
 	CheckID  string   `json:"checkId"`
 	Resource Resource `json:"resource"`
 	Acceptance
+	// Impersonated is the Kubernetes user the acceptance was made as on a
+	// cluster with impersonation (§7.20), "" with the stored credential.
+	Impersonated string `json:"impersonated,omitempty"`
 }
 
 // valid reports whether the acceptance still holds at now.
@@ -86,6 +96,26 @@ func loadAccepted(kv plugin.KV, clusterID int64) (map[string]acceptRecord, error
 	return out, nil
 }
 
+// lastKeys are the finding keys of rt's last scan, nil before it.
+func (p *Plugin) lastKeys(rt *kube.Runtime) map[string]bool {
+	res := p.scans.last(rt)
+	if res == nil {
+		return nil
+	}
+	keys := make(map[string]bool, len(res.findings))
+	for _, f := range res.findings {
+		keys[f.Key] = true
+	}
+	return keys
+}
+
+// scoped reports whether the caller only handles the acceptances of
+// findings their own last scan saw: an impersonated user who is not an
+// admin.
+func scoped(c *plugin.Context) bool {
+	return c.Runtime.Identity() != nil && c.Role != store.RoleAdmin
+}
+
 func acceptances(records map[string]acceptRecord) map[string]Acceptance {
 	out := make(map[string]Acceptance, len(records))
 	for k, r := range records {
@@ -128,6 +158,14 @@ func (p *Plugin) accept(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, err)
 		return
 	}
+	switch keys := p.lastKeys(c.Runtime); {
+	case keys == nil:
+		plugin.WriteError(w, http.StatusConflict, plugin.CodeConflict, reason.New(reasonScanFirst, nil))
+		return
+	case !keys[req.Key]:
+		plugin.WriteError(w, http.StatusNotFound, plugin.CodeNotFound, reason.New(reasonNoFinding, reason.Params{"key": req.Key}))
+		return
+	}
 	detail := map[string]any{"checkId": checkID}
 	if req.ExpiresAt != nil {
 		utc := req.ExpiresAt.UTC()
@@ -141,6 +179,9 @@ func (p *Plugin) accept(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 	rec := acceptRecord{CheckID: checkID, Resource: res, Acceptance: Acceptance{
 		By: c.User.Username, Reason: req.Reason, At: now.UTC(), ExpiresAt: req.ExpiresAt,
 	}}
+	if id := c.Runtime.Identity(); id != nil {
+		rec.Impersonated = id.User
+	}
 	value, err := json.Marshal(rec)
 	if err == nil {
 		err = c.KV.Set(acceptPrefix(c.Runtime.Cluster.ID)+req.Key, string(value))
@@ -156,6 +197,8 @@ func (p *Plugin) unaccept(w http.ResponseWriter, r *http.Request, c *plugin.Cont
 	key := r.PathValue("key")
 	kvKey := acceptPrefix(c.Runtime.Cluster.ID) + key
 	_, ok, err := c.KV.Get(kvKey)
+	// One the caller may not see answers as if there were none.
+	ok = ok && (!scoped(c) || p.lastKeys(c.Runtime)[key])
 	if err == nil && ok {
 		err = c.KV.Delete(kvKey)
 	}
@@ -184,9 +227,16 @@ func (p *Plugin) listAccepted(w http.ResponseWriter, _ *http.Request, c *plugin.
 		plugin.WriteError(w, http.StatusInternalServerError, plugin.CodeInternal, err)
 		return
 	}
+	var keys map[string]bool
+	if scoped(c) {
+		keys = p.lastKeys(c.Runtime)
+	}
 	now := p.clock()
 	out := make([]AcceptedRisk, 0, len(records))
 	for key, rec := range records {
+		if scoped(c) && !keys[key] {
+			continue
+		}
 		out = append(out, AcceptedRisk{Key: key, CheckID: rec.CheckID, Resource: rec.Resource, Acceptance: rec.Acceptance, Expired: !rec.valid(now)})
 	}
 	slices.SortFunc(out, func(a, b AcceptedRisk) int {

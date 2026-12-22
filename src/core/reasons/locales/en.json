@@ -406,8 +406,10 @@
     "key_unknown_check": "key: unknown check \"{{check}}\"",
     "key_unknown_kind": "key: unknown kind \"{{kind}}\"",
     "no_accepted_risk": "no accepted risk \"{{key}}\"",
+    "no_finding": "your last scan has no finding \"{{key}}\"",
     "no_report": "no scan has run on this cluster yet",
     "not_listed": "the objects these checks need could not be listed",
+    "scan_first": "run a scan first: only findings of your last scan can be accepted",
     "truncated_findings": "the report lists the first {{max}} findings only",
     "truncated_kind": "only the first {{max}} {{kind}} were scanned"
   },

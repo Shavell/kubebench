@@ -406,8 +406,10 @@
     "key_unknown_check": "key: bilinmeyen denetim \"{{check}}\"",
     "key_unknown_kind": "key: bilinmeyen kind \"{{kind}}\"",
     "no_accepted_risk": "\"{{key}}\" için kabul edilmiş bir risk yok",
+    "no_finding": "Son taramanızda \"{{key}}\" bulgusu yok",
     "no_report": "Bu cluster'da henüz tarama yapılmadı",
     "not_listed": "Bu denetimlerin ihtiyaç duyduğu nesneler listelenemedi",
+    "scan_first": "Önce bir tarama çalıştırın: yalnızca son taramanızın bulguları kabul edilebilir",
     "truncated_findings": "Rapor yalnızca ilk {{max}} bulguyu listeliyor",
     "truncated_kind": "Yalnızca ilk {{max}} {{kind}} tarandı"
   },

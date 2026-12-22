@@ -12,11 +12,13 @@ import (
 
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/plugin"
+	"kubebench/internal/store"
 )
 
 func TestScanFindsTheInsecureWorkloadOnce(t *testing.T) {
@@ -303,7 +305,69 @@ func TestAcceptValidation(t *testing.T) {
 		t.Fatalf("refused acceptances were stored: %v", e.kv.m)
 	}
 	// RBAC names may contain colons: the name is the rest of the key.
+	e = newEnv(t, clusterRoleBinding("system:ci", "cluster-admin", nil, rbacv1.Subject{Kind: "ServiceAccount", Namespace: "shop", Name: "ci"}))
+	e.scan(true)
 	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": "cluster-admin-binding:ClusterRoleBinding::system:ci", "reason": "r"}), http.StatusOK, "")
+}
+
+func TestAcceptNeedsTheFindingInTheLastScan(t *testing.T) {
+	e := newEnv(t, lab()...)
+	key := "privileged:Deployment:shop:insecure"
+	// Before the first scan there is nothing to accept.
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": key, "reason": "r"}), http.StatusConflict, plugin.CodeConflict)
+	// A system object is not part of a scan without them.
+	e.scan(false)
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": "privileged:Deployment:kube-system:coredns", "reason": "r"}), http.StatusNotFound, plugin.CodeNotFound)
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": "privileged:Deployment:shop:compliant", "reason": "r"}), http.StatusNotFound, plugin.CodeNotFound)
+	if len(e.kv.m) != 0 {
+		t.Fatalf("refused acceptances were stored: %v", e.kv.m)
+	}
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": key, "reason": "r"}), http.StatusOK, "")
+
+	// Without impersonation every user shares the scan: an acceptance whose
+	// object is gone can still be removed.
+	if err := e.cs.AppsV1().Deployments("shop").Delete(t.Context(), "insecure", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	e.scan(false)
+	expect(t, e.do(http.MethodDelete, "/accept/"+key, nil), http.StatusOK, "")
+}
+
+func TestAcceptedRisksFollowTheImpersonatedAccess(t *testing.T) {
+	// bob may read the shop namespace only; carol and the admin see it all.
+	shop := []runtime.Object{namespace("shop", nil), deployment("shop", "insecure", insecureSpec())}
+	e := newImpersonatingEnv(t, map[string][]runtime.Object{"bob": shop, "carol": lab(), "root": lab()})
+	system, own := "privileged:Deployment:kube-system:coredns", "privileged:Deployment:shop:insecure"
+
+	e.as("carol", store.ClusterRoleOperator)
+	e.scan(true)
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": system, "reason": "r"}), http.StatusOK, "")
+
+	e.as("bob", store.ClusterRoleOperator)
+	// Before bob's own first scan he has no findings at all.
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": own, "reason": "r"}), http.StatusConflict, plugin.CodeConflict)
+	e.scan(true)
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": system, "reason": "mine now"}), http.StatusNotFound, plugin.CodeNotFound)
+	expect(t, e.do(http.MethodPost, "/accept", map[string]any{"key": own, "reason": "r"}), http.StatusOK, "")
+	list := decode[[]AcceptedRisk](t, expect(t, e.do(http.MethodGet, "/accepted", nil), http.StatusOK, ""))
+	if len(list) != 1 || list[0].Key != own {
+		t.Fatalf("bob's accepted = %+v", list)
+	}
+	expect(t, e.do(http.MethodDelete, "/accept/"+system, nil), http.StatusNotFound, plugin.CodeNotFound)
+	if rec := decode[acceptRecord](t, []byte(e.kv.m["cluster/7/accepted/"+system])); rec.By != "carol" || rec.Reason != "r" {
+		t.Fatalf("carol's acceptance changed: %+v", rec)
+	}
+	if rec := decode[acceptRecord](t, []byte(e.kv.m["cluster/7/accepted/"+own])); rec.By != "bob" || rec.Impersonated != "kubebench:bob" {
+		t.Fatalf("bob's acceptance = %+v", rec)
+	}
+
+	// The admin sees and removes every acceptance, also without a scan.
+	e.as("root", store.RoleAdmin)
+	list = decode[[]AcceptedRisk](t, expect(t, e.do(http.MethodGet, "/accepted", nil), http.StatusOK, ""))
+	if len(list) != 2 {
+		t.Fatalf("admin's accepted = %+v", list)
+	}
+	expect(t, e.do(http.MethodDelete, "/accept/"+system, nil), http.StatusOK, "")
 }
 
 func TestExport(t *testing.T) {

@@ -17,4 +17,6 @@ var (
 	reasonKeyKind           = reason.Define("security.key_unknown_kind", "key: unknown kind \"{{kind}}\"")
 	reasonExpiresPast       = reason.Define("security.expires_in_past", "expiresAt: must be in the future")
 	reasonNoAccepted        = reason.Define("security.no_accepted_risk", "no accepted risk \"{{key}}\"")
+	reasonScanFirst         = reason.Define("security.scan_first", "run a scan first: only findings of your last scan can be accepted")
+	reasonNoFinding         = reason.Define("security.no_finding", "your last scan has no finding \"{{key}}\"")
 )

@@ -210,10 +210,10 @@ export function createMockSecurity(): SecurityProvider {
       ),
     accept: (key, reason, expiresAt) => {
       const [checkId, kind, namespace, ...name] = key.split(':')
-      const finding = last?.findings.find((f) => f.key === key)
-      if (!finding || !reason.trim()) {
-        return delayReject(new ApiError(400, 'bad_request', finding ? 'reason: required' : `key: no finding ${key}`))
-      }
+      if (!reason.trim()) return delayReject(new ApiError(400, 'bad_request', 'reason: required'))
+      if (!last) return delayReject(reasonError(409, 'conflict', 'security.scan_first'))
+      const finding = last.findings.find((f) => f.key === key)
+      if (!finding) return delayReject(reasonError(404, 'not_found', 'security.no_finding', { key }))
       const acceptance: Acceptance = { by: 'admin', reason: reason.trim(), at: MOCK_NOW, expiresAt }
       accepted.set(key, {
         ...acceptance,

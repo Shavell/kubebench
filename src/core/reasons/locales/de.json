@@ -406,8 +406,10 @@
     "key_unknown_check": "key: unbekannte Prüfung \"{{check}}\"",
     "key_unknown_kind": "key: unbekannter Kind \"{{kind}}\"",
     "no_accepted_risk": "Kein akzeptiertes Risiko \"{{key}}\"",
+    "no_finding": "Ihr letzter Scan enthält keinen Befund \"{{key}}\"",
     "no_report": "Auf diesem Cluster wurde noch kein Scan ausgeführt",
     "not_listed": "Die Objekte, die diese Prüfungen brauchen, konnten nicht aufgelistet werden",
+    "scan_first": "Führen Sie zuerst einen Scan aus: nur Befunde Ihres letzten Scans können akzeptiert werden",
     "truncated_findings": "Der Bericht listet nur die ersten {{max}} Befunde",
     "truncated_kind": "Nur die ersten {{max}} {{kind}} wurden geprüft"
   },
