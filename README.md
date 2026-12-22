@@ -146,8 +146,9 @@ helm install kubebench oci://ghcr.io/shavell/charts/kubebench --version 0.8.2 \
 kubectl -n kubebench get secret kubebench-auth -o jsonpath='{.data.admin-password}' | base64 -d; echo
 kubectl -n kubebench port-forward svc/kubebench 8080:80      # http://localhost:8080, user admin
 
-# or plain manifests (password admin, changed at the first sign-in)
+# or plain manifests (the first start generates the password)
 kubectl apply -f https://github.com/Shavell/kubebench/releases/download/v0.8.2/kubebench.yaml
+kubectl -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
 ```
 
 KubeBench registers the cluster it runs in as `in-cluster` through its
@@ -166,8 +167,8 @@ sudo apt install ./kubebench_0.8.2_amd64.deb
 sudo dnf install ./kubebench-0.8.2-1.x86_64.rpm
 ```
 
-The installer prints a generated admin password; the packages start with
-`admin`/`admin`. Configuration lives in `/etc/kubebench/kubebench.env`, data
+The installer prints a generated admin password; the packages generate one
+into `/var/lib/kubebench/initial-admin-password`. Configuration lives in `/etc/kubebench/kubebench.env`, data
 in `/var/lib/kubebench`. Without internet access:
 `sudo bash install.sh --offline kubebench-offline-0.8.2.tar.gz`.
 
@@ -178,7 +179,10 @@ docker run -d --name kubebench -p 9876:9876 -v kubebench-data:/data \
   -e KUBEBENCH_ADMIN_PASSWORD='choose-a-password' ghcr.io/shavell/kubebench:0.8.2
 ```
 
-Open http://localhost:9876 and sign in as `admin`. KubeBench asks for a new
+Open http://localhost:9876 and sign in as `admin`. Without
+`KUBEBENCH_ADMIN_PASSWORD` the first start generates the password into
+`initial-admin-password` in the data directory (`docker exec kubebench
+/kubebench initial-admin-password` prints it). KubeBench asks for a new
 password at the first sign-in, whatever the install method.
 
 ### On your machine

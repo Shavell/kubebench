@@ -4,7 +4,7 @@
 # plus the Namespace:
 #   kubernetes  deploy/kubernetes/kubebench.yaml (deploy/kubernetes/values.yaml)
 #   openshift   deploy/openshift/kubebench.yaml  (deploy/openshift/values.yaml:
-#               a Route, no fixed UIDs)
+#               no fixed UIDs)
 #
 # Usage: scripts/render-manifests.sh [--variant V] [--version X.Y.Z] [--namespace NS] [--output FILE] [--check]
 #   --variant V      kubernetes or openshift (default: both; one with --output)
@@ -66,7 +66,9 @@ render() {
 #
 #   $cli apply -f kubebench.yaml
 #
-# Sign in as admin/admin; KubeBench asks for a new password right away.
+# Sign in as admin with the password the first start generates:
+#   $cli -n $namespace exec deploy/kubebench -- /kubebench initial-admin-password
+# KubeBench asks for a new password right away.
 # Guide: https://github.com/Shavell/kubebench/blob/main/deploy/$variant/README.md
 ---
 apiVersion: v1

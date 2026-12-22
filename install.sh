@@ -200,7 +200,8 @@ release archive as a local app against your kubeconfig:
   tar -xzf ${file}
   KUBECONFIG=~/.kube/config ./kubebench      # then open http://localhost:9876
 
-Sign in as admin/admin; you will be asked to choose a new password.
+Sign in as admin with the password in ./initial-admin-password (generated on
+the first start); you will be asked to choose a new password.
 EOF
 }
 

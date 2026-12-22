@@ -46,7 +46,7 @@ password lives in the database.
 | (defaults) | A random 24-character password is generated into the Secret `<fullname>-auth` on install and kept on upgrades (`lookup`) and after `helm uninstall` (`helm.sh/resource-policy: keep`). |
 | `auth.adminPassword=...` | The chart stores that value in the Secret. It also ends up in the Helm release history; prefer `existingSecret` in production. |
 | `auth.existingSecret=name` | Your Secret, key `auth.existingSecretKey` (default `admin-password`). |
-| `auth.createSecret=false` | No Secret: the server starts with `admin`/`admin` and forces a password change at the first sign-in. Change it before anyone else can reach the UI. |
+| `auth.createSecret=false` | No Secret: the server generates a random password on the first start and stores it in `/data/initial-admin-password` on the volume; `kubectl -n <namespace> exec deploy/<fullname> -- /kubebench initial-admin-password` prints it. |
 
 `helm template` cannot look up the existing Secret, so a GitOps render
 without `auth.existingSecret` gets a new random value on every render; use
@@ -352,7 +352,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `auth.adminPassword` | `""` | Bootstrap admin password stored in the chart Secret (see [Admin password](#admin-password)). |
 | `auth.existingSecret` | `""` | Existing Secret with the bootstrap password. |
 | `auth.existingSecretKey` | `admin-password` | Key in `auth.existingSecret`. |
-| `auth.createSecret` | `true` | `false` without `existingSecret`: no Secret, `admin`/`admin` with a forced change. |
+| `auth.createSecret` | `true` | `false` without `existingSecret`: no Secret, the server generates the password (`/data/initial-admin-password`). |
 | `config.secureCookies` | `auto` | `KUBEBENCH_SECURE_COOKIES`: `auto`, `true` or `false`. |
 | `config.trustProxy` | `null` | `KUBEBENCH_TRUST_PROXY`; `null` = `true` when `ingress.enabled`, `httpRoute.enabled` or behind an edge or reencrypt Route. |
 | `config.sessionTTL` | `168h` | `KUBEBENCH_SESSION_TTL` (Go duration, at least `1m`). |

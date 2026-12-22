@@ -3,7 +3,9 @@
 
 auth:
   # No password Secret in a file meant to be committed and shared: the server
-  # bootstraps admin/admin and forces a password change at the first sign-in.
+  # generates a random password on the first start, stores it in
+  # /data/initial-admin-password (`kubebench initial-admin-password` prints
+  # it) and forces a password change at the first sign-in.
   createSecret: false
 
 persistence:

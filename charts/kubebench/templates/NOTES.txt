@@ -42,8 +42,9 @@ KubeBench {{ include "kubebench.version" . }} is installed as release "{{ .Relea
    The password bootstraps the database on the first start only; KubeBench
    asks for a new one at the first sign-in.
 {{- else }}
-   The password is "admin" and must be changed at the first sign-in. Do that
-   right away: until then anyone who can reach the UI can claim the account.
+   KubeBench generated the password on its first start; print it with:
+     kubectl -n {{ .Release.Namespace }} exec deploy/{{ $fullname }} -- /kubebench initial-admin-password
+   It must be changed at the first sign-in.
 {{- end }}
 
 3. This cluster is registered as "in-cluster" through ServiceAccount

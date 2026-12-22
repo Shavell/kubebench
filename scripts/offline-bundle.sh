@@ -151,7 +151,8 @@ generated admin password (printed once) and \`KUBEBENCH_UPDATE_MODE=off\` (see
 Without the installer: \`sudo dpkg -i packages/kubebench_*_amd64.deb\` or
 \`sudo rpm -i packages/kubebench-*.x86_64.rpm\`, set \`KUBEBENCH_UPDATE_MODE=off\`
 in \`/etc/kubebench/kubebench.env\`, restart the service, then sign in as
-admin/admin and change the password.
+admin with the password generated into
+\`/var/lib/kubebench/initial-admin-password\` and change it.
 
 ## Kubernetes
 
@@ -200,12 +201,14 @@ Read the generated admin password with the command printed by Helm (NOTES).
 # with a private registry, rewrite the image first:
 #   sed -i 's#ghcr.io/shavell/kubebench#registry.example.internal/kubebench#' kubernetes/kubebench.yaml
 kubectl apply -f kubernetes/kubebench.yaml
-# OpenShift: oc apply -f kubernetes/kubebench-openshift.yaml (with a Route)
+# OpenShift: oc apply -f kubernetes/kubebench-openshift.yaml (no Route; see its README)
 kubectl -n kubebench set env deployment/kubebench KUBEBENCH_UPDATE_MODE=off
+kubectl -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
 \`\`\`
 
 Then \`kubectl -n kubebench port-forward svc/kubebench 8080:80\`, open
-http://localhost:8080, sign in as admin/admin and set a new password.
+http://localhost:8080, sign in as admin with the printed password and set a
+new one.
 
 ## Update checks
 

@@ -15,7 +15,7 @@ exits with status 2. Values are trimmed; an empty value counts as unset.
 | `KUBEBENCH_DB` | `kubebench.db` | SQLite database file (created `0600`) |
 | `KUBEBENCH_DATA_DIR` | directory of `KUBEBENCH_DB` | Writable state: Helm repository cache and chart uploads (`helm/`), plugin data, external plugins |
 | `KUBEBENCH_PLUGINS_DIR` | `$KUBEBENCH_DATA_DIR/plugins` | External (frontend) plugins, one folder per plugin id |
-| `KUBEBENCH_ADMIN_PASSWORD` | `admin` | Password of the bootstrap `admin` user, read only when the database is new. A value other than the default must be 8 characters to 72 bytes. Either way the admin must change it at the first sign-in |
+| `KUBEBENCH_ADMIN_PASSWORD` | unset | Password of the bootstrap `admin` user, read only when the database is new; 8 characters to 72 bytes. Unset: the server generates a random password and writes it to `$KUBEBENCH_DATA_DIR/initial-admin-password` (mode `0600`, never logged; `kubebench initial-admin-password` prints it). Either way the admin must change it at the first sign-in |
 | `KUBEBENCH_SECURE_COOKIES` | `auto` | `Secure` attribute of the session cookie: `auto` (when the request is TLS, or carries a trusted `X-Forwarded-Proto: https`), `true` or `false` |
 | `KUBEBENCH_TRUST_PROXY` | `false` | Honour `X-Forwarded-Proto`, `X-Forwarded-For` and `X-Forwarded-Host`; enable only behind a reverse proxy that sets them |
 | `KUBEBENCH_TLS_CERT`, `KUBEBENCH_TLS_KEY` | unset | Serve HTTPS directly; set both or neither. Both files are loaded at startup: an unreadable certificate or key is a configuration error |
@@ -105,7 +105,8 @@ its values:
 `KUBEBENCH_PLUGINS_DIR` or `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`), and
 `extraEnvFrom` reads them from ConfigMaps or Secrets. The plain manifests
 (`deploy/kubernetes/kubebench.yaml`) are this chart rendered with its
-defaults and without a password Secret.
+defaults and without a password Secret (the server generates the first
+password).
 
 ### Packages and `install.sh`
 

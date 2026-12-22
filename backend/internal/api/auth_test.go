@@ -204,10 +204,10 @@ func TestLoginWithDefaultPasswordForcesChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.SetPassword(alice.ID, config.DefaultAdminPassword, false, ""); err != nil {
+	if _, err := e.store.SetPassword(alice.ID, config.LegacyAdminPassword, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	rec := e.serve(loginRequest("alice", config.DefaultAdminPassword))
+	rec := e.serve(loginRequest("alice", config.LegacyAdminPassword))
 	expect(t, rec, http.StatusOK, "")
 	if !decode[meView](t, rec).MustChangePassword {
 		t.Fatal("the default password must be changed at sign-in")

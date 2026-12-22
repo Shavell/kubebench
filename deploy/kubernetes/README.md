@@ -13,11 +13,11 @@ Helm chart by `scripts/render-manifests.sh` (`make manifests`) with
 | Service `kubebench` | ClusterIP, port 80 |
 | Deployment `kubebench` | one replica, `Recreate`, non-root, read-only root filesystem |
 
-There is **no password Secret**: KubeBench creates the `admin` user with the
-password `admin` and asks for a new one at the first sign-in. Sign in right
-after installing, before anyone else can reach the UI. Use the Helm chart
-for a generated password, an existing Secret, other RBAC presets, an Ingress
-or a NetworkPolicy.
+There is **no password Secret**: on its first start KubeBench creates the
+`admin` user with a random password, stores it in
+`/data/initial-admin-password` on the volume (readable by the server's user
+only) and asks for a new one at the first sign-in. Use the Helm chart for
+your own Secret, other RBAC presets, an Ingress or a NetworkPolicy.
 
 ## Install
 
@@ -26,13 +26,17 @@ kubectl apply -f https://github.com/Shavell/kubebench/releases/download/v0.5.0/k
 # or from a checkout / the offline bundle:
 kubectl apply -f deploy/kubernetes/kubebench.yaml
 kubectl -n kubebench rollout status deploy/kubebench
+kubectl -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
 ```
+
+The image has no shell; `kubebench initial-admin-password` prints the
+generated password. Once you have chosen a new one the file is stale.
 
 ## Open the UI
 
 ```bash
 kubectl -n kubebench port-forward svc/kubebench 8080:80
-# http://localhost:8080 — sign in as admin / admin, then choose a new password
+# http://localhost:8080 — sign in as admin with that password, then choose a new one
 ```
 
 To expose it permanently, add an Ingress (WebSocket shells and SSE log

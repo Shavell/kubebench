@@ -3,7 +3,9 @@
 #
 #   oc apply -f kubebench.yaml
 #
-# Sign in as admin/admin; KubeBench asks for a new password right away.
+# Sign in as admin with the password the first start generates:
+#   oc -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
+# KubeBench asks for a new password right away.
 # Guide: https://github.com/Shavell/kubebench/blob/main/deploy/openshift/README.md
 ---
 apiVersion: v1
@@ -223,28 +225,3 @@ spec:
             claimName: kubebench-data
         - name: tmp
           emptyDir: {}
----
-# Source: kubebench/templates/route.yaml
-apiVersion: route.openshift.io/v1
-kind: Route
-metadata:
-  name: kubebench
-  namespace: kubebench
-  labels:
-    helm.sh/chart: kubebench-0.10.0
-    app.kubernetes.io/name: kubebench
-    app.kubernetes.io/instance: kubebench
-    app.kubernetes.io/version: "0.10.0"
-    app.kubernetes.io/part-of: kubebench
-    app.kubernetes.io/managed-by: Helm
-spec:
-  to:
-    kind: Service
-    name: kubebench
-    weight: 100
-  port:
-    targetPort: http
-  tls:
-    termination: edge
-    insecureEdgeTerminationPolicy: Redirect
-  wildcardPolicy: None

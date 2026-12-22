@@ -23,8 +23,10 @@ auth:
   # Existing Secret holding the password (auth.adminPassword is then ignored).
   existingSecret: ""
   existingSecretKey: admin-password
-  # false (with no existingSecret): no Secret at all. The server starts with
-  # admin/admin and forces a password change at the first sign-in.
+  # false (with no existingSecret): no Secret at all. The server generates a
+  # random password on the first start into /data/initial-admin-password
+  # (`kubebench initial-admin-password` prints it) and forces a password
+  # change at the first sign-in.
   createSecret: true
 
 # Server settings, mapped to KUBEBENCH_* environment variables.

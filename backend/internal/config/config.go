@@ -16,10 +16,10 @@ import (
 	"k8s.io/client-go/rest"
 )
 
-// DefaultAdminPassword is the bootstrap password used when
-// KUBEBENCH_ADMIN_PASSWORD is unset; an admin created with it must change
-// it at first login.
-const DefaultAdminPassword = "admin"
+// LegacyAdminPassword is the well-known bootstrap password of releases
+// before 0.11. New databases never get it (the first start generates a
+// random password); an account still signing in with it must change it.
+const LegacyAdminPassword = "admin"
 
 // CookieMode controls the Secure attribute of the session cookie.
 type CookieMode string
@@ -40,10 +40,9 @@ type Config struct {
 	DataDir    string
 	PluginsDir string
 
+	// AdminPassword is the bootstrap admin's password
+	// (KUBEBENCH_ADMIN_PASSWORD); empty: the first start generates one.
 	AdminPassword string
-	// AdminPasswordIsDefault reports that the bootstrap password is the
-	// well-known default (which is not checked against the password policy).
-	AdminPasswordIsDefault bool
 
 	SecureCookies CookieMode
 	TrustProxy    bool
@@ -151,8 +150,7 @@ func FromEnv(lookup func(string) (string, bool), inCluster bool) (*Config, error
 	c.DataDir = p.str("KUBEBENCH_DATA_DIR", filepath.Dir(c.DBPath))
 	c.PluginsDir = p.str("KUBEBENCH_PLUGINS_DIR", filepath.Join(c.DataDir, "plugins"))
 
-	c.AdminPassword = p.str("KUBEBENCH_ADMIN_PASSWORD", DefaultAdminPassword)
-	c.AdminPasswordIsDefault = c.AdminPassword == DefaultAdminPassword
+	c.AdminPassword = p.str("KUBEBENCH_ADMIN_PASSWORD", "")
 
 	switch mode := CookieMode(strings.ToLower(p.str("KUBEBENCH_SECURE_COOKIES", string(CookiesAuto)))); mode {
 	case CookiesAuto, CookiesSecure, CookiesPlain:

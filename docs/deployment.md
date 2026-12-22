@@ -20,11 +20,16 @@ carries all of these artifacts with a `checksums.txt` (SHA-256); see
 [releasing.md](releasing.md#what-a-release-contains).
 
 **First sign-in.** The `admin` user is created on the very first start with
-`KUBEBENCH_ADMIN_PASSWORD`. Without it the password is `admin`, so sign in
-right after installing. The Helm chart and `install.sh` generate a random
-password instead. Either way KubeBench asks for a new password at the first
-sign-in: the bootstrap one stays readable where it was configured (the
-chart's Secret, the env file).
+`KUBEBENCH_ADMIN_PASSWORD`. Without it the server generates a random
+password and writes it to `initial-admin-password` in the data directory
+(`KUBEBENCH_DATA_DIR`, mode 0600; it is never logged); `kubebench
+initial-admin-password` prints it, also in the distroless image (`kubectl
+exec deploy/kubebench -- /kubebench initial-admin-password`). The Helm chart
+and `install.sh` set `KUBEBENCH_ADMIN_PASSWORD` to a random password of
+their own. Either way KubeBench asks for a new password at the first
+sign-in: the bootstrap one stays readable where it was stored (the chart's
+Secret, the env file, the password file). There is no default password;
+installations from before 0.11 keep their users and passwords.
 
 ## Kubernetes
 
@@ -63,12 +68,13 @@ persistence and security settings:
 
 ```bash
 kubectl apply -f https://github.com/Shavell/kubebench/releases/download/v0.8.2/kubebench.yaml
-kubectl -n kubebench port-forward svc/kubebench 8080:80     # admin / admin, then a new password
+kubectl -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
+kubectl -n kubebench port-forward svc/kubebench 8080:80     # admin with that password, then a new one
 ```
 
 `deploy/kubernetes/kubebench.yaml` is rendered from the chart (namespace
 `kubebench` with Pod Security `restricted`, `cluster-admin` binding, 1Gi PVC)
-and has no password Secret. Customizing, exposing and uninstalling:
+and has no password Secret: the server generates the first password. Customizing, exposing and uninstalling:
 [deploy/kubernetes/README.md](../deploy/kubernetes/README.md).
 
 ### OpenShift
@@ -132,13 +138,16 @@ networkPolicy:
 ```
 
 **Plain manifests**: `deploy/openshift/kubebench.yaml` (release asset
-`kubebench-openshift.yaml`) is the same as the Kubernetes manifests plus an
-edge Route, without fixed UIDs; it needs a user who may create the
-ClusterRoleBinding to `cluster-admin`:
+`kubebench-openshift.yaml`) is the same as the Kubernetes manifests without
+fixed UIDs and without a Route, so nothing is exposed before the first
+sign-in; it needs a user who may create the ClusterRoleBinding to
+`cluster-admin`:
 
 ```bash
 oc apply -f https://github.com/Shavell/kubebench/releases/download/v0.8.2/kubebench-openshift.yaml
-oc -n kubebench get route kubebench -o jsonpath='{.spec.host}'   # admin / admin, then a new password
+oc -n kubebench exec deploy/kubebench -- /kubebench initial-admin-password
+oc -n kubebench port-forward svc/kubebench 8080:80   # admin with that password, then a new one
+oc -n kubebench create route edge kubebench --service=kubebench --insecure-policy=Redirect
 ```
 
 Details: [deploy/openshift/README.md](../deploy/openshift/README.md).
@@ -200,10 +209,11 @@ sudo dnf install ./kubebench-0.8.2-1.x86_64.rpm       # or: sudo rpm -i ...
 Both install `/usr/bin/kubebench`, `kubebench.service`, the documented
 `/etc/kubebench/kubebench.env` (kept across upgrades) and a `kubebench`
 system user that owns `/var/lib/kubebench`. With systemd running, the
-service is enabled and started right away with the default `admin`/`admin`
-bootstrap (set `KUBEBENCH_ADMIN_PASSWORD` and restart *before* the first
-sign-in if the host is reachable by others, or use `install.sh`, which
-writes the password before the first start). Details:
+service is enabled and started right away. Unless `KUBEBENCH_ADMIN_PASSWORD`
+was set, the first start generates the admin password into
+`/var/lib/kubebench/initial-admin-password` (`sudo cat` it, or use
+`install.sh`, which writes a password before the first start and prints
+it). Details:
 [packaging/README.md](../packaging/README.md).
 
 ### Tarball
@@ -244,6 +254,9 @@ docker run -d --name kubebench --restart unless-stopped -p 9876:9876 \
   ghcr.io/shavell/kubebench:0.8.2
 docker inspect --format '{{.State.Health.Status}}' kubebench    # HEALTHCHECK: kubebench healthcheck
 ```
+
+Without `KUBEBENCH_ADMIN_PASSWORD`, `docker exec kubebench /kubebench
+initial-admin-password` prints the generated one.
 
 The image (distroless, UID/GID 65532, multi-arch) stores everything in
 `/data` (`KUBEBENCH_DATA_DIR`, `KUBEBENCH_DB=/data/kubebench.db`). A named

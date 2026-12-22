@@ -3,7 +3,9 @@
 
 auth:
   # No password Secret in a file meant to be committed and shared: the server
-  # bootstraps admin/admin and forces a password change at the first sign-in.
+  # generates a random password on the first start, stores it in
+  # /data/initial-admin-password (`kubebench initial-admin-password` prints
+  # it) and forces a password change at the first sign-in.
   createSecret: false
 
 persistence:
@@ -16,6 +18,13 @@ persistence:
 openshift:
   enabled: true
 
-# An edge Route on the router's generated host (<name>-<namespace>.<apps domain>).
+# No Route: nothing is exposed until the administrator has signed in and
+# created one (README.md). route.enabled=true would add an edge Route on the
+# router's generated host (<name>-<namespace>.<apps domain>).
 route:
-  enabled: true
+  enabled: false
+
+config:
+  # The Route created by hand (README.md) is an edge Route: honour its
+  # X-Forwarded-Proto/For, as the chart does for its own Route.
+  trustProxy: true
