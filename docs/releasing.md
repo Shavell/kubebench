@@ -78,14 +78,19 @@ notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
 and `install.sh`, builds the image tarballs and the offline bundle, uploads
 them to the draft and records build provenance attestations for all of
 them. With `push_image`, the pushed image is signed with cosign and gets
-an attestation in the registry too. Review the draft on GitHub (its notes
+an attestation in the registry too, and its digest is added to the job
+summary and the draft's notes ("Container image: ...@sha256:..."). With
+`push_chart`, a chart version that is already in the registry is never
+replaced: the job succeeds when the registry holds this very package (a
+re-run) and fails otherwise. Review the draft on GitHub (its notes
 must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
 and to users.
 
-The other manual workflows:
+Only this workflow writes to `ghcr.io/shavell/kubebench` and
+`oci://ghcr.io/shavell/charts`. The other manual workflows never push:
 
-- **Container image**: build (and optionally push) an image for any ref, tag and platforms.
-- **Helm chart**: lint, package and optionally push the chart.
+- **Container image**: build an image for any ref, tag and platforms.
+- **Helm chart**: lint and package the chart (kept as a workflow artifact).
 
 ### 3. Or release from a workstation
 
@@ -225,11 +230,11 @@ Scorecard's process alerts (CII Best Practices, Code-Review,
 Branch-Protection) stay open as reminders. The `main` ruleset blocks
 merging while a CodeQL alert of high severity or worse is open.
 
-Because they publish, these run only on a deliberate action: **Release**
-on a pushed `v*` tag or by hand, **Helm chart** by hand. **Container
-image** builds (never pushes) a `linux/amd64` image for pull requests that
-touch the image and smoke-tests it (`--version`, `/healthz`); by hand it
-can build and push any image. Every workflow above can be started by hand
+Only **Release** publishes, on a pushed `v*` tag or by hand. **Helm
+chart** runs by hand and only lints and packages. **Container image**
+builds a `linux/amd64` image for pull requests that touch the image and
+smoke-tests it (`--version`, `/healthz`); by hand it builds any ref. Neither
+can push, so a released image or chart cannot be replaced from them. Every workflow above can be started by hand
 from the Actions tab as well.
 
 The required status checks of `main` are job names: `frontend`, `backend`,

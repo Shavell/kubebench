@@ -34,6 +34,16 @@ kubectl -n kubebench get secret kubebench-auth -o jsonpath='{.data.admin-passwor
 kubectl -n kubebench port-forward svc/kubebench 8080:80     # http://localhost:8080, user "admin"
 ```
 
+In production, pin the image by digest: a tag names whatever was pushed
+under it, a digest only the release image. Each release lists its image
+digest in the release notes ("Container image"):
+
+```bash
+helm install kubebench oci://ghcr.io/shavell/charts/kubebench --version 0.5.0 \
+  --namespace kubebench --create-namespace \
+  --set image.digest=sha256:<digest from the release notes>
+```
+
 ## Admin password
 
 The bootstrap `admin` user is created on the first start only, and

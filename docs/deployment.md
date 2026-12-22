@@ -58,6 +58,10 @@ kubectl -n kubebench get secret kubebench-auth -o jsonpath='{.data.admin-passwor
 kubectl -n kubebench port-forward svc/kubebench 8080:80     # http://localhost:8080
 ```
 
+For production, add `--set image.digest=sha256:...` with the digest listed
+in the release notes ("Container image"), so the pod runs exactly the
+signed release image whatever happens to the tag.
+
 The chart README documents every value: admin password handling, RBAC
 presets (`cluster-admin`, `read-only`, `custom`), Ingress, Gateway API
 `HTTPRoute`, NetworkPolicy,
