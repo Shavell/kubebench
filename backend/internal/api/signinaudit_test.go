@@ -82,9 +82,9 @@ func TestLocalSignInIsAudited(t *testing.T) {
 		}
 	}
 	out := logs.String()
-	if !strings.Contains(out, `local sign-in of "admin" from 192.0.2.1: success`) ||
-		strings.Count(out, `local sign-in of "alice" from 192.0.2.1: rate_limited`) != 1 ||
-		strings.Count(out, `local sign-in of "alice" from 192.0.2.1: invalid_credentials`) != loginMaxFailures {
+	if !strings.Contains(out, `local sign-in of "admin": success`) ||
+		strings.Count(out, `local sign-in of "alice": rate_limited`) != 1 ||
+		strings.Count(out, `local sign-in of "alice": invalid_credentials`) != loginMaxFailures {
 		t.Fatalf("log:\n%s", out)
 	}
 	if strings.Contains(out, "wrong-password") || strings.Contains(out, testPassword) {

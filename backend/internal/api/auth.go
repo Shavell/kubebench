@@ -10,7 +10,6 @@ import (
 
 	"kubebench/internal/config"
 	"kubebench/internal/identity"
-	"kubebench/internal/logsafe"
 	"kubebench/internal/password"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -107,15 +106,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request, _ *call) {
 }
 
 // localSignIn audits and logs the outcome of a local sign-in, the
-// break-glass path when external sign-in is down: who, from where, and
-// the failure class of a refused one; never the password.
+// break-glass path when external sign-in is down: who and the failure
+// class of a refused one; never the password. The client address goes to
+// the audit log only, not to the server log.
 func (s *Server) localSignIn(r *http.Request, username string, status int, class string) {
 	username = truncate(username, maxSignInName)
 	outcome := class
 	if outcome == "" {
 		outcome = "success"
 	}
-	log.Printf("[auth] local sign-in of %q from %s: %s", username, logsafe.Text(s.clientIP(r)), outcome)
+	log.Printf("[auth] local sign-in of %q: %s", username, outcome)
 	s.auditSignIn(r, store.UserSourceLocal, username, status, class)
 }
 
