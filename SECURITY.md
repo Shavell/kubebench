@@ -2,13 +2,20 @@
 
 ## Supported versions
 
-KubeBench is before 1.0. Security fixes are made for the latest minor
-release line only.
+Security fixes ship as patch releases of the supported minor lines:
+
+- **Before 1.0** (now): the latest minor line only. Upgrade to its newest
+  patch release to get a fix.
+- **From 1.0**: the latest minor line, and the previous minor line for
+  three months after its successor is released (security fixes only).
 
 | Version | Supported |
 |---|---|
-| 0.8.1 and later 0.8.x | yes |
-| 0.8.0 and older | no — the 0.6.0, 0.7.0 and 0.8.0 release downloads were withdrawn (known vulnerabilities, unsigned); 0.1 to 0.4 were never released as tagged versions |
+| 0.10.x | yes |
+| 0.9.x and older | no — the 0.6.0, 0.7.0 and 0.8.0 release downloads were withdrawn (known vulnerabilities, unsigned); 0.1 to 0.4 were never released as tagged versions |
+
+Every release updates this table; `scripts/check-release.sh` refuses a
+release whose minor line is not listed as supported here.
 
 ## Reporting a vulnerability
 

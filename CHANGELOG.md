@@ -43,6 +43,9 @@ those commits.
 
 ### Changed
 
+- SECURITY.md lists the supported versions again (0.10.x) and the support
+  window from 1.0; docs/releasing.md defines what 1.0 keeps compatible and how
+  deprecations work.
 - OpenShift manifests: `kubebench-openshift.yaml` no longer creates a Route, so
   nothing is exposed before the first sign-in; create the Route afterwards
   (deploy/openshift/README.md). Applying the new file keeps an existing Route.
