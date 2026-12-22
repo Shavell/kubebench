@@ -167,7 +167,7 @@ func TestOIDCSignInAppliesTheMappings(t *testing.T) {
 	for _, r := range rows {
 		if r.Action == auditSignInAction {
 			signIns++
-			if r.Username != "carol" || r.Target != "user/carol" || r.Status != http.StatusOK || r.Detail != `{"source":"oidc"}` {
+			if r.Username != "carol" || r.Target != "user/carol" || r.Status != http.StatusOK || r.Detail != `{"address":"192.0.2.1","source":"oidc"}` {
 				t.Fatalf("sign-in row %+v", r)
 			}
 		}
@@ -486,10 +486,10 @@ func TestPasswordProviderSignIn(t *testing.T) {
 	}
 	joined := strings.Join(details, "\n")
 	for _, w := range []string{
-		`dora 200 {"source":"ldap"}`,
-		`dora 401 {"reason":"invalid_credentials","source":"ldap"}`,
-		`bob 403 {"reason":"account_disabled","source":"ldap"}`,
-		`eve 429 {"reason":"rate_limited","source":"ldap"}`,
+		`dora 200 {"address":"192.0.2.1","source":"ldap"}`,
+		`dora 401 {"address":"192.0.2.1","reason":"invalid_credentials","source":"ldap"}`,
+		`bob 403 {"address":"192.0.2.1","reason":"account_disabled","source":"ldap"}`,
+		`eve 429 {"address":"192.0.2.1","reason":"rate_limited","source":"ldap"}`,
 	} {
 		if !strings.Contains(joined, w) {
 			t.Fatalf("missing %q in\n%s", w, joined)

@@ -110,7 +110,9 @@ func (s *Server) signInExternal(w http.ResponseWriter, r *http.Request, source, 
 	username = normalizeLogin(p, username)
 	key := newLimiterKey(s.clientIP(r), source+"\x00"+username)
 	if err := s.throttled(w, key); err != nil {
-		s.auditSignIn(source, username, http.StatusTooManyRequests, identity.ClassRateLimited)
+		if s.limiter.firstRefusal(key) {
+			s.auditSignIn(r, source, username, http.StatusTooManyRequests, identity.ClassRateLimited)
+		}
 		writeErr(w, err)
 		return
 	}
@@ -118,7 +120,7 @@ func (s *Server) signInExternal(w http.ResponseWriter, r *http.Request, source, 
 	if err != nil {
 		s.limiter.fail(key)
 		refusal := signInError(err)
-		s.auditSignIn(source, username, refusal.status, identity.ClassOf(err))
+		s.auditSignIn(r, source, username, refusal.status, identity.ClassOf(err))
 		writeErr(w, refusal)
 		return
 	}
@@ -128,7 +130,7 @@ func (s *Server) signInExternal(w http.ResponseWriter, r *http.Request, source, 
 		writeErr(w, err)
 		return
 	}
-	s.auditSignIn(source, user.Username, http.StatusOK, "")
+	s.auditSignIn(r, source, user.Username, http.StatusOK, "")
 	http.SetCookie(w, s.sessionCookie(r, token, int(s.cfg.SessionTTL.Seconds())))
 	plugin.WriteJSON(w, viewMe(user))
 }
@@ -185,21 +187,26 @@ func signInError(err error) *apiError {
 	return fail(http.StatusForbidden, plugin.CodeForbidden, rc, nil)
 }
 
-// Audit action of external sign-ins.
+// Audit action of sign-ins.
 const auditSignInAction = "auth.signin"
 
-// auditSignIn records an external sign-in: the source and, for a refused
-// one, the failure class — never what the user typed or the provider's
+// maxSignInName is the longest username a sign-in row keeps: the longest
+// valid username (store.ValidUsername). Refused sign-ins name anything.
+const maxSignInName = 64
+
+// auditSignIn records a sign-in: the source, the client address and, for
+// a refused one, the failure class — never the password or the provider's
 // tokens. username is what the user or the provider named; "" when the
 // sign-in failed before the provider named one.
-func (s *Server) auditSignIn(source, username string, status int, class string) {
-	detail := map[string]string{"source": source}
+func (s *Server) auditSignIn(r *http.Request, source, username string, status int, class string) {
+	detail := map[string]string{"source": source, "address": s.clientIP(r)}
 	if class != "" {
 		detail["reason"] = class
 	}
+	username = truncate(strings.TrimSpace(username), maxSignInName)
 	target := ""
 	if username != "" {
-		target = "user/" + strings.TrimSpace(username)
+		target = "user/" + username
 	}
 	s.writeAudit(store.AuditEntry{
 		Username: username,

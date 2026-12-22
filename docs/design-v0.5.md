@@ -481,9 +481,12 @@ provider outages or refusals by KubeBench's own policy such as no mapped
 group) and failed password-provider sign-ins count against the login
 limit (§3.5; callbacks per client IP, directory
 sign-ins per client IP and normalized login).
-Every external sign-in writes an audit row (`auth.signin`, target
-`user/<name>`, detail `{"source"}` or `{"source","reason":"<class>"}`), as
-does every mapping change (target `mapping/<group>`).
+Every sign-in, local or external, writes an audit row (`auth.signin`,
+target `user/<name>` with the name cut to 64 characters, detail
+`{"source","address"}` or `{"source","address","reason":"<class>"}`; a
+blocked login writes its `rate_limited` row once per window), as does
+every mapping change (target `mapping/<group>`) and every change of one's
+own password (`auth.password`, §3.5).
 
 ## 4. API changes (core)
 

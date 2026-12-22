@@ -2,12 +2,15 @@ package api
 
 import (
 	"errors"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"kubebench/internal/config"
+	"kubebench/internal/identity"
+	"kubebench/internal/logsafe"
 	"kubebench/internal/password"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -57,12 +60,16 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request, _ *call) {
 	}
 	key := newLimiterKey(s.clientIP(r), body.Username)
 	if err := s.throttled(w, key); err != nil {
+		if s.limiter.firstRefusal(key) {
+			s.localSignIn(r, body.Username, http.StatusTooManyRequests, identity.ClassRateLimited)
+		}
 		writeErr(w, err)
 		return
 	}
 	user, err := s.store.Authenticate(body.Username, body.Password)
 	if errors.Is(err, store.ErrNotFound) {
 		s.limiter.fail(key)
+		s.localSignIn(r, body.Username, http.StatusUnauthorized, identity.ClassInvalidCredentials)
 		writeErr(w, fail(http.StatusUnauthorized, plugin.CodeUnauthenticated, reasonInvalidCredentials, nil))
 		return
 	}
@@ -86,8 +93,22 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request, _ *call) {
 		writeErr(w, err)
 		return
 	}
+	s.localSignIn(r, user.Username, http.StatusOK, "")
 	http.SetCookie(w, s.sessionCookie(r, token, int(s.cfg.SessionTTL.Seconds())))
 	plugin.WriteJSON(w, viewMe(user))
+}
+
+// localSignIn audits and logs the outcome of a local sign-in, the
+// break-glass path when external sign-in is down: who, from where, and
+// the failure class of a refused one; never the password.
+func (s *Server) localSignIn(r *http.Request, username string, status int, class string) {
+	username = truncate(username, maxSignInName)
+	outcome := class
+	if outcome == "" {
+		outcome = "success"
+	}
+	log.Printf("[auth] local sign-in of %q from %s: %s", username, logsafe.Text(s.clientIP(r)), outcome)
+	s.auditSignIn(r, store.UserSourceLocal, username, status, class)
 }
 
 // throttled refuses an attempt for a key with too many recent failures.
@@ -140,6 +161,9 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, c 
 	// Guessing the current password is throttled like logins.
 	key := newLimiterKey(s.clientIP(r), c.user.Username)
 	if err := s.throttled(w, key); err != nil {
+		if s.limiter.firstRefusal(key) {
+			s.auditPassword(r, c.user.Username, http.StatusTooManyRequests, map[string]any{"reason": identity.ClassRateLimited})
+		}
 		writeErr(w, err)
 		return
 	}
@@ -150,6 +174,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, c 
 	}
 	if !ok {
 		s.limiter.fail(key)
+		s.auditPassword(r, c.user.Username, http.StatusForbidden, map[string]any{"reason": "wrong_password"})
 		writeErr(w, fail(http.StatusForbidden, plugin.CodeForbidden, reasonWrongPassword, nil))
 		return
 	}
@@ -158,11 +183,33 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, c 
 		return
 	}
 	s.limiter.reset(key)
-	if err := s.store.SetPassword(c.user.ID, body.NewPassword, false, c.token); err != nil {
+	ended, err := s.store.SetPassword(c.user.ID, body.NewPassword, false, c.token)
+	if err != nil {
 		writeErr(w, err)
 		return
 	}
+	detail := map[string]any{"sessionsEnded": ended}
+	if c.user.MustChangePassword {
+		detail["forced"] = true
+	}
+	s.auditPassword(r, c.user.Username, http.StatusOK, detail)
 	writeOK(w)
+}
+
+// Audit action of a user changing their own password.
+const auditPasswordAction = "auth.password"
+
+// auditPassword records a change of the caller's own password, or a
+// refused one: the outcome and the client address, never a password.
+func (s *Server) auditPassword(r *http.Request, username string, status int, detail map[string]any) {
+	detail["address"] = s.clientIP(r)
+	s.writeAudit(store.AuditEntry{
+		Username: username,
+		Action:   auditPasswordAction,
+		Target:   "user/" + username,
+		Status:   status,
+		Detail:   auditJSON(detail),
+	})
 }
 
 // sessionCookie builds the session cookie; maxAge < 0 deletes it.

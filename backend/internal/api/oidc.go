@@ -49,7 +49,7 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request, _ *call
 	login, authURL, err := s.ident.oidc.Start(r.Context(), base+oidcCallbackPath)
 	if err != nil {
 		log.Printf("[auth] OIDC sign-in cannot start: %v", err)
-		s.auditSignIn(store.UserSourceOIDC, "", http.StatusBadGateway, identity.ClassOf(err))
+		s.auditSignIn(r, store.UserSourceOIDC, "", http.StatusBadGateway, identity.ClassOf(err))
 		redirectSignInError(w, r, base, identity.ClassOf(err))
 		return
 	}
@@ -80,7 +80,9 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.secureRequest(r)})
 	key := newLimiterKey(s.clientIP(r), oidcCallbackKey)
 	if err := s.throttled(w, key); err != nil {
-		s.auditSignIn(store.UserSourceOIDC, "", http.StatusTooManyRequests, identity.ClassRateLimited)
+		if s.limiter.firstRefusal(key) {
+			s.auditSignIn(r, store.UserSourceOIDC, "", http.StatusTooManyRequests, identity.ClassRateLimited)
+		}
 		redirectSignInError(w, r, base, identity.ClassRateLimited)
 		return
 	}
@@ -89,7 +91,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 		if errors.Is(err, oidcauth.ErrVerification) {
 			s.limiter.fail(key)
 		}
-		s.auditSignIn(store.UserSourceOIDC, username, signInError(err).status, identity.ClassOf(err))
+		s.auditSignIn(r, store.UserSourceOIDC, username, signInError(err).status, identity.ClassOf(err))
 		redirectSignInError(w, r, base, identity.ClassOf(err))
 		return
 	}
@@ -100,7 +102,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request, _ *c
 		redirectSignInError(w, r, base, identity.ClassProviderError)
 		return
 	}
-	s.auditSignIn(store.UserSourceOIDC, user.Username, http.StatusOK, "")
+	s.auditSignIn(r, store.UserSourceOIDC, user.Username, http.StatusOK, "")
 	http.SetCookie(w, s.sessionCookie(r, token, int(s.cfg.SessionTTL.Seconds())))
 	http.Redirect(w, r, base+"/", http.StatusFound)
 }

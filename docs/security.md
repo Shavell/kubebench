@@ -203,6 +203,11 @@ Kubernetes impersonation headers naming them:
 Every write, exec and admin action is recorded by the router: time, user,
 cluster, action, target, HTTP status and a short detail, **including refused
 attempts**. Terminals are recorded once when they open (`exec.session`).
+Sign-ins (`auth.signin`, local and external) and changes of one's own
+password (`auth.password`, with the number of other sessions it ended) are
+recorded with the client address and the outcome; a login blocked by the
+rate limit writes one row per block, not one per attempt. Passwords are
+never recorded.
 Request bodies are never stored (they may contain passwords or Secret
 data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
 `0` keeps them). Admins read and filter the log in the Audit view or with
@@ -287,15 +292,16 @@ provider, and with `KUBEBENCH_LDAP_*` with their directory account
   users have no local password.
 - **Break-glass.** The last local admin cannot be deleted or demoted, so
   local sign-in keeps working when the provider is unavailable. Keep that
-  password in your secret store and use it only in emergencies (its
-  sign-ins are visible in the server log; external sign-ins are audited).
+  password in your secret store and use it only in emergencies. Every
+  sign-in, local or external, writes an audit row (`auth.signin`) with
+  the client address, and local sign-ins also write one server log line.
 - **Revocation.** There is no background sync: disabling a user at the
   provider stops new sign-ins, while open sessions last until they expire
   (`KUBEBENCH_SESSION_TTL`) unless the user tries to sign in again (a
   directory account found disabled loses its sessions then). Use a short
   TTL with external sign-in, or delete the user in Users to end their
   sessions at once.
-- **Audit and throttling.** Every external sign-in is audited
+- **Audit and throttling.** Every sign-in is audited
   (`auth.signin`, with the failure class of refused ones), as is every
   group mapping change; callbacks whose ID token fails verification
   (signature, issuer, audience, expiry or nonce) are throttled per client

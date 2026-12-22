@@ -20,6 +20,8 @@ those commits.
 
 - Impersonation: groups from identity providers can no longer use names reserved for KubeBench's role groups.
 - Helm: Reading release notes now needs the same permission as reading release values.
+- Audit: Local sign-ins and changes of one's own password are recorded with the
+  client address; sign-in log lines are written safely.
 
 ### Added
 

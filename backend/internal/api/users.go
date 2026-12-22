@@ -156,7 +156,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request, c *cal
 		if user.ID == c.user.ID {
 			keep = c.token
 		}
-		if err := s.store.SetPassword(user.ID, *body.Password, true, keep); err != nil {
+		if _, err := s.store.SetPassword(user.ID, *body.Password, true, keep); err != nil {
 			writeErr(w, err)
 			return
 		}

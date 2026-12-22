@@ -173,14 +173,14 @@ Unknown `/api` paths answer `404 not_found`.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
-| POST | `/api/auth/login` | public | `{"username","password","source"?}` | `{"id","username","role","mustChangePassword","source","displayName"}`; sets the cookie. 10 failed attempts per client IP and username in 15 min → `429`. `source` names a password provider (a directory, §3.6) of `GET /api/auth/methods`; empty or `local` signs in with a local account, which external users have not. A directory takes `user`, `DOMAIN\user` or a UPN; its attempts are counted per normalized login, and a refusal carries the reason code `auth.signin.<failure class>` |
+| POST | `/api/auth/login` | public | `{"username","password","source"?}` | `{"id","username","role","mustChangePassword","source","displayName"}`; sets the cookie. Every outcome is audited (`auth.signin`, with the client address); local sign-ins are also logged. 10 failed attempts per client IP and username in 15 min → `429`. `source` names a password provider (a directory, §3.6) of `GET /api/auth/methods`; empty or `local` signs in with a local account, which external users have not. A directory takes `user`, `DOMAIN\user` or a UPN; its attempts are counted per normalized login, and a refusal carries the reason code `auth.signin.<failure class>` |
 | GET | `/api/auth/methods` | public | — | `{"local":true,"providers":[{"source":"oidc","name","type":"redirect","loginUrl":"/api/auth/oidc/login"}]}` (§3.6); password providers have `"type":"password"` |
 | GET | `/api/auth/oidc/login` | public | — | `302` to the provider (authorization code flow with PKCE, state and nonce); sets the short-lived `kubebench_oidc_state` cookie, which holds the pending sign-in sealed by the server (nothing is kept server-side). `404` without OIDC |
 | GET | `/api/auth/oidc/callback` | public | `?code=&state=` (from the provider) | `302` to `<public URL>/` with the session cookie, or to `<public URL>/?signInError=<class>` when refused (`invalid_credentials`, `account_disabled`, `domain_not_allowed`, `no_matching_group`, `username_conflict`, `invalid_username`, `invalid_request`, `provider_error`, `rate_limited`). Callbacks whose ID token fails verification (signature, issuer, audience, expiry, nonce) count against the login limit per client IP; other refusals (a wrong state, a made-up code, a provider outage, `domain_not_allowed`, `no_matching_group`, `username_conflict`, `invalid_username`) do not; every outcome is audited (`auth.signin`) |
 | POST | `/api/auth/logout` | authed | — | `{"ok":true,"logoutUrl"?}`; `logoutUrl` (OIDC sessions, providers with RP-initiated logout) ends the provider's session and returns to KubeBench |
 | GET | `/api/auth/me` | authed | — | `{"id","username","role","mustChangePassword","source","displayName","lastSeenVersion"}` |
 | PATCH | `/api/auth/me` | authed | `{"lastSeenVersion":"0.8.2"}` (1–64 characters) | the `me` view |
-| POST | `/api/auth/password` | authed | `{"currentPassword","newPassword"}` | `{"ok":true}`; new password 8 characters to 72 bytes and different; a wrong current password is `403 forbidden` and throttled like logins; other sessions of the user end. External users (`source` other than `local`) get `400` |
+| POST | `/api/auth/password` | authed | `{"currentPassword","newPassword"}` | `{"ok":true}`; new password 8 characters to 72 bytes and different; a wrong current password is `403 forbidden` and throttled like logins; other sessions of the user end. Audited as `auth.password` (never the passwords) External users (`source` other than `local`) get `400` |
 | GET | `/api/info` | authed | — | server, session and active-cluster facts (below) |
 
 `GET /api/info` (§4.1) waits up to 3 s for a fresh cluster connection's
@@ -692,10 +692,14 @@ routes and the passthrough.
 
 The router writes one row per audited request: `action` is
 `"<METHOD> <route pattern>"` (for example `POST /api/deployments/scale`) or
-a named action (`exec.session`, `service.proxy`, `route.proxy`, `argocd.sync`; external
-sign-ins are `auth.signin` rows with `{"source"}` or
-`{"source","reason":"<failure class>"}`, written by the sign-in routes
-themselves), `target` is
+a named action (`exec.session`, `service.proxy`, `route.proxy`, `argocd.sync`;
+sign-ins, local and external, are `auth.signin` rows with
+`{"source","address"}` or `{"source","address","reason":"<failure class>"}`
+(`rate_limited` once per blocked login and window), and changes of one's
+own password are `auth.password` rows with
+`{"address","sessionsEnded","forced"?}` or
+`{"address","reason":"wrong_password"|"rate_limited"}`, written by those
+routes themselves), `target` is
 `<kind>/<namespace>/<name>`, `status` the HTTP status and `detail` a short
 JSON object or the refusal. On a cluster that impersonates its users,
 `impersonatedUser` and `impersonatedGroups` say whom the request was sent

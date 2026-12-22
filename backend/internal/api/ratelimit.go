@@ -34,6 +34,9 @@ func newLimiterKey(ip, username string) limiterKey {
 type failureWindow struct {
 	count int
 	start time.Time
+	// refusalNoted is set once a refusal of the blocked key was reported,
+	// so a flood of attempts during the block is audited once.
+	refusalNoted bool
 }
 
 type loginLimiter struct {
@@ -55,6 +58,19 @@ func (l *loginLimiter) blocked(key limiterKey) time.Duration {
 		return 0
 	}
 	return max(0, f.start.Add(loginWindow).Sub(l.now()))
+}
+
+// firstRefusal reports whether this is the first refused attempt of the
+// blocked key in its window: only that one is audited and logged.
+func (l *loginLimiter) firstRefusal(key limiterKey) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	f, ok := l.failures[key]
+	if !ok || f.refusalNoted {
+		return false
+	}
+	f.refusalNoted = true
+	return true
 }
 
 // fail records a failed attempt.

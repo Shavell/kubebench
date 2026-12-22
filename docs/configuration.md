@@ -289,8 +289,9 @@ deleted or demoted (external admins do not count), so a local admin can
 always sign in when the provider is down or misconfigured. Keep its
 password in your secret store.
 
-Every external sign-in is audited (`auth.signin`, with the failure class of
-a refused one), as is every mapping change. Callbacks whose ID token fails
+Every sign-in, local or external, is audited (`auth.signin`, with the
+client address and the failure class of a refused one), as is every
+mapping change. Callbacks whose ID token fails
 verification count against the login rate limit per client IP (a wrong
 state, a made-up code, a provider outage or a refusal by KubeBench's own
 policy, such as no mapped group, does not, so nobody can lock SSO for
