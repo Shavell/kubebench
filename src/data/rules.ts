@@ -77,11 +77,17 @@ export const MAX_IMPERSONATION_PREFIX = 64
 /**
  * What the server refuses in a prefix of the impersonation settings
  * (kube.ValidatePrefix): too long, white space or control characters, or
- * the system: prefix of the cluster's own users and groups; null when fine.
+ * the system: prefix of the cluster's own users and groups; for the group
+ * prefix (kube.ValidateGroupPrefix) also the kubebench:role: prefix of
+ * KubeBench's role groups. Null when fine.
  */
-export function impersonationPrefixProblem(value: string): 'tooLong' | 'space' | 'system' | null {
+export function impersonationPrefixProblem(
+  value: string,
+  group = false,
+): 'tooLong' | 'space' | 'system' | 'roleGroup' | null {
   if (new TextEncoder().encode(value).length > MAX_IMPERSONATION_PREFIX) return 'tooLong'
   if (/[\s\p{C}]/u.test(value)) return 'space'
   if (value.toLowerCase().startsWith('system:')) return 'system'
+  if (group && value.toLowerCase().startsWith('kubebench:role:')) return 'roleGroup'
   return null
 }

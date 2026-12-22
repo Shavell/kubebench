@@ -10,7 +10,7 @@ const PREFIX_FIELDS: readonly PrefixField[] = ['userPrefix', 'externalUserPrefix
 export function prefixProblems(settings: ClusterImpersonation): Partial<Record<PrefixField, string>> {
   const out: Partial<Record<PrefixField, string>> = {}
   for (const field of PREFIX_FIELDS) {
-    const problem = impersonationPrefixProblem(settings[field])
+    const problem = impersonationPrefixProblem(settings[field], field === 'groupPrefix')
     if (problem) out[field] = `impersonation.errors.${problem}`
   }
   return out

@@ -2739,7 +2739,8 @@ returns them to admins, with `userPrefix` `kubebench:` when never set):
 
 `PATCH` changes only the fields given; turning impersonation off keeps
 the prefixes. Prefixes are at most 64 bytes, without white space or
-control characters, and may not start with `system:` (`400`,
+control characters, and may not start with `system:`; `groupPrefix` may
+not start with `kubebench:role:` either (any case; `400`,
 `impersonation.invalid_prefix`). A change rebuilds the cluster's runtime
 (like any record change) and ends the live streams opened under the old
 settings (`impersonation.changed`). If another edit changes the settings
@@ -2758,7 +2759,10 @@ groups = `groupPrefix` + each group of an external user's last sign-in
 sorted, deduplicated, at most 256 (more are left out: RBAC only grants, so
 a missing group only takes permissions away). Groups that would start
 with `system:` (any case), are empty, longer than 256 bytes or not
-printable are left out; a user name that would start with `system:` is
+printable are left out, and so are external groups that would start with
+`kubebench:role:` (any case, `groupPrefix` included, whether or not
+`roleGroup` is on): those names belong to KubeBench's role groups, which
+the cluster's RBAC grants KubeBench's roles to; a user name that would start with `system:` is
 refused (`403 forbidden`, `impersonation.reserved_user`), so an identity
 provider's group or user can never become `system:masters` or a node or
 ServiceAccount identity. The API server adds `system:authenticated`.

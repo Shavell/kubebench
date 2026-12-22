@@ -285,7 +285,8 @@ of a user on the cluster is sent as that user (local users as
 `externalUserPrefix` + name with `groupPrefix` + each group; `roleGroup`
 adds `kubebench:role:<role>`, `sourceExtra` the extra field
 `kubebench.io/source`). Prefixes: at most 64 bytes, no white space, not
-starting with `system:` (`400`, `impersonation.invalid_prefix`). When the
+starting with `system:`, and for `groupPrefix` not with `kubebench:role:`
+(`400`, `impersonation.invalid_prefix`). When the
 stored credential may not impersonate a user, that user's requests answer
 `503 capability_unavailable` (`impersonation.not_permitted`); they are
 never sent with the credential.

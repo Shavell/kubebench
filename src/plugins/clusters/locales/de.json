@@ -182,7 +182,7 @@
     "externalUserPrefix": "Präfix für Single-Sign-on-Benutzer",
     "externalUserPrefixHelp": "Wird den Namen von OIDC- und LDAP-Benutzern vorangestellt; leer sendet den Namen so, wie der Identitätsanbieter ihn liefert.",
     "groupPrefix": "Präfix für Gruppen",
-    "groupPrefixHelp": "Wird den Gruppen von OIDC- und LDAP-Benutzern vorangestellt. Gruppen, die mit system: beginnen, werden nie gesendet.",
+    "groupPrefixHelp": "Wird den Gruppen von OIDC- und LDAP-Benutzern vorangestellt. Gruppen, die mit system: oder kubebench:role: beginnen, werden nie gesendet.",
     "roleGroup": "KubeBench-Rolle als Gruppe senden",
     "roleGroupHelp": "Fügt kubebench:role:viewer, kubebench:role:operator oder kubebench:role:admin hinzu, worauf sich RoleBindings beziehen können.",
     "sourceExtra": "Herkunft des Kontos senden",
@@ -194,7 +194,8 @@
     "errors": {
       "tooLong": "Höchstens {{max}} Bytes.",
       "space": "Keine Leer- oder Steuerzeichen.",
-      "system": "system: ist den eigenen Benutzern und Gruppen des Clusters vorbehalten."
+      "system": "system: ist den eigenen Benutzern und Gruppen des Clusters vorbehalten.",
+      "roleGroup": "kubebench:role: ist den Gruppen der KubeBench-Rollen vorbehalten."
     }
   }
 }

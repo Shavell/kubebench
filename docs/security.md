@@ -95,7 +95,11 @@ Kubernetes impersonation headers naming them:
   `kubebench:role:<viewer|operator|admin>` and the extra field
   `kubebench.io/source`. Names and groups starting with `system:` are
   never sent: a user is refused, a group left out. An identity provider
-  therefore cannot hand anyone `system:masters` through KubeBench.
+  therefore cannot hand anyone `system:masters` through KubeBench. Groups
+  starting with `kubebench:role:` (any case, group prefix included) are
+  reserved for KubeBench's role groups and never taken from an identity
+  provider, whether or not the role group is sent; the group prefix may
+  not start with `kubebench:role:` either.
 - **Two gates.** KubeBench's roles and the read-only flag are checked
   first, as always; then the cluster's RBAC decides for the user. Admins
   are impersonated too: bind `kubebench:role:admin` (or the admins' names)

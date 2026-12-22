@@ -23,6 +23,16 @@ describe('prefixProblems', () => {
     assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, groupPrefix: 'a b' }), { groupPrefix: 'impersonation.errors.space' })
   })
 
+  it('a group prefix of the role groups, in any case', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, groupPrefix: 'KubeBench:Role:' }), {
+      groupPrefix: 'impersonation.errors.roleGroup',
+    })
+  })
+
+  it('kubebench:role: as a user prefix', () => {
+    assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, userPrefix: 'kubebench:role:', externalUserPrefix: 'kubebench:role:' }), {})
+  })
+
   it('every prefix wrong', () => {
     assert.deepEqual(prefixProblems({ ...DEFAULT_IMPERSONATION, userPrefix: 'system:', externalUserPrefix: 'a\tb', groupPrefix: 'é'.repeat(33) }), {
       userPrefix: 'impersonation.errors.system',
