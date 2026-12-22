@@ -444,7 +444,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `nodeSelector` | `{}` | Node selector. |
 | `tolerations` | `[]` | Tolerations. |
 | `affinity` | `{}` | Affinity rules. |
-| `tls.existingSecret` | `""` | `kubernetes.io/tls` Secret the server serves HTTPS with (`KUBEBENCH_TLS_CERT`/`KEY`, probes over HTTPS); needed behind a passthrough Route. |
+| `tls.existingSecret` | `""` | `kubernetes.io/tls` Secret the server serves HTTPS with (`KUBEBENCH_TLS_CERT`/`KEY`, probes over HTTPS); needed behind a passthrough Route. A renewed Secret is picked up without a restart. |
 | `openshift.enabled` | `auto` | OpenShift mode: `auto` (the Route and SCC APIs exist at install time), `true` or `false` ([OpenShift](#openshift)). |
 | `openshift.requiredSCC` | `""` | SCC the pod is pinned to; empty = `restricted-v2`, or `restricted-v3` with `hostUsers: false`. |
 | `openshift.dns` | `openshift-dns`, `dns-default` pods, ports `[53, 5353]` | DNS rule of the NetworkPolicy in OpenShift mode (`namespaceSelector`, `podSelector`, `ports`). |

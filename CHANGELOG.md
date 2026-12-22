@@ -22,6 +22,10 @@ those commits.
 
 ### Fixed
 
+- Native TLS: A renewed certificate and key (cert-manager, the OpenShift
+  service CA, a renewal timer) are served without a restart; the files are
+  checked every 30 seconds, and the log warns from seven days before the
+  certificate's expiry.
 - Clusters: Removing or switching to a cluster now selects it by its ID, so a
   list opened before another administrator renamed clusters can no longer act
   on a different cluster.
