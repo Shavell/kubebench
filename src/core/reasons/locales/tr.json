@@ -188,6 +188,7 @@
     "chart_repo_required": "chart.repo eklenmiş bir depoyu belirtmeli",
     "chart_source": "chart, {repo, name}, {ref} veya {uploadId} seçeneklerinden tam olarak birini belirtmeli",
     "download_failed": "{{chart}} chart'ı indirilemedi: {{detail}}",
+    "downloads_busy": "Zaten {{count}} chart indirmesi sürüyor; birazdan yeniden deneyin",
     "invalid_chart": "{{chart}} geçerli bir chart değil: {{detail}}",
     "invalid_chart_name": "chart.name \"{{name}}\" bir chart adı değil",
     "invalid_chart_version": "chart.version \"{{version}}\" bir sürüm değil",

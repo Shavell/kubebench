@@ -49,6 +49,9 @@ those commits.
 
 - Helm: Uploaded charts are limited per user and in total (`409` beyond the
   limit), so uploads can no longer fill the disk that holds KubeBench's data.
+- Helm: Downloaded charts are removed once they are loaded, downloads are
+  limited in size (50 MiB) and number (4 at a time, `429` beyond that), and
+  chart archives left in the repository cache are removed at start.
 
 ### Fixed
 

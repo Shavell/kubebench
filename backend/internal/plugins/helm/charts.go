@@ -2,8 +2,12 @@ package helm
 
 import (
 	"io"
+	"log"
+	"net/http"
+	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
@@ -11,6 +15,7 @@ import (
 	"helm.sh/helm/v3/pkg/getter"
 	"helm.sh/helm/v3/pkg/registry"
 
+	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
 )
 
@@ -90,6 +95,22 @@ func (e *environment) loadChart(c ChartRef) (*chart.Chart, error) {
 		}
 		ref = c.Repo + "/" + c.Name
 	}
+	select {
+	case e.downloads <- struct{}{}:
+		defer func() { <-e.downloads }()
+	case <-time.After(downloadWait):
+		return nil, &requestError{http.StatusTooManyRequests, plugin.CodeRateLimited, reasonDownloadsBusy, reason.Params{"count": maxDownloads}}
+	}
+	// The archive is only needed until it is loaded.
+	dir, err := os.MkdirTemp(e.tmp, "chart-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Printf("[helm] %v", err)
+		}
+	}()
 	dl := downloader.ChartDownloader{
 		Out:              io.Discard,
 		Verify:           downloader.VerifyNever,
@@ -101,7 +122,7 @@ func (e *environment) loadChart(c ChartRef) (*chart.Chart, error) {
 	if registry.IsOCI(ref) {
 		dl.Options = append(dl.Options, getter.WithRegistryClient(e.registry))
 	}
-	path, _, err := dl.DownloadTo(ref, c.Version, e.settings.RepositoryCache)
+	path, _, err := dl.DownloadTo(ref, c.Version, dir)
 	if err != nil {
 		return nil, badRequest(reasonDownload, reason.Params{"chart": describeRef(c), "detail": err.Error()})
 	}

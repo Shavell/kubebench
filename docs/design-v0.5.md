@@ -1426,6 +1426,15 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
 - The OCI registry client is HTTPS only: Helm's default transport would
   fall back to plain HTTP when a host answers HTTPS with HTTP, and then
   stay on HTTP for every later pull of the shared client.
+- Chart downloads go to a temporary directory under the plugin's `tmp/`
+  that is removed once the chart is loaded (on every path; `tmp/` is
+  emptied at start, and archives that older versions left in the
+  repository cache are removed then, the indexes stay). At most 4 run at a
+  time; one that finds no slot within 30 s is a `429 rate_limited`
+  (`helm.downloads_busy`). Repository and registry responses (indexes,
+  charts, OCI manifests and blobs) are capped at 50 MiB: the HTTP getters
+  through Helm's response size limit, the OCI registry client through its
+  own transport, as Helm's OCI getter ignores that limit.
 - `GET /repos` → `[{name,url,authenticated,chartCount,updated,error?}]`:
   credentials are never returned and never audited; a URL with userinfo is
   refused (`400`). Adding downloads the index first (bad URL or

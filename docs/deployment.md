@@ -622,6 +622,16 @@ uploads and external plugins. The database holds stored kubeconfigs in
 plain text; keep backups as protected as the clusters themselves. Stop
 KubeBench for a consistent copy.
 
+**Size of the data volume.** The database and the files of the Helm plugin
+share the data directory, and KubeBench cannot sign anyone in or record
+audit rows once it is full. The Helm plugin bounds what it keeps: unexpired
+chart uploads to 200 MiB (100 MiB per user), and chart downloads to 4 at a
+time of at most 50 MiB each, removed once loaded; repository indexes stay
+in the cache until the repository is removed. The default 1Gi volume
+leaves room for these and a database of several hundred MiB; grow it
+(`persistence.size`) for large audit logs, many repositories, or backups
+written to the same volume.
+
 **VM** (packages, installer):
 
 ```bash

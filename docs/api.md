@@ -545,7 +545,11 @@ Plugin routes live under `/api/plugins/<id>/`. A disabled plugin answers
 
 ### Helm — `/api/plugins/helm` (§7.4)
 
-Available when the credential can list the Helm release Secrets.
+Available when the credential can list the Helm release Secrets. Routes
+that download a chart (install, upgrade, `/charts/values`,
+`/charts/oci/values`) run at most 4 downloads at a time and answer
+`429 rate_limited` when no slot frees up within 30 s; a download larger
+than 50 MiB fails with `400`.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|

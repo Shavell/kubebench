@@ -188,6 +188,7 @@
     "chart_repo_required": "chart.repo muss ein hinzugefügtes Repository nennen",
     "chart_source": "chart muss genau eines von {repo, name}, {ref} oder {uploadId} nennen",
     "download_failed": "Das Chart {{chart}} konnte nicht heruntergeladen werden: {{detail}}",
+    "downloads_busy": "Es laufen bereits {{count}} Chart-Downloads; versuchen Sie es gleich noch einmal",
     "invalid_chart": "Das Chart {{chart}} ist kein gültiges Chart: {{detail}}",
     "invalid_chart_name": "chart.name \"{{name}}\" ist kein Chartname",
     "invalid_chart_version": "chart.version \"{{version}}\" ist keine Version",
