@@ -20,7 +20,8 @@
     "unavailable": "Nicht verfügbar",
     "loadFailed": "Laden fehlgeschlagen",
     "core": "Kern",
-    "conflict": "ID-Konflikt"
+    "conflict": "ID-Konflikt",
+    "renderFailed": "Darstellungsfehler"
   },
   "toggle": {
     "enabled": "{{name}} ist für alle aktiviert.",
@@ -50,6 +51,8 @@
     "loadedYes": "Ja",
     "loadedNo": "Nein",
     "loadError": "Ladefehler",
+    "renderError": "Darstellungsfehler",
+    "renderErrorHint": "{{contribution}} ist in diesem Fenster mit einem Fehler abgebrochen: {{message}}. Das Plug-in bleibt aktiviert; deaktivieren Sie es, wenn das wieder vorkommt.",
     "conflict": "Konflikt",
     "conflictHint": "Ein externes Plug-in im Plug-in-Verzeichnis verwendet diese ID ({{entry}}). Es wird nie geladen: Geben Sie ihm eine eigene ID, in seinem Manifest und in seinem Verzeichnisnamen."
   },

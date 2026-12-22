@@ -3,6 +3,7 @@ import {
   serverEntryFor,
   usePluginStatusStore,
   type PluginLoadError,
+  type PluginRenderError,
   type ResolvedPluginStatus,
 } from '@/core/plugin/pluginStatusStore'
 import { registry } from '@/core/plugin/registry'
@@ -34,6 +35,8 @@ export interface Extension {
   conflict?: ServerPlugin
   status: ResolvedPluginStatus
   loadError?: PluginLoadError
+  /** A contribution that threw while rendering in this window; the plugin stays active. */
+  renderError?: PluginRenderError
 }
 
 const GROUP_ORDER: Record<ExtensionGroup, number> = { core: 0, builtin: 1, external: 2 }
@@ -70,6 +73,7 @@ export function useExtensions(): Extension[] {
       conflict: entry !== server ? entry : undefined,
       status: resolvePluginStatus(id, manifest, source, state),
       loadError: state.externalErrors[id],
+      renderError: state.renderErrors[id],
     }
   })
   return extensions.sort(

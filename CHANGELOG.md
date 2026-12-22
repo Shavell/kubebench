@@ -25,6 +25,12 @@ those commits.
 - API: `DELETE /api/clusters?name=` and `POST /api/clusters/activate?name=` are
   deprecated and will be removed in v0.14; use `DELETE /api/clusters/{id}` and
   `activate?id=`. Responses carry `Deprecation: true`.
+### Fixed
+
+- A plugin view, tab, panel, status bar item or settings section that fails
+  while rendering now shows the error in its own area with Retry instead of
+  blanking the whole workbench; Extensions marks the plugin so an
+  administrator can turn it off.
 
 ### Fixed
 

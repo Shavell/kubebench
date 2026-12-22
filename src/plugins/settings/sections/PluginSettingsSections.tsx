@@ -1,3 +1,4 @@
+import { PluginBoundary } from '@/core/plugin/PluginBoundary'
 import { registry } from '@/core/plugin/registry'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
 import { useManifestText } from '@/i18n'
@@ -16,7 +17,9 @@ export function PluginSettingsSections() {
     const Body = section.component
     return (
       <SettingsSection key={`${section.pluginId}/${section.id}`} title={manifestText(section.pluginId, section.title)}>
-        <Body />
+        <PluginBoundary pluginId={section.pluginId} kind="settingsSection" contributionId={section.id}>
+          <Body />
+        </PluginBoundary>
       </SettingsSection>
     )
   })

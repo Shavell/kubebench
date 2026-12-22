@@ -1,6 +1,7 @@
 import { deniedReason, usePermissions } from '@/core/permissions'
 import { useManifestText } from '@/i18n'
 import { Button } from '@/shared/Button'
+import { PluginBoundary } from './PluginBoundary'
 import { registry } from './registry'
 import type { ResourceRef } from './types'
 import { useRegistryRevision } from './useRegistry'
@@ -29,7 +30,11 @@ export function ResourceActionButtons({ resource }: { resource: ResourceRef }) {
         onClick={() => action.run(resource)}
       >
         {text(action.pluginId, action.title)}
-        {ActionBadge && <ActionBadge resource={resource} />}
+        {ActionBadge && (
+          <PluginBoundary pluginId={action.pluginId} kind="resourceBadge" contributionId={action.id} fallback={() => null}>
+            <ActionBadge resource={resource} />
+          </PluginBoundary>
+        )}
       </Button>
     )
   })

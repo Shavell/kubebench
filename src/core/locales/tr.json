@@ -152,6 +152,14 @@
     "notKubeBench": "Sunucu /api/info isteğine bir KubeBench oturumuyla yanıt vermedi. Onun yerine bir proxy ya da başka bir uygulama yanıt veriyor olabilir.",
     "retry": "Tekrar dene"
   },
+  "workbenchFailed": {
+    "title": "Çalışma alanı bir hatayla durdu",
+    "hint": "Yeniden deneyin. Hata sürerse sayfayı yeniden yükleyin ve tarayıcı konsolunu kontrol edin.",
+    "hintExternal": "Dış eklentiler etkin. Hataya bunlardan biri neden oluyorsa Extensions görünümünü açıp onu kapatın ya da tüm dış eklentileri kapatın.",
+    "retry": "Yeniden dene",
+    "openExtensions": "Extensions görünümünü aç",
+    "turnOffExternal": "Dış eklentileri kapat"
+  },
   "password": {
     "current": "Mevcut parola",
     "new": "Yeni parola",
@@ -305,6 +313,19 @@
       "timeout": "Betiğin yüklenmesi {{detail}} saniye içinde tamamlanmadı.",
       "threw": "Betik hata verdi: {{detail}}",
       "notRegistered": "Betik çalıştı ancak KubeBench.registerPlugin() çağrılmadı."
+    },
+    "render": {
+      "title": "Eklenti hatayla durdu: {{name}}",
+      "hint": "Çalışma alanının bu bölümü {{name}} eklentisinden geliyor. Geri kalan her şey çalışmaya devam ediyor: yeniden deneyin ya da eklentiyi Extensions görünümünde kapatın.",
+      "itemHint": "Eklenti hatayla durdu: {{name}} ({{message}}). Yeniden denemek için tıklayın.",
+      "contribution": {
+        "sidebar": "Kenar çubuğu görünümü \"{{id}}\"",
+        "tab": "Düzenleyici sekmesi \"{{id}}\"",
+        "panel": "Panel sekmesi \"{{id}}\"",
+        "statusBarItem": "Durum çubuğu öğesi \"{{id}}\"",
+        "settingsSection": "Ayarlar bölümü \"{{id}}\"",
+        "resourceBadge": "Kaynak eylemi rozeti \"{{id}}\""
+      }
     }
   },
   "errors": {

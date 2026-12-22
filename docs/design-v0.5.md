@@ -974,6 +974,16 @@ interface SettingsSectionContribution { id: string; title: string; component: Co
     area; tabs there stay mounted while inactive.
   - External plugins register only under the id of an enabled external
     plugin whose script is loading, and never as `core`.
+  - Every rendered contribution (sidebar view, tab renderer, panel tab,
+    status bar item, settings section, resource action badge) is wrapped
+    in `PluginBoundary` (`core/plugin/PluginBoundary.tsx`): a render error
+    shows a localized fallback with Retry in that area only (a new tab or
+    view id resets it) and is recorded in `pluginStatusStore.renderErrors`,
+    which Extensions shows as a warning without making the plugin
+    unavailable. `registry.tabRenderer(kind)` returns the renderer with
+    its plugin id. The workbench itself sits in `WorkbenchBoundary`, whose
+    error screen opens Extensions or, for admins, turns off every enabled
+    external plugin (`PUT /api/plugins/{id}`).
   - `CommandContribution.keybinding` (e.g. `"Ctrl+,"`, `"Alt+N"`, `"?"`;
     Ctrl is Cmd on macOS) binds a global shortcut, shown in the palette and
     in the shortcuts list (`?`, Settings); never inside terminals, plain

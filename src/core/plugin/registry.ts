@@ -94,10 +94,11 @@ class PluginRegistry {
     return this.isActive(pluginId) ? this.get(pluginId)?.sidebar : undefined
   }
 
-  tabRenderer(kind: string): ComponentType<{ tab: TabDescriptor }> | undefined {
+  /** The component that renders tabs of `kind`, and the plugin it comes from. */
+  tabRenderer(kind: string): { pluginId: string; component: ComponentType<{ tab: TabDescriptor }> } | undefined {
     for (const plugin of this.active()) {
       const renderer = plugin.tabRenderers?.find((r) => r.kind === kind)
-      if (renderer) return renderer.component
+      if (renderer) return { pluginId: plugin.id, component: renderer.component }
     }
     return undefined
   }

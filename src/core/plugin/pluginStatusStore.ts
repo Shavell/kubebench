@@ -15,6 +15,18 @@ export interface PluginLoadError {
 }
 
 /**
+ * A contribution of a plugin that threw while rendering in this window. It
+ * only marks the plugin in Extensions: unlike a load error it does not make
+ * the plugin unavailable, so its other contributions keep working.
+ */
+export interface PluginRenderError {
+  /** Which contribution failed, e.g. `statusBarItem:clock` (see describeContribution below). */
+  contribution: string
+  /** The message of the thrown error. */
+  message: string
+}
+
+/**
  * Enable/disable choices and availability of plugins (design §6.4), loaded
  * from GET /api/plugins at boot. The registry reads it to decide which
  * contributions the shell shows; the Extensions view edits it.
@@ -32,10 +44,13 @@ interface PluginStatusState {
   settings: Record<string, { enabled: boolean }>
   /** External plugin id → why its script failed to load or register. */
   externalErrors: Record<string, PluginLoadError>
+  /** Plugin id → the last contribution of it that failed to render (see PluginBoundary). */
+  renderErrors: Record<string, PluginRenderError>
 
   load: (provider: PluginsProvider, options: { assumeAvailable: boolean }) => Promise<void>
   setEnabled: (provider: PluginsProvider, id: string, enabled: boolean) => Promise<void>
   setExternalError: (id: string, error: PluginLoadError | null) => void
+  setRenderError: (id: string, error: PluginRenderError | null) => void
 }
 
 export const usePluginStatusStore = create<PluginStatusState>((set) => ({
@@ -45,6 +60,7 @@ export const usePluginStatusStore = create<PluginStatusState>((set) => ({
   serverPlugins: {},
   settings: {},
   externalErrors: {},
+  renderErrors: {},
 
   load: async (provider, { assumeAvailable }) => {
     try {
@@ -65,6 +81,8 @@ export const usePluginStatusStore = create<PluginStatusState>((set) => ({
     await provider.setPluginEnabled(id, enabled)
     set((s) => ({
       settings: { ...s.settings, [id]: { enabled } },
+      // Turned off or on again: what failed before says nothing about the next render.
+      renderErrors: withoutKey(s.renderErrors, id),
       serverPlugins: s.serverPlugins[id]
         ? { ...s.serverPlugins, [id]: { ...s.serverPlugins[id], enabled } }
         : s.serverPlugins,
@@ -78,7 +96,22 @@ export const usePluginStatusStore = create<PluginStatusState>((set) => ({
       else delete externalErrors[id]
       return { externalErrors }
     }),
+
+  setRenderError: (id, error) =>
+    set((s) => {
+      if (!error) return s.renderErrors[id] ? { renderErrors: withoutKey(s.renderErrors, id) } : s
+      const current = s.renderErrors[id]
+      if (current?.contribution === error.contribution && current.message === error.message) return s
+      return { renderErrors: { ...s.renderErrors, [id]: error } }
+    }),
 }))
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record
+  const copy = { ...record }
+  delete copy[key]
+  return copy
+}
 
 export interface ResolvedPluginStatus {
   enabled: boolean
@@ -105,6 +138,12 @@ function statusReason(status: PluginAvailability): string {
 /** Translated explanation of an external plugin load failure. */
 export function describeLoadError(error: PluginLoadError): string {
   return t(`plugins.load.${error.reason}`, { detail: error.detail ?? '' })
+}
+
+/** Names a failed contribution (`statusBarItem:clock` → Status bar item "clock"), translated. */
+export function describeContribution(contribution: string): string {
+  const [kind, ...rest] = contribution.split(':')
+  return t(`plugins.render.contribution.${kind}`, { id: rest.join(':'), defaultValue: contribution })
 }
 
 /**

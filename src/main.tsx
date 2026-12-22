@@ -10,4 +10,9 @@ import { registry } from '@/core/plugin/registry'
 import { adminPlugins, allPlugins } from '@/plugins'
 
 allPlugins.forEach((plugin) => registry.register(plugin))
-void startApp(createRoot(document.getElementById('root')!), { adminPlugins })
+// Logging only: plugin boundaries and the workbench boundary decide what is shown.
+const root = createRoot(document.getElementById('root')!, {
+  onCaughtError: (error, info) => console.error('KubeBench: a view failed to render', error, info.componentStack),
+  onUncaughtError: (error, info) => console.error('KubeBench: rendering failed', error, info.componentStack),
+})
+void startApp(root, { adminPlugins })

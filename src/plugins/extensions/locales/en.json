@@ -20,7 +20,8 @@
     "unavailable": "Unavailable",
     "loadFailed": "Load failed",
     "core": "Core",
-    "conflict": "Id conflict"
+    "conflict": "Id conflict",
+    "renderFailed": "Render error"
   },
   "toggle": {
     "enabled": "{{name}} is enabled for everyone.",
@@ -50,6 +51,8 @@
     "loadedYes": "Yes",
     "loadedNo": "No",
     "loadError": "Load error",
+    "renderError": "Render error",
+    "renderErrorHint": "{{contribution}} stopped with an error in this window: {{message}}. The plugin stays enabled; turn it off if this keeps happening.",
     "conflict": "Conflict",
     "conflictHint": "An external plugin in the plugins directory uses this id ({{entry}}). It is never loaded: give it an id of its own, in its manifest and its directory name."
   },

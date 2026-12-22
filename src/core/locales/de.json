@@ -152,6 +152,14 @@
     "notKubeBench": "Der Server hat /api/info nicht mit einer KubeBench-Sitzung beantwortet. Möglicherweise antwortet ein Proxy oder eine andere Anwendung an seiner Stelle.",
     "retry": "Erneut versuchen"
   },
+  "workbenchFailed": {
+    "title": "Die Arbeitsumgebung ist mit einem Fehler abgebrochen",
+    "hint": "Versuchen Sie es erneut. Wenn der Fehler bestehen bleibt, laden Sie die Seite neu und prüfen Sie die Browserkonsole.",
+    "hintExternal": "Externe Plug-ins sind aktiviert. Wenn eines davon die Ursache ist, öffnen Sie Extensions und deaktivieren Sie es, oder deaktivieren Sie alle externen Plug-ins.",
+    "retry": "Erneut versuchen",
+    "openExtensions": "Extensions öffnen",
+    "turnOffExternal": "Externe Plug-ins deaktivieren"
+  },
   "password": {
     "current": "Aktuelles Kennwort",
     "new": "Neues Kennwort",
@@ -305,6 +313,19 @@
       "timeout": "Sein Skript wurde nicht innerhalb von {{detail}} Sekunden fertig geladen.",
       "threw": "Sein Skript ist fehlgeschlagen: {{detail}}",
       "notRegistered": "Sein Skript wurde ausgeführt, hat aber KubeBench.registerPlugin() nicht aufgerufen."
+    },
+    "render": {
+      "title": "{{name}} ist mit einem Fehler abgebrochen",
+      "hint": "Dieser Teil der Arbeitsumgebung stammt aus dem Plug-in {{name}}. Alles andere funktioniert weiter: Versuchen Sie es erneut oder deaktivieren Sie das Plug-in unter Extensions.",
+      "itemHint": "{{name}} ist mit einem Fehler abgebrochen: {{message}}. Klicken Sie, um es erneut zu versuchen.",
+      "contribution": {
+        "sidebar": "Seitenleistenansicht „{{id}}“",
+        "tab": "Editor-Tab „{{id}}“",
+        "panel": "Panel-Tab „{{id}}“",
+        "statusBarItem": "Statusleisteneintrag „{{id}}“",
+        "settingsSection": "Einstellungsabschnitt „{{id}}“",
+        "resourceBadge": "Badge der Ressourcenaktion „{{id}}“"
+      }
     }
   },
   "errors": {

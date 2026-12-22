@@ -152,6 +152,14 @@
     "notKubeBench": "The server did not answer /api/info with a KubeBench session. A proxy or another application may be answering in its place.",
     "retry": "Try again"
   },
+  "workbenchFailed": {
+    "title": "The workbench stopped with an error",
+    "hint": "Try again. If it keeps failing, reload the page and check the browser console.",
+    "hintExternal": "External plugins are enabled. If one of them causes this, open Extensions and turn it off, or turn off all external plugins.",
+    "retry": "Try again",
+    "openExtensions": "Open Extensions",
+    "turnOffExternal": "Turn off external plugins"
+  },
   "password": {
     "current": "Current password",
     "new": "New password",
@@ -305,6 +313,19 @@
       "timeout": "Its script did not finish loading within {{detail}} seconds.",
       "threw": "Its script failed: {{detail}}",
       "notRegistered": "Its script ran but did not call KubeBench.registerPlugin()."
+    },
+    "render": {
+      "title": "{{name}} stopped with an error",
+      "hint": "This part of the workbench comes from the plugin {{name}}. Everything else keeps working: retry, or turn the plugin off in Extensions.",
+      "itemHint": "{{name}} stopped with an error: {{message}}. Click to retry.",
+      "contribution": {
+        "sidebar": "Side bar view \"{{id}}\"",
+        "tab": "Editor tab \"{{id}}\"",
+        "panel": "Panel tab \"{{id}}\"",
+        "statusBarItem": "Status bar item \"{{id}}\"",
+        "settingsSection": "Settings section \"{{id}}\"",
+        "resourceBadge": "Badge of the resource action \"{{id}}\""
+      }
     }
   },
   "errors": {
