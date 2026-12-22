@@ -56,6 +56,13 @@ jobs:
         run: npm run i18n:check
       - name: Unit tests
         run: npm test
+      # The end-to-end suite needs real clusters and runs outside CI; its
+      # own self-tests and types need neither. e2e/ is not part of `tsc -b`
+      # because the image build does not copy it.
+      - name: Type-check the end-to-end suite
+        run: npx tsc --noEmit -p e2e/tsconfig.json
+      - name: End-to-end self-tests
+        run: node --test e2e/safety.test.mjs
 
   backend:
     name: backend

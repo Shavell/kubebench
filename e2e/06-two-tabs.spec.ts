@@ -39,11 +39,13 @@ test('two tabs: a scale made in a tab that shows cluster A must not change clust
       await tab1.getByText('Scale up (1 → 2)').click()
       return response
     }
-    // Opening the menu asks for the actions' permissions on cluster A: the stale tab is told before anything is sent.
-    const asked = tab1.waitForResponse((r) => new URL(r.url()).pathname === '/api/access/review')
-    await tab1.getByRole('row', { name: new RegExp(second.deployment) }).click({ button: 'right' })
-    expect((await asked).status()).toBe(409)
+    // The stale tab is told before anything is sent: by its next request on cluster A, either a
+    // background permission check or the one the row menu makes. Whichever comes first, the notice
+    // covers the page, so the right-click may not get through.
     const notice = tab1.getByRole('alertdialog')
+    if (!(await notice.isVisible())) {
+      await tab1.getByRole('row', { name: new RegExp(second.deployment) }).click({ button: 'right', timeout: 5_000 }).catch(() => {})
+    }
     await expect(notice).toContainText(`The active cluster was changed in another window to ${second.name}.`)
     await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible()
     await expect(clusterItem(tab1, s.clusterName)).toBeVisible()
