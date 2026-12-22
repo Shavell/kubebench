@@ -65,9 +65,9 @@ function OpenPalette() {
       openShell: (target) => {
         if (!showInPanel('pod-exec', { ...target })) notify.info(tp('palette.kubectl.noPanel'))
       },
-      switchCluster: (name) => {
+      switchCluster: ({ id, name }) => {
         notify.info(tp('statusBar.cluster.switching', { name }))
-        providers.inventory.activateCluster(name).then(
+        providers.inventory.activateCluster(id).then(
           () => window.location.reload(),
           (err: unknown) => notify.error(err),
         )

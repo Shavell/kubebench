@@ -7,6 +7,7 @@ interface Call {
   method: string
   path: string
   body?: unknown
+  params?: unknown
 }
 
 interface ApiState {
@@ -27,14 +28,16 @@ export async function apiGet(path) {
   if (state.getError) throw state.getError
   return state.getResult
 }
-export async function apiPost(path, body) {
-  state.calls.push({ method: 'POST', path, body })
+export async function apiPost(path, body, params) {
+  state.calls.push({ method: 'POST', path, body, params })
   if (state.postError) throw state.postError
   return { ok: true }
 }
 export async function apiPut() {}
 export async function apiPatch() {}
-export async function apiDelete() {}
+export async function apiDelete(path, params) {
+  state.calls.push({ method: 'DELETE', path, params })
+}
 `)
 
 registerHooks({
@@ -63,6 +66,8 @@ interface InventoryLike {
     impersonation?: ClusterImpersonation
   }): Promise<void>
   listClusters(): Promise<{ impersonation?: ClusterImpersonation }[]>
+  removeCluster(id: number): Promise<void>
+  activateCluster(id: number): Promise<void>
 }
 
 const adminModule = './admin.ts'
@@ -99,6 +104,7 @@ describe('live inventory addCluster', () => {
     const call = state.calls[0]
     assert.equal(call.method, 'POST')
     assert.equal(call.path, '/clusters')
+    assert.equal(call.params, undefined)
     assert.deepEqual(JSON.parse(JSON.stringify(call.body)), {
       name: 'prod',
       path: '/etc/kubebench/prod.kubeconfig',
@@ -148,5 +154,21 @@ describe('live inventory addCluster', () => {
     const denied = new Error('forbidden')
     state.getError = denied
     await assert.rejects(inventory.listClusters(), (err) => err === denied)
+  })
+})
+
+describe('live inventory selects clusters by ID', () => {
+  beforeEach(() => {
+    state.calls.length = 0
+  })
+
+  it('removes a cluster by its ID, never by name', async () => {
+    await createApiInventory().removeCluster(7)
+    assert.deepEqual(state.calls, [{ method: 'DELETE', path: '/clusters/7', params: undefined }])
+  })
+
+  it('activates a cluster by its ID', async () => {
+    await createApiInventory().activateCluster(7)
+    assert.deepEqual(state.calls, [{ method: 'POST', path: '/clusters/activate', body: undefined, params: { id: 7 } }])
   })
 })

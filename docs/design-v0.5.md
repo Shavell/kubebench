@@ -584,6 +584,11 @@ is gone or the page started without one. Neither action replays a mutation.
   `"cloudAuth"`, `"cloudCredentials"`).
 - `GET /api/clusters` entries also carry `"allowedNamespaces"` (§7.16, `[]` when unset).
 - `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?, "impersonation"?}` (§7.12, §7.16, §7.20); `POST` takes `impersonation` too, and `GET` returns it to admins.
+- `DELETE /api/clusters/{id}` (admin) and `POST /api/clusters/activate?id=`
+  select the cluster by its ID: a name can move to another cluster while a
+  list is open (rename), so an ID that is gone is `404`, never resolved by
+  name. The v0.4 forms by name (`DELETE /api/clusters?name=`,
+  `activate?name=`) are deprecated and removed in v0.14.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`

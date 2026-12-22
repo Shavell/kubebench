@@ -52,6 +52,7 @@ export function useKubectlData(
     objects: objectList.data,
     clusters:
       clusters.data?.map((c) => ({
+        id: c.id,
         name: c.name,
         active: c.active,
         disabledReason: c.error ? labels.broken : c.source === 'address' ? labels.bookmark : undefined,

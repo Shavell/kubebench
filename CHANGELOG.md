@@ -16,6 +16,22 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- API: `DELETE /api/clusters/{id}` removes a cluster by its ID.
+
+### Fixed
+
+- Clusters: Removing or switching to a cluster now selects it by its ID, so a
+  list opened before another administrator renamed clusters can no longer act
+  on a different cluster.
+
+### Deprecated
+
+- API: `DELETE /api/clusters?name=` and `POST /api/clusters/activate?name=` are
+  deprecated and will be removed in v0.14; use `DELETE /api/clusters/{id}` and
+  `activate?id=`. Responses carry `Deprecation: true`.
+
 ## [0.11.0] - 2026-12-22
 
 ### Security

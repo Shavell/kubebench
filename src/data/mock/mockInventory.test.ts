@@ -74,8 +74,11 @@ interface InventoryLike {
     impersonation?: ClusterImpersonation
   }): Promise<void>
   listClusters(): Promise<
-    { name: string; origin?: string; impersonation?: ClusterImpersonation }[]
+    { id: number; name: string; active: boolean; origin?: string; impersonation?: ClusterImpersonation }[]
   >
+  updateCluster(id: number, update: { name?: string }): Promise<void>
+  removeCluster(id: number): Promise<void>
+  activateCluster(id: number): Promise<void>
 }
 
 const mockModule = './mockInventory.ts'
@@ -169,5 +172,38 @@ describe('mock inventory addCluster impersonation', () => {
     )
     const names = (await inventory.listClusters()).map((c) => c.name)
     assert.equal(names.includes('bad'), false)
+  })
+})
+
+describe('mock inventory selects clusters by ID', () => {
+  beforeEach(() => {
+    storage.clear()
+  })
+
+  it('removes the row it was given after two clusters swapped names', async () => {
+    const inventory = createMockInventory()
+    await inventory.addCluster({ name: 'a', content: 'apiVersion: v1' })
+    await inventory.addCluster({ name: 'b', content: 'apiVersion: v1' })
+    const byName = async (name: string) => (await inventory.listClusters()).find((c) => c.name === name)!
+    const a = await byName('a')
+    const b = await byName('b')
+    await inventory.updateCluster(a.id, { name: 'swap' })
+    await inventory.updateCluster(b.id, { name: 'a' })
+    await inventory.updateCluster(a.id, { name: 'b' })
+
+    await inventory.removeCluster(a.id)
+    const left = await inventory.listClusters()
+    assert.equal(left.some((c) => c.id === a.id), false)
+    assert.equal(left.find((c) => c.id === b.id)?.name, 'a')
+    await assert.rejects(inventory.removeCluster(a.id), (err: unknown) => (err as { status?: number }).status === 404)
+  })
+
+  it('activates by ID and refuses a missing ID', async () => {
+    const inventory = createMockInventory()
+    await inventory.addCluster({ name: 'target', content: 'apiVersion: v1' })
+    const target = (await inventory.listClusters()).find((c) => c.name === 'target')!
+    await inventory.activateCluster(target.id)
+    assert.equal((await inventory.listClusters()).find((c) => c.active)?.id, target.id)
+    await assert.rejects(inventory.activateCluster(9999), (err: unknown) => (err as { status?: number }).status === 404)
   })
 })

@@ -49,7 +49,7 @@ export async function shot(page: Page, name: string): Promise<void> {
 export async function primaryAdmin(browser: Browser, s: State) {
   const signed = await session(browser, { username: 'admin', password: s.adminPassword })
   if (s.second) {
-    const response = await signed.page.request.post('/api/clusters/activate?name=' + encodeURIComponent(s.clusterName))
+    const response = await signed.page.request.post(`/api/clusters/activate?id=${s.clusterId}`)
     expect(response.ok()).toBe(true)
     await signed.page.reload()
   }

@@ -400,7 +400,7 @@ export async function teardown(): Promise<void> {
         await step('delete second cluster', async () => {
           const cluster = await managedCluster(kb, second.id, second.server)
           if (cluster.name !== second.name) throw new TargetError(`KubeBench cluster ${second.id} is no longer ${second.name}`)
-          await kb.send('DELETE', `/api/clusters?name=${encodeURIComponent(second.name)}`)
+          await kb.send('DELETE', `/api/clusters/${second.id}`)
         })
       }
       if (s.clusterId) {

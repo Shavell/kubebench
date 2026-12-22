@@ -177,9 +177,10 @@ export interface InventoryProvider {
     /** Per-user Kubernetes impersonation (design §7.20); omitted = off. */
     impersonation?: ClusterImpersonation
   }): Promise<void>
-  removeCluster(name: string): Promise<void>
-  /** Activates a cluster by name or by its stable inventory ID. */
-  activateCluster(target: string | number): Promise<void>
+  /** Removes a cluster by its stable inventory ID (a name may have moved to another cluster). */
+  removeCluster(id: number): Promise<void>
+  /** Activates a cluster by its stable inventory ID. */
+  activateCluster(id: number): Promise<void>
   /** Admin: rename a cluster, set its environment or read-only flag. */
   updateCluster(id: number, update: ClusterUpdate): Promise<void>
 }

@@ -37,6 +37,8 @@ export interface PodInfo {
 }
 
 export interface ClusterInfo {
+  /** The stable inventory ID: switching selects by it, never by name. */
+  id: number
   name: string
   active: boolean
   /** Bookmarks and broken entries cannot be switched to. */
@@ -67,7 +69,7 @@ export interface KubectlEnv {
     setNamespace: (namespace: string) => void
     showLogs: (target: PodTarget) => void
     openShell: (target: PodTarget) => void
-    switchCluster: (name: string) => void
+    switchCluster: (cluster: ClusterInfo) => void
   }
 }
 
@@ -347,7 +349,7 @@ function ctxRows(command: KubectlCommand, input: string, env: KubectlEnv): Palet
         icon: 'server-environment',
         complete: withLastWord(input, c.name),
         disabledReason: c.disabledReason,
-        run: c.active || c.disabledReason ? undefined : () => env.actions.switchCluster(c.name),
+        run: c.active || c.disabledReason ? undefined : () => env.actions.switchCluster(c),
       }),
     )
   return rows.length > 0 ? rows : [infoRow('none', env.t('palette.kubectl.noClusters'))]

@@ -155,6 +155,29 @@ test('teardown refuses a kubeconfig that now names another API server', async t 
   assert.ok(existsSync(f.stateFile))
 })
 
+test('teardown deletes the second KubeBench cluster by its ID, only while ID, server and name still match', async t => {
+  const SECOND = 'https://127.0.0.1:2'
+  const run = async (clusters) => {
+    const f = await fixtures(t)
+    process.env.KUBECONFIG2 = f.kubeconfigFile('second', 'k3d-second', SECOND)
+    mkdirSync(join(f.stateFile, '..'), { recursive: true })
+    const second = { name: 'run-second', id: 9, ns: 'run-x', deployment: 'run-same', server: SECOND }
+    writeFileSync(f.stateFile, JSON.stringify({ run: 'run', server: SERVER, created: [], userIds: [], second }))
+    f.kb.clusters = clusters
+    const result = await f.teardown().then(() => null, e => e)
+    return { calls: f.calls.filter(c => c.startsWith('DELETE ')), result }
+  }
+  const ok = await run([{ id: 1, name: 'test', server: SERVER }, { id: 9, name: 'run-second', server: SECOND }])
+  assert.equal(ok.result, null)
+  assert.deepEqual(ok.calls, ['DELETE /api/clusters/9'])
+  const renamed = await run([{ id: 9, name: 'someone-else', server: SECOND }, { id: 3, name: 'run-second', server: SECOND }])
+  assert.match(String(renamed.result), /cluster 9 is no longer run-second/)
+  assert.deepEqual(renamed.calls, [])
+  const moved = await run([{ id: 9, name: 'run-second', server: 'https://127.0.0.1:3' }])
+  assert.match(String(moved.result), /cluster 9 is no longer https:\/\/127\.0\.0\.1:2/)
+  assert.deepEqual(moved.calls, [])
+})
+
 test('failed sign-in after rotation still restores the original password', async t => {
   const f = await fixtures(t)
   let current = 'original'
