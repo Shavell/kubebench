@@ -28,6 +28,7 @@ var (
 	reasonAdminRequired      = reason.Define("auth.admin_required", "this action needs an administrator")
 	reasonInvalidCredentials = reason.Define("auth.invalid_credentials", "invalid username or password")
 	reasonTooManyAttempts    = reason.Define("auth.too_many_attempts", "too many failed attempts; try again in {{minutes}} minutes")
+	reasonSignInBusy         = reason.Define("auth.busy", "too many sign-ins at once; try again in a moment")
 	reasonWrongPassword      = reason.Define("auth.wrong_password", "the current password is incorrect")
 	reasonSamePassword       = reason.Define("auth.same_password", "the new password must differ from the current one")
 

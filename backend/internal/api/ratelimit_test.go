@@ -11,7 +11,7 @@ import (
 // Failed logins may name any username up to the 1 MiB body limit; the
 // limiter's table must stay small whatever their length.
 func TestLimiterDoesNotKeepUsernames(t *testing.T) {
-	l := newLoginLimiter(time.Now)
+	l := newLoginLimiter(time.Now, 0)
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
@@ -42,7 +42,7 @@ func TestLimiterDoesNotKeepUsernames(t *testing.T) {
 
 func newTestLimiter() (*loginLimiter, *fakeClock) {
 	clock := &fakeClock{now: time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)}
-	return newLoginLimiter(clock.Now), clock
+	return newLoginLimiter(clock.Now, 0), clock
 }
 
 func blockKey(l *loginLimiter, key limiterKey) {
@@ -102,12 +102,12 @@ func TestLimiterEvictsExpiredThenOldestUnblocked(t *testing.T) {
 	if hasKey(l, old) || !hasKey(l, oldest) || !hasKey(l, blocked) {
 		t.Fatal("the expired window was not the one evicted")
 	}
-	// Nothing else expired: the oldest unblocked one goes, never the blocked one.
+	// Nothing else expired: the oldest unblocked ones go, never the blocked one.
 	l.fail(newLimiterKey("192.0.2.3", "new-2"))
-	if hasKey(l, oldest) || !hasKey(l, blocked) || l.blocked(blocked) == 0 {
+	if hasKey(l, oldest) || !hasKey(l, blocked) || l.blocked(blocked) == 0 || !hasKey(l, newLimiterKey("192.0.2.3", "new-2")) {
 		t.Fatal("the oldest unblocked window was not the one evicted")
 	}
-	if n := limiterSize(l); n != loginMaxKeys {
+	if n := limiterSize(l); n > loginMaxKeys || n < loginMaxKeys-loginMaxKeys/100 {
 		t.Fatalf("size = %d", n)
 	}
 }
@@ -148,3 +148,56 @@ func TestLimiterReset(t *testing.T) {
 func limiterSize(l *loginLimiter) int { return len(l.keys.windows) + len(l.overflow.windows) }
 
 func hasKey(l *loginLimiter, key limiterKey) bool { _, ok := l.keys.windows[key]; return ok }
+
+// One client IP may fail at most perIP times in a window, whatever
+// usernames it tries; a success does not reset that count.
+func TestLimiterCapsFailuresPerIP(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)}
+	l := newLoginLimiter(clock.Now, 50)
+	for i := range 49 {
+		l.fail(newLimiterKey("192.0.2.1", "user-"+strconv.Itoa(i)))
+	}
+	alice := newLimiterKey("192.0.2.1", "alice")
+	if l.blocked(alice) != 0 {
+		t.Fatal("blocked before the per-IP limit")
+	}
+	l.reset(alice) // alice signed in
+	l.fail(newLimiterKey("192.0.2.1", "user-49"))
+	if l.blocked(alice) == 0 || l.blocked(newLimiterKey("192.0.2.1", "anyone")) == 0 {
+		t.Fatal("50 failures of one IP did not block it")
+	}
+	if !l.firstRefusal(alice) || l.firstRefusal(newLimiterKey("192.0.2.1", "anyone")) {
+		t.Fatal("a per-IP block must be reported once")
+	}
+	if l.blocked(newLimiterKey("192.0.2.2", "alice")) != 0 {
+		t.Fatal("the per-IP limit blocked another client")
+	}
+	clock.Advance(loginWindow)
+	if l.blocked(alice) != 0 {
+		t.Fatal("the per-IP block outlived its window")
+	}
+
+	// A flood of other clients cannot push the blocked IP out.
+	for i := range 50 {
+		l.fail(newLimiterKey("192.0.2.1", "again-"+strconv.Itoa(i)))
+	}
+	for i := range 2 * loginMaxKeys {
+		l.fail(newLimiterKey("10."+strconv.Itoa(i>>16)+"."+strconv.Itoa(i>>8&255)+"."+strconv.Itoa(i&255), "x"))
+	}
+	if l.blocked(alice) == 0 {
+		t.Fatal("a flood of other clients lifted the per-IP block")
+	}
+	if len(l.ips.windows) > loginMaxKeys {
+		t.Fatalf("the per-IP table holds %d entries", len(l.ips.windows))
+	}
+}
+
+func TestLimiterPerIPCapCanBeOff(t *testing.T) {
+	l, _ := newTestLimiter()
+	for i := range 200 {
+		l.fail(newLimiterKey("192.0.2.1", "user-"+strconv.Itoa(i)))
+	}
+	if l.blocked(newLimiterKey("192.0.2.1", "alice")) != 0 {
+		t.Fatal("blocked without a per-IP limit")
+	}
+}

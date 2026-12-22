@@ -314,10 +314,16 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   IP is the last `X-Forwarded-For` entry. Wrong current passwords in
   `POST /api/auth/password` count against the same limit. The limiter keeps
   a digest of the username, at most 10 000 entries; when full it evicts
-  ended windows, then the oldest unblocked one, never a running block.
+  ended windows, then the oldest unblocked ones (1% at a time), never a
+  running block.
   With every entry blocked, a new key's failures count against its client
   IP in an overflow table (at most 1 000 IPs, same limit), which
-  `blocked` checks too.
+  `blocked` checks too. Every failure (local, directory, OIDC callbacks
+  that count, wrong current passwords) also counts per client IP against
+  `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP` (default 50, `0` off); a success
+  does not reset that count. Local password checks run at most
+  2×GOMAXPROCS at once; more get `429 rate_limited` (`auth.busy`) with
+  `Retry-After: 1`.
 - Requests must be read within 1 minute (`ReadTimeout`; headers within
   10 s). The deadline ends once the request has been read, so streams and
   long operations are not limited.

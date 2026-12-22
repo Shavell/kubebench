@@ -47,6 +47,7 @@
   },
   "auth": {
     "admin_required": "this action needs an administrator",
+    "busy": "too many sign-ins at once; try again in a moment",
     "external_password": "this account signs in through an identity provider; its password is managed there",
     "invalid_credentials": "invalid username or password",
     "invalid_mapping_id": "invalid mapping id \"{{id}}\"",

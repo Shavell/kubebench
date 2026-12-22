@@ -4,13 +4,16 @@ import (
 	"crypto/sha256"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
 // Login throttling (§3.5): 10 failed attempts per (client IP, username)
-// within 15 minutes block further attempts until the window ends.
+// within 15 minutes block further attempts until the window ends. A
+// configurable number of failed attempts per client IP, whatever the
+// usernames (KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP), blocks that IP too.
 const (
 	loginMaxFailures = 10
 	loginWindow      = 15 * time.Minute
@@ -89,24 +92,31 @@ func (t *windowTable[K]) fail(key K, now time.Time) bool {
 }
 
 // evict makes room: it drops ended windows and, when none ended, the
-// oldest window that does not block its key. A blocked key is never
-// dropped before its window ends, so a flood of new keys cannot lift a
-// block.
+// oldest windows that do not block their key (1% of the table at once, so
+// that a flood does not scan the table at every new key). A blocked key
+// is never dropped before its window ends, so a flood of new keys cannot
+// lift a block.
 func (t *windowTable[K]) evict(now time.Time) {
-	var oldest K
-	var oldestStart time.Time
-	found := false
+	type candidate struct {
+		key   K
+		start time.Time
+	}
+	var unblocked []candidate
 	for key, f := range t.windows {
 		if now.Sub(f.start) >= loginWindow {
 			delete(t.windows, key)
 			continue
 		}
-		if f.count < t.limit && (!found || f.start.Before(oldestStart)) {
-			oldest, oldestStart, found = key, f.start, true
+		if f.count < t.limit {
+			unblocked = append(unblocked, candidate{key, f.start})
 		}
 	}
-	if len(t.windows) >= t.max && found {
-		delete(t.windows, oldest)
+	if len(t.windows) < t.max {
+		return
+	}
+	slices.SortFunc(unblocked, func(a, b candidate) int { return a.start.Compare(b.start) })
+	for _, c := range unblocked[:min(len(unblocked), max(1, t.max/100))] {
+		delete(t.windows, c.key)
 	}
 }
 
@@ -119,13 +129,19 @@ type loginLimiter struct {
 	// keys full of blocked entries: new usernames are still throttled
 	// then, by their client IP.
 	overflow windowTable[string]
+	// ips counts every failure per client IP, against the per-IP limit;
+	// a success does not reset it. Its limit is 0 when that is off.
+	ips windowTable[string]
 }
 
-func newLoginLimiter(now func() time.Time) *loginLimiter {
+// newLoginLimiter returns a limiter blocking a client IP after perIP
+// failures in a window; 0 turns that per-IP limit off.
+func newLoginLimiter(now func() time.Time, perIP int) *loginLimiter {
 	return &loginLimiter{
 		now:      now,
 		keys:     newWindowTable[limiterKey](loginMaxKeys, loginMaxFailures),
 		overflow: newWindowTable[string](loginMaxOverflow, loginMaxFailures),
+		ips:      newWindowTable[string](loginMaxKeys, perIP),
 	}
 }
 
@@ -133,7 +149,11 @@ func newLoginLimiter(now func() time.Time) *loginLimiter {
 // several do; nil when key may try.
 func (l *loginLimiter) blockingWindow(key limiterKey, now time.Time) *failureWindow {
 	var out *failureWindow
-	for _, f := range []*failureWindow{l.keys.blocking(key, now), l.overflow.blocking(key.ip, now)} {
+	windows := []*failureWindow{l.keys.blocking(key, now), l.overflow.blocking(key.ip, now)}
+	if l.ips.limit > 0 {
+		windows = append(windows, l.ips.blocking(key.ip, now))
+	}
+	for _, f := range windows {
 		if f != nil && (out == nil || f.start.After(out.start)) {
 			out = f
 		}
@@ -166,20 +186,26 @@ func (l *loginLimiter) firstRefusal(key limiterKey) bool {
 	return true
 }
 
-// fail records a failed attempt. When the key table is full of blocked
-// keys, the failure counts against the client IP in the overflow table;
-// when that is full of blocked IPs too, the failure is not recorded.
+// fail records a failed attempt, also against the client IP's per-IP
+// count. When the key table is full of blocked keys, the failure counts
+// against the client IP in the overflow table; when that is full of
+// blocked IPs too, only the per-IP count records it.
 func (l *loginLimiter) fail(key limiterKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
+	if l.ips.limit > 0 {
+		l.ips.fail(key.ip, now)
+	}
 	if !l.keys.fail(key, now) {
 		l.overflow.fail(key.ip, now)
 	}
 }
 
 // reset forgets key's failures after a successful attempt. The client
-// IP's overflow count stays: it holds other usernames' failures.
+// IP's overflow and per-IP counts stay: they hold other usernames'
+// failures, and one known password must not reset the attempts on all
+// the others.
 func (l *loginLimiter) reset(key limiterKey) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

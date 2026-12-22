@@ -22,6 +22,7 @@ exits with status 2. Values are trimmed; an empty value counts as unset.
 | `KUBEBENCH_SESSION_TTL` | `168h` | Session lifetime as a Go duration, at least `1m` |
 | `KUBEBENCH_REQUEST_TIMEOUT` | `30s` | Time limit of API requests that list, read or change cluster objects (Go duration, at least `1s`; `0` = no limit). When the API server has not answered by then the request ends with `504`. Log streams, live updates, terminals, one-shot exec, drain, debug containers, the plugin passthrough and plugin routes (Helm operations have their own timeouts) are not limited by it |
 | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` | Audit rows older than this are pruned daily; `0` keeps them forever |
+| `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP` | `50` | Failed sign-ins (local, directory and OIDC, and wrong current passwords) one client IP may make in 15 minutes, whatever usernames it tries; then every sign-in from that IP gets `429` until the window ends. A successful sign-in does not reset the count. Users behind one NAT or proxy share an address: raise it for large offices (or set `KUBEBENCH_TRUST_PROXY` behind a reverse proxy, so the limit applies to the real client). `0` turns it off; the limit of 10 failures per client IP and username stays |
 | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `true` outside a cluster, `false` inside | Let admins add clusters by a kubeconfig path on the server |
 | `KUBEBENCH_ALLOW_KUBECONFIG_EXEC` | `false` | Let **pasted** kubeconfigs run exec credential plugins and read files on the server (including the `idp-certificate-authority` file of an `oidc` auth provider; the `oidc` provider itself needs no opt-in). Every admin can then run commands as the server's user. The EKS, GKE and AKS exec stanzas need no opt-in (they are handled in process); kubeconfigs added by path may always use exec plugins |
 | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` | Let **pasted** EKS, GKE and AKS kubeconfigs (and AWS profile credentials) sign in with the server's own cloud identity: workload identity, instance profile or managed identity, `AWS_*`/`AZURE_*` variables, `~/.aws` and gcloud files. The token goes to the API server the kubeconfig names, so every admin can then obtain it. Off: such clusters need per-cluster credentials. Kubeconfigs added by path or seeded from `KUBECONFIG` (the server records how each cluster was added) are not affected |
@@ -89,6 +90,7 @@ its values:
 | `config.trustProxy` | `KUBEBENCH_TRUST_PROXY` | `null` = `true` when `ingress.enabled` or `httpRoute.enabled`, or behind an edge or reencrypt Route |
 | `config.sessionTTL` | `KUBEBENCH_SESSION_TTL` | `168h` |
 | `config.auditRetentionDays` | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` |
+| `config.loginMaxFailuresPerIP` | `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP` | `50` |
 | `config.allowPathKubeconfig` | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `false` |
 | `config.allowAmbientCloudIdentity` | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` |
 | `config.updateMode` | `KUBEBENCH_UPDATE_MODE` | `stable` |

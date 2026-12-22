@@ -20,6 +20,11 @@ those commits.
 
 - Impersonation: groups from identity providers can no longer use names reserved for KubeBench's role groups.
 - Helm: Reading release notes now needs the same permission as reading release values.
+- Sign-in: Rate limiting is stricter and more precise. Failed sign-ins are also
+  limited per client address across all usernames and sign-in methods
+  (`KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP`, default 50 per 15 minutes, Helm
+  `config.loginMaxFailuresPerIP`; users behind one NAT share it), and password
+  checks run a few at a time.
 - Audit: Local sign-ins and changes of one's own password are recorded with the
   client address; sign-in log lines are written safely.
 

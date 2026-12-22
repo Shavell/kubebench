@@ -66,7 +66,15 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request, _ *call) {
 		writeErr(w, err)
 		return
 	}
+	select {
+	case s.passwordChecks <- struct{}{}:
+	default:
+		w.Header().Set("Retry-After", "1")
+		writeErr(w, fail(http.StatusTooManyRequests, plugin.CodeRateLimited, reasonSignInBusy, nil))
+		return
+	}
 	user, err := s.store.Authenticate(body.Username, body.Password)
+	<-s.passwordChecks
 	if errors.Is(err, store.ErrNotFound) {
 		s.limiter.fail(key)
 		s.localSignIn(r, body.Username, http.StatusUnauthorized, identity.ClassInvalidCredentials)

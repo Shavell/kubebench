@@ -236,9 +236,17 @@ data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
 - Logins are throttled: 10 failures per client IP and username in 15
   minutes → `429`. Wrong current passwords count too. The limiter holds at
   most 10 000 such counts; when it is full it drops ended windows first,
-  then the oldest one that blocks nothing, and never a running block, so a
+  then the oldest ones that block nothing, and never a running block, so a
   flood of made-up usernames cannot lift one. If every count is a block,
   further failures count per client IP alone, with the same limit.
+- One client IP may fail at most `KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP`
+  (default 50) sign-ins in 15 minutes across all usernames and sources
+  (local, directory, OIDC, wrong current passwords); a success does not
+  reset the count. This stops password spraying from one address. Users
+  behind one NAT or proxy share the limit: raise it for large offices, and
+  set `KUBEBENCH_TRUST_PROXY` behind a reverse proxy so that it sees the
+  real client. Local password checks (bcrypt) run at most twice the CPU
+  count at once; more concurrent sign-ins get `429` with `Retry-After: 1`.
 - State-changing requests and WebSocket upgrades must carry an `Origin`
   matching the host (CSRF defence in depth on top of SameSite). GETs of
   write and exec routes (such as Helm release values) are refused when the

@@ -156,3 +156,48 @@ func TestOIDCCallbackErrorCannotForgeLogLines(t *testing.T) {
 		t.Fatalf("audit rows = %+v", rows)
 	}
 }
+
+// Failed local, directory and OIDC sign-ins of one client IP count toward
+// one per-IP limit (KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP).
+func TestSignInFailuresCountPerIPAcrossSources(t *testing.T) {
+	e, idp := oidcEnv(t, map[string]string{"KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP": "5"})
+	e.srv.ident.passwords[store.UserSourceLDAP] = fakeDirectory{}
+	expect(t, e.serve(loginRequest("alice", "wrong-password")), http.StatusUnauthorized, plugin.CodeUnauthenticated)
+	expect(t, e.serve(loginRequest("bob", "wrong-password")), http.StatusUnauthorized, plugin.CodeUnauthenticated)
+	expect(t, e.serve(directoryLogin("dora", "wrong")), http.StatusUnauthorized, plugin.CodeUnauthenticated)
+	expect(t, e.serve(directoryLogin("eve", "wrong")), http.StatusUnauthorized, plugin.CodeUnauthenticated)
+	expect(t, e.serve(loginRequest("admin", testPassword)), http.StatusOK, "") // a success does not reset the count
+	idp.SetNonce("another-sign-in")
+	refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "kb-dev")), identity.ClassInvalidRequest)
+	idp.SetNonce("")
+
+	rec := e.serve(loginRequest("alice", testPassword))
+	expect(t, rec, http.StatusTooManyRequests, plugin.CodeRateLimited)
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatal("no Retry-After")
+	}
+	expect(t, e.serve(directoryLogin("dora", "secret-pw")), http.StatusTooManyRequests, plugin.CodeRateLimited)
+	refusedWith(t, oidcSignIn(t, e, idp, claimsOf("s1", "carol", "kb-dev")), identity.ClassRateLimited)
+	other := loginRequest("alice", testPassword)
+	other.RemoteAddr = "192.0.2.99:1234"
+	expect(t, e.serve(other), http.StatusOK, "")
+}
+
+// Password checks run a bounded number at a time: more concurrent local
+// sign-ins are refused at once instead of queueing for the CPU.
+func TestLoginConcurrencyIsBounded(t *testing.T) {
+	e := newTestEnv(t, nil)
+	if cap(e.srv.passwordChecks) < 2 {
+		t.Fatalf("%d concurrent password checks", cap(e.srv.passwordChecks))
+	}
+	for range cap(e.srv.passwordChecks) {
+		e.srv.passwordChecks <- struct{}{}
+	}
+	rec := e.serve(loginRequest("alice", testPassword))
+	expect(t, rec, http.StatusTooManyRequests, plugin.CodeRateLimited)
+	if rec.Header().Get("Retry-After") != "1" {
+		t.Fatalf("Retry-After = %q", rec.Header().Get("Retry-After"))
+	}
+	<-e.srv.passwordChecks
+	expect(t, e.serve(loginRequest("alice", testPassword)), http.StatusOK, "")
+}
