@@ -1454,7 +1454,11 @@ wizard (search → version → values → dry-run → install; or upload `.tgz`)
 repositories (add/remove/update), uninstall (keep-history option). Tab
 kinds: `helm-releases`, `helm-release-detail` and `helm-upgrade` (props
 `{namespace,name}`; tab ids `helm-release:<ns>/<name>`,
-`helm-upgrade:<ns>/<name>`), `helm-install`, `helm-repos`.
+`helm-upgrade:<ns>/<name>`), `helm-install`, `helm-repos`. Install and
+upgrade tabs are dirty (closing asks) while their inputs differ from what
+they started with: the chart defaults (install), the release's values as
+first loaded, the current chart and no reuse (upgrade); a successful
+install or upgrade closes the tab without asking.
 
 ### 7.5 Argo CD plugin (backend plugin `argocd`, new)
 
@@ -2165,7 +2169,9 @@ the newer version, one with edits keeps them (saving then meets `409`).
   language) with Edit / Preview / Split views, the preview rendered by the
   shared safe renderer (`src/shared/markdown`, moved from
   `core/updates`: no HTML, `http(s)` links only). Unsaved changes mark
-  the tab dirty (closing asks). A save that gets `409` offers "Reload"
+  the tab dirty (closing asks). The inputs are locked while a save runs;
+  text that still changed meanwhile stays unsaved on top of the saved
+  version. A save that gets `409` offers "Reload"
   (discard mine) or "Overwrite". Shared notes show "Visible to every
   user of cluster X". Delete asks through `ConfirmDialog`.
 - Resource action "Notes" on every kind (`kinds: ['*']`) with a count

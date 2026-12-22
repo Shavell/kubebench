@@ -15,7 +15,14 @@ import { notesData } from '../data'
 import type { Note, NoteVisibility } from '../data/types'
 import { useNotesTranslation } from '../i18n'
 import { useNoteAccess } from '../model/access'
-import { sameText, useEditorSession, type EditorSession, type EditorText, type EditorView } from '../model/editorSessions'
+import {
+  currentEditorSession,
+  sameText,
+  useEditorSession,
+  type EditorSession,
+  type EditorText,
+  type EditorView,
+} from '../model/editorSessions'
 import { contentProblems, parseTags } from '../model/rules'
 import { openNote, type NoteDraft } from '../tabs'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -59,10 +66,14 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
 
   useEffect(() => setTabDirty(tabId, dirty), [tabId, dirty, setTabDirty])
 
-  // Another user's (or tab's) save arrived while nothing here was edited: show it.
+  // Another user's (or tab's) save arrived while nothing here was edited:
+  // show it. An older copy (this tab's own save not yet re-read) is not one.
   useEffect(() => {
-    if (note && stored && !dirty && note.version !== stored.version) update(sessionOf(note, stored.view))
+    if (note && stored && !dirty && note.version > stored.version) update(sessionOf(note, stored.view))
   }, [note, stored, dirty, update])
+
+  // Nothing can be typed while a request runs: its answer replaces the text.
+  const locked = busy || readOnlyReason !== null
 
   const edit = (patch: Partial<EditorText>) => update({ ...session, text: { ...text, ...patch } })
   const problems = contentProblems(text.title, text.body, text.tags)
@@ -77,15 +88,28 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
     try {
       await action()
     } catch (err) {
-      if (note && isApiError(err, 'conflict')) update({ ...session, conflict: true })
+      // The stored session may have moved on (edits after a remount): only flag the conflict.
+      if (note && isApiError(err, 'conflict')) update(currentEditorSession(tabId) ? { conflict: true } : { ...session, conflict: true })
       else setError(err)
     } finally {
       setBusy(false)
     }
   }
 
+  /**
+   * Takes a saved note as the new baseline. Text typed after `sent` was
+   * sent (possible after the editor was remounted mid-save) stays as
+   * unsaved changes on top of the saved version.
+   */
+  const applySaved = (saved: Note, sent: EditorText) => {
+    const current = currentEditorSession(tabId)
+    if (!current || sameText(current.text, sent)) update(sessionOf(saved, current?.view ?? view))
+    else update({ baseline: sent, version: saved.version, conflict: false })
+  }
+
   const save = (version = session.version) =>
     run(async () => {
+      const sent = text
       if (!note) {
         const created = await notesData().create({
           ...content(),
@@ -100,7 +124,7 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
         notify.success(t('editor.created', { title: created.title }))
       } else {
         const saved = await notesData().update(note, content(), version)
-        update(sessionOf(saved, view))
+        applySaved(saved, sent)
         notify.success(t('editor.saved'))
       }
       refreshData()
@@ -116,10 +140,11 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
   const overwrite = () =>
     run(async () => {
       if (!note) return
+      const sent = text
       const latest = await notesData().get(note.id)
-      update({ ...session, version: latest.version, conflict: false })
+      update({ version: latest.version, conflict: false })
       const saved = await notesData().update(note, content(), latest.version)
-      update(sessionOf(saved, view))
+      applySaved(saved, sent)
       notify.success(t('editor.saved'))
       refreshData()
     })
@@ -196,23 +221,29 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
             <TextInput
               value={text.title}
               onChange={(title) => edit({ title })}
-              disabled={readOnlyReason !== null}
+              disabled={locked}
               placeholder={t('editor.titlePlaceholder')}
               autoFocus={!note}
             />
           </Field>
           <Field label={t('editor.tags')} help={t('editor.tagsHelp')} error={problems.tags && t(problems.tags.key, problems.tags.values)}>
-            <TextInput value={text.tags} onChange={(tags) => edit({ tags })} disabled={readOnlyReason !== null} monospace placeholder="runbook, incident" />
+            <TextInput value={text.tags} onChange={(tags) => edit({ tags })} disabled={locked} monospace placeholder="runbook, incident" />
           </Field>
           {!note && (
             <Field label={t('editor.visibility')} help={visibility === 'shared' ? undefined : (access.shareDenied ?? undefined)}>
-              <Select value={visibility} options={visibilityOptions} onChange={(next) => update({ ...session, visibility: next })} />
+              <Select
+                value={visibility}
+                options={visibilityOptions}
+                disabled={busy}
+                onChange={(next) => update({ ...session, visibility: next })}
+              />
             </Field>
           )}
         </div>
         {!note && visibility === 'personal' && !resource && (
           <Checkbox
             checked={session.global}
+            disabled={busy}
             onChange={(global) => update({ ...session, global })}
             label={t('editor.global')}
             description={t('editor.globalHelp')}
@@ -246,7 +277,7 @@ export function NoteEditor({ tabId, note, draft }: { tabId: string; note?: Note;
             value={text.body}
             onChange={(body) => edit({ body })}
             language="markdown"
-            readOnly={readOnlyReason !== null}
+            readOnly={locked}
             wordWrap
             lineNumbers={false}
             ariaLabel={t('editor.body')}

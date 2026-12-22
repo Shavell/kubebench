@@ -33,6 +33,18 @@ interface UpgradeSession {
   view: 'values' | 'diff' | 'notes'
   /** The last dry run with its inputs; shown only while they equal the current inputs. */
   preview: Preview<UpgradeInputs, HelmUpgradeResult> | null
+  /**
+   * The inputs as first shown: the release's values when they were first
+   * loaded (a later reload never replaces them), the current chart and no
+   * reuse. The tab has unsaved changes while the inputs differ from them.
+   */
+  baseline: Pick<UpgradeSession, 'values' | 'repo' | 'version' | 'reuseValues'> | null
+}
+
+function upgradeDirty(s: UpgradeSession): boolean {
+  const base = s.baseline
+  if (!base) return false
+  return s.values !== base.values || s.repo !== base.repo || s.version !== base.version || s.reuseValues !== base.reuseValues
 }
 
 /** What an upgrade is made of: the dry run and the real upgrade send exactly these. */
@@ -49,6 +61,7 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
   const name = tab.props?.name as string
   const write = usePermission('write')
   const closeTab = useLayoutStore((s) => s.closeTab)
+  const setTabDirty = useLayoutStore((s) => s.setTabDirty)
   const { session, update, busy, start } = useTabSession<UpgradeSession, 'dryRun' | 'upgrade'>(tab.id, () => ({
     failure: null,
     repo: '',
@@ -57,8 +70,13 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
     reuseValues: false,
     view: 'values',
     preview: null,
+    baseline: null,
   }))
   const { failure } = session
+
+  // Edited inputs ask before the tab closes; a failed dry run or upgrade keeps them unsaved.
+  const dirty = upgradeDirty(session)
+  useEffect(() => setTabDirty(tab.id, dirty), [tab.id, dirty, setTabDirty])
 
   const release = usePluginQuery(() => helmData().getRelease(namespace, name), [namespace, name])
   const currentValues = usePluginQuery(() => helmData().getValues(namespace, name), [namespace, name])
@@ -70,7 +88,10 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
 
   // The editor starts from the release's current user values.
   useEffect(() => {
-    if (session.values === null && currentValues.data !== null) update({ values: currentValues.data })
+    if (session.values === null && currentValues.data !== null) {
+      const values = currentValues.data
+      update({ values, baseline: { values, repo: '', version: '', reuseValues: false } })
+    }
   }, [session.values, currentValues.data, update])
 
   if (!release.data) {
@@ -108,6 +129,8 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
         notify.success(t('upgrade.done', { name, revision: answer.release.revision }))
         refreshData()
         openReleaseTab(namespace, name)
+        // Upgraded: nothing is lost by closing, so the close does not ask.
+        setTabDirty(tab.id, false)
         closeTab(tab.id)
       }
     } catch (err) {

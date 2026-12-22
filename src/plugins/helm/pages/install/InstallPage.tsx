@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePermission } from '@/core/permissions'
 import type { TabDescriptor } from '@/core/plugin/types'
@@ -19,7 +19,16 @@ import { NS } from '../../i18n'
 import { openReleaseTab } from '../../tabs'
 import { ChartStep } from './ChartStep'
 import { previewFor } from '../../previews'
-import { chartRefOf, initialSession, installInputs, nameError, namespaceError, type InstallSession, type InstallStep } from './session'
+import {
+  chartRefOf,
+  initialSession,
+  installDirty,
+  installInputs,
+  nameError,
+  namespaceError,
+  type InstallSession,
+  type InstallStep,
+} from './session'
 import { ValuesStep } from './ValuesStep'
 import '@/shared/tabPage.css'
 import '../../helm.css'
@@ -36,11 +45,17 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
   const { t } = useTranslation(NS)
   const write = usePermission('write')
   const closeTab = useLayoutStore((s) => s.closeTab)
+  const setTabDirty = useLayoutStore((s) => s.setTabDirty)
   const contextNamespace = useContextStore((s) => s.namespace)
   const { session, update, busy, start } = useTabSession<InstallSession, Operation>(tab.id, () =>
     initialSession(contextNamespace === ALL_NAMESPACES ? 'default' : contextNamespace),
   )
   const { failure, view } = session
+
+  // Edited values (or name, namespace) ask before the tab closes; a failed
+  // dry run or install keeps them unsaved.
+  const dirty = installDirty(session)
+  useEffect(() => setTabDirty(tab.id, dirty), [tab.id, dirty, setTabDirty])
 
   const change = useCallback(
     (patch: Partial<InstallSession>) => {
@@ -66,13 +81,16 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
     attempt('next', async (finish) => {
       if (!chart) return void finish()
       const loaded = await helmData().chartValues(chart)
+      const name = session.name || loaded.chart.name
+      const { namespace, createNamespace } = session
       finish({
         step: 'values',
         chart,
         chartInfo: loaded.chart,
         values: loaded.values,
-        name: session.name || loaded.chart.name,
+        name,
         preview: null,
+        baseline: { values: loaded.values, name, namespace, createNamespace },
       })
     })
 
@@ -101,6 +119,8 @@ export function InstallPage({ tab }: { tab: TabDescriptor }) {
       notify.success(t('install.done', { name: installed.release.name, namespace: installed.release.namespace }))
       refreshData()
       openReleaseTab(installed.release.namespace, installed.release.name)
+      // Installed: nothing is lost by closing, so the close does not ask.
+      setTabDirty(tab.id, false)
       closeTab(tab.id)
     })
 

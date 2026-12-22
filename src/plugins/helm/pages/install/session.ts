@@ -32,6 +32,21 @@ export interface InstallSession {
    * only while they equal the current inputs (see `installInputs`).
    */
   preview: Preview<InstallInputs, HelmInstallResult> | null
+  /**
+   * The values step's inputs as they were when the chart defaults were
+   * loaded; the tab has unsaved changes while the inputs differ from them.
+   */
+  baseline: InstallBaseline | null
+}
+
+/** What the values step starts from: the chart's defaults and the release name and namespace. */
+export type InstallBaseline = Pick<InstallSession, 'values' | 'name' | 'namespace' | 'createNamespace'>
+
+/** Whether the values step's inputs differ from what it started with. */
+export function installDirty(s: InstallSession): boolean {
+  const base = s.baseline
+  if (!base) return false
+  return s.values !== base.values || s.name !== base.name || s.namespace !== base.namespace || s.createNamespace !== base.createNamespace
 }
 
 /** What an install is made of: the dry run and the real install send exactly these. */
@@ -61,6 +76,7 @@ export const initialSession = (namespace: string): InstallSession => ({
   namespace,
   createNamespace: false,
   preview: null,
+  baseline: null,
 })
 
 /** The chart the chart step names, or null while it names none. */

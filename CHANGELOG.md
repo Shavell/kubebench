@@ -31,6 +31,10 @@ those commits.
   while rendering now shows the error in its own area with Retry instead of
   blanking the whole workbench; Extensions marks the plugin so an
   administrator can turn it off.
+- Helm: Closing an install or upgrade tab with edited values now asks first
+  instead of discarding them.
+- Notes: The editor is locked while a note is saved, and text typed during a
+  save is no longer replaced by the saved version or lost after a conflict.
 
 ### Fixed
 

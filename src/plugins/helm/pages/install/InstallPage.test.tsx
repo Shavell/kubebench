@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { deferred, flush, renderWithApp } from '@/test/render'
@@ -150,5 +150,34 @@ describe('Helm install wizard', () => {
 
     expect((screen.getByRole('button', { name: 'Dry Run' }) as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
+  })
+
+  describe('unsaved changes', () => {
+    const tabState = () => useLayoutStore.getState().tabs.find((t) => t.id === tab.id)
+    const close = () => act(() => useLayoutStore.getState().closeTab(tab.id))
+
+    it('asks before closing once the loaded defaults were edited, not before', async () => {
+      await atValuesStep()
+      expect(tabState()?.dirty).toBeFalsy()
+      editValues('replicas: 2\n')
+      expect(tabState()?.dirty).toBe(true)
+      close()
+      expect(useLayoutStore.getState().pendingClose?.tabIds).toEqual([tab.id])
+      act(() => useLayoutStore.getState().resolvePendingClose(false))
+      editValues('replicas: 1\n')
+      expect(tabState()?.dirty).toBe(false)
+    })
+
+    it('closes without asking after a successful install', async () => {
+      const { user, install } = await atValuesStep()
+      editValues('replicas: 2\n')
+      install.mockResolvedValueOnce(installResult('manifest'))
+      await user.click(screen.getByRole('button', { name: 'Dry Run' }))
+      install.mockResolvedValueOnce(installResult('done'))
+      await user.click(await screen.findByRole('button', { name: 'Install' }))
+      await flush()
+      expect(useLayoutStore.getState().pendingClose).toBeNull()
+      expect(tabState()).toBeUndefined()
+    })
   })
 })
