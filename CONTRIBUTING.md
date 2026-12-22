@@ -158,6 +158,8 @@ Run before you push:
 npx tsc -b && npm run build && npm run lint && npm run i18n:check && npm test
 # backend
 cd backend && test -z "$(gofmt -l .)" && go vet ./... && go test ./... && go build ./...
+# end-to-end suite: types and self-tests (no cluster needed)
+npx tsc --noEmit -p e2e/tsconfig.json && node --test e2e/safety.test.mjs
 ```
 
 Or `make test lint build` (`make build` builds the frontend and the
