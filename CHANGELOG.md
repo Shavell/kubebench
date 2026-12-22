@@ -27,6 +27,10 @@ those commits.
   checks run a few at a time.
 - Audit: Local sign-ins and changes of one's own password are recorded with the
   client address; sign-in log lines are written safely.
+- KubeBench's pages and API send headers against framing, limit the referrer
+  and, over HTTPS, enable HSTS.
+- Security plugin: With impersonation, users list, accept and remove only the
+  accepted risks of findings they can see; administrators keep the full list.
 
 ### Added
 

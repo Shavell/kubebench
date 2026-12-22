@@ -235,12 +235,16 @@ func (s *Server) sessionCookie(r *http.Request, value string, maxAge int) *http.
 
 // secureRequest decides the cookie's Secure flag (KUBEBENCH_SECURE_COOKIES):
 // always in mode "true", never in mode "false", and in auto mode when the
-// request arrived over TLS or, from a trusted proxy, with
-// X-Forwarded-Proto: https. Every cookie KubeBench sets takes its Secure
-// flag from here.
+// request arrived over TLS (requestOverTLS). Every cookie KubeBench sets
+// takes its Secure flag from here.
 func (s *Server) secureRequest(r *http.Request) bool {
 	mode := s.cfg.SecureCookies
-	overTLS := r.TLS != nil ||
+	return mode == config.CookiesSecure || (mode != config.CookiesPlain && s.requestOverTLS(r))
+}
+
+// requestOverTLS reports whether r arrived over TLS or, from a trusted
+// proxy, with X-Forwarded-Proto: https.
+func (s *Server) requestOverTLS(r *http.Request) bool {
+	return r.TLS != nil ||
 		(s.cfg.TrustProxy && strings.EqualFold(firstHeaderValue(r.Header.Get("X-Forwarded-Proto")), "https"))
-	return mode == config.CookiesSecure || (mode != config.CookiesPlain && overTLS)
 }

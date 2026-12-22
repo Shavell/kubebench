@@ -343,6 +343,15 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   A GET or HEAD of a write or exec route marked `Sec-Fetch-Site:
   cross-site` (a link or navigation from another site, which the Lax
   cookie accompanies) → `403 forbidden` too.
+- Response headers (outermost, before the Origin check, so refusals carry
+  them too): `X-Frame-Options: DENY`, `Content-Security-Policy:
+  frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, and `Strict-Transport-Security:
+  max-age=31536000` when the request arrived over TLS or, with
+  `KUBEBENCH_TRUST_PROXY`, with `X-Forwarded-Proto: https` (the cookie
+  mode does not matter). A handler may replace them. `/proxy/` (§7.14) and
+  the `/api/k8s/` passthrough set their own. A full `default-src` policy
+  is not part of this.
 - Session cookie `kubebench_session`: HttpOnly, SameSite=Lax, Secure per
   `KUBEBENCH_SECURE_COOKIES`. Expired sessions pruned hourly.
 - Session tokens (256 random bits, hex) are stored only as their SHA-256
@@ -1582,10 +1591,16 @@ Details settled by the implementation (shapes match
 - Finding key `<checkId>:<Kind>:<namespace>:<name>`. `POST /accept`
   checks the key (known check and kind), a reason of 1–500 characters and
   an `expiresAt` in the future, and answers the acceptance; an expired
-  acceptance no longer applies. `GET /accepted` (read) lists every stored
+  acceptance no longer applies. Only a finding of the caller's last scan
+  can be accepted (`409 conflict` before that scan, `404 not_found` when
+  it has no such finding). `GET /accepted` (read) lists every stored
   acceptance with `{key, checkId, resource, by, reason, at, expiresAt?,
-  expired}`, so stale ones can be removed. Audit target `finding/<key>`;
-  accept adds `{"checkId","expiresAt"}`.
+  expired}`, so stale ones can be removed. With impersonation (§7.20) a
+  scan reads what its user may read, so a user who is not an admin lists
+  and removes (`DELETE`, else `404`) only the acceptances of findings in
+  their own last scan; admins see and remove all of them. The stored
+  record also keeps the impersonated Kubernetes user. Audit target
+  `finding/<key>`; accept adds `{"checkId","expiresAt"}`.
 - Export: `Content-Disposition: attachment;
   filename="security-<cluster>-<yyyymmdd-hhmmss>.md|csv"`; CSV cells a
   spreadsheet would run as formulas are prefixed with `'`; Markdown

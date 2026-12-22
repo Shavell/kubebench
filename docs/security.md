@@ -251,6 +251,14 @@ data). Rows are pruned after `KUBEBENCH_AUDIT_RETENTION_DAYS` (default 90;
   matching the host (CSRF defence in depth on top of SameSite). GETs of
   write and exec routes (such as Helm release values) are refused when the
   browser marks them as sent from another site.
+- Every page and API answer is sent with `X-Frame-Options: DENY`,
+  `Content-Security-Policy: frame-ancestors 'none'` (no other site may
+  frame KubeBench), `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: same-origin`; over TLS (or, from a trusted proxy, with
+  `X-Forwarded-Proto: https`) also `Strict-Transport-Security:
+  max-age=31536000`, without `includeSubDomains`. Service browser pages
+  and `/api/k8s` passthrough answers set their own headers (below and
+  §4.5 of the design).
 - Terminals, log streams and watch streams are re-authorized at every
   heartbeat and end when the session, the assignment or the permission
   ends. Per-user limits: 10 terminals, 20 log streams, 16 watch streams.

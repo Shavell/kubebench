@@ -94,7 +94,7 @@ func New(cfg *config.Config, st *store.Store, manager *kube.Manager, build Build
 // and, when spa is non-nil, the single-page app for every other GET.
 // Cross-origin mutations are rejected for all of them.
 func (s *Server) Handler(spa http.Handler) http.Handler {
-	return s.checkOrigin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.securityHeaders(s.checkOrigin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The separate proxy origin (§7.14) serves the service browser's
 		// proxy and nothing else.
 		if s.onProxyOrigin(r) && !isProxyPath(r.URL.Path) {
@@ -108,7 +108,7 @@ func (s *Server) Handler(spa http.Handler) http.Handler {
 			}
 		}
 		s.mux.ServeHTTP(w, r)
-	}))
+	})))
 }
 
 // handleUnknownAPI answers /api/ paths no route matches, in JSON: 405 with
@@ -128,4 +128,27 @@ func (s *Server) handleUnknownAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Allow", strings.Join(allowed, ", "))
 	writeErr(w, fail(http.StatusMethodNotAllowed, plugin.CodeBadRequest, reasonMethodNotAllowed, reason.Params{"method": r.Method, "path": r.URL.Path}))
+}
+
+// securityHeaders sets the headers of KubeBench's own pages and API
+// answers: they may not be framed by another site, are never sniffed as
+// another content type, send the referrer to KubeBench only, and over TLS
+// ask browsers to keep using HTTPS. They are set before next runs, so a
+// handler that sets one of them itself wins. The service proxy's pages
+// (framed by KubeBench, §7.14) and the passthrough's cluster answers set
+// their own.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isProxyPath(r.URL.Path) && !strings.HasPrefix(r.URL.Path, passthroughPrefix) {
+			h := w.Header()
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "same-origin")
+			if s.requestOverTLS(r) {
+				h.Set("Strict-Transport-Security", "max-age=31536000")
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }

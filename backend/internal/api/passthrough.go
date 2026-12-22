@@ -23,6 +23,10 @@ const (
 	passthroughTimeout  = 60 * time.Second
 )
 
+// passthroughPrefix starts the passthrough's paths; its answers set their
+// own response headers (see securityHeaders).
+const passthroughPrefix = "/api/k8s/"
+
 // blockedSubresources would turn a GET into something other than a read
 // of cluster data: streams into containers or virtual machines (KubeVirt's
 // console, vnc, usbredir and vsock), HTTP requests to workloads (proxy),
