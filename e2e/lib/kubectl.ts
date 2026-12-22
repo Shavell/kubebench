@@ -15,7 +15,8 @@ const definitions = new Set([
 
 function validName(kind: string, name: string, run: string): boolean {
   if (kind === 'CustomResourceDefinition') return definitions.has(name)
-  if (kind === 'Secret') return name === 'sh.helm.release.v1.' + run + '-chart.v1'
+  // The Helm scenario's release: revision 1 (install) and 2 (a failed upgrade).
+  if (kind === 'Secret') return ['v1', 'v2'].some((v) => name === 'sh.helm.release.v1.' + run + '-chart.' + v)
   return name.startsWith(run + '-')
 }
 

@@ -135,6 +135,7 @@
     "reuseValues": "Aktuelle Werte wiederverwenden",
     "reuseValuesHint": "Die Werte unten mit den aktuellen Werten des Release zusammenführen, statt sie zu ersetzen",
     "noRepoChart": "Kein hinzugefügtes Repository enthält das Chart {{chart}}; das Upgrade behält das aktuelle Chart bei.",
+    "baseNotice": "Die neueste Revision {{latest}} ist {{status}}. Helm führt das Upgrade ausgehend von Revision {{base}} ({{baseStatus}}) aus: Werte, aktuelles Chart und Diff stammen aus dieser Revision.",
     "valuesReplaceHint": "Diese Werte ersetzen die aktuellen benutzerdefinierten Werte des Release; ein leerer Editor setzt das Release auf die Standardwerte des Charts zurück.",
     "valuesMergeHint": "Diese Werte werden mit den aktuellen Werten des Release zusammengeführt.",
     "valuesAria": "Werte für das Upgrade von {{name}}",
@@ -147,7 +148,7 @@
     },
     "diffHint": "Änderungen von Revision {{from}} zu Revision {{to}} aus dem Probelauf. Es wurde noch nichts geändert.",
     "noChanges": "Der Probelauf erzeugt dasselbe Manifest: Das Upgrade ändert keine Ressourcen.",
-    "currentManifest": "Revision {{revision}} (bereitgestellt)",
+    "currentManifest": "Revision {{revision}} ({{status}})",
     "newManifest": "Nach dem Upgrade",
     "done": "{{name}} auf Revision {{revision}} aktualisiert."
   },

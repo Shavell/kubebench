@@ -1,6 +1,7 @@
 package helm
 
 import (
+	"errors"
 	"sort"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 	"helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage/driver"
 	"sigs.k8s.io/yaml"
+
+	"kubebench/internal/reason"
 )
 
 // maxHistory is how many revisions upgrades and rollbacks keep, the helm
@@ -221,6 +224,37 @@ func releaseRevision(cfg *action.Configuration, name string, revision int) (*rel
 	get := action.NewGet(cfg)
 	get.Version = revision
 	return get.Run(name)
+}
+
+// upgradeBase is the revision an upgrade of release name starts from, by
+// the rule of Helm's own upgrade (action.Upgrade, Helm 3.22): the latest
+// revision when it is deployed, otherwise the last deployed one; with none
+// deployed, a failed or superseded latest revision. A pending latest
+// revision means another operation is running (or was interrupted), which
+// Helm refuses; so does upgradeBase, with a reason that says how to go on.
+func upgradeBase(cfg *action.Configuration, name string) (*release.Release, error) {
+	last, err := cfg.Releases.Last(name)
+	if err != nil {
+		return nil, err
+	}
+	status := release.StatusUnknown
+	if last.Info != nil {
+		status = last.Info.Status
+	}
+	if status.IsPending() {
+		return nil, conflict(reasonOperationPending, reason.Params{"name": name, "revision": last.Version, "status": status.String()})
+	}
+	if status == release.StatusDeployed {
+		return last, nil
+	}
+	deployed, err := cfg.Releases.Deployed(name)
+	if errors.Is(err, driver.ErrNoDeployedReleases) && (status == release.StatusFailed || status == release.StatusSuperseded) {
+		return last, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return deployed, nil
 }
 
 // rollback makes a new revision from the chart and values of revision (0 =

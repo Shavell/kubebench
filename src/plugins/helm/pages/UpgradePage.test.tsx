@@ -7,7 +7,7 @@ import type { HelmUpgradeResult } from '../data'
 import { UpgradePage } from './UpgradePage'
 
 const tab = { id: 'upgrade-1', title: 'Upgrade', kind: 'helm-upgrade', props: { namespace: 'default', name: 'podinfo' } }
-const release = { name: 'podinfo', namespace: 'default', chart: 'podinfo', chartVersion: '1.0.0', revision: 2 }
+const release = { name: 'podinfo', namespace: 'default', chart: 'podinfo', chartVersion: '1.0.0', revision: 2, status: 'deployed' }
 const upgradeResult = (manifest: string) => ({ release, manifest, currentManifest: 'current', notes: '' }) as unknown as HelmUpgradeResult
 
 async function atUpgradePage() {
@@ -128,5 +128,39 @@ describe('Helm upgrade page', () => {
       expect(useLayoutStore.getState().pendingClose).toBeNull()
       expect(tabState()).toBeUndefined()
     })
+  })
+
+  it('previews a failed release against the deployed revision Helm upgrades from', async () => {
+    const data = helmData()
+    const revision = (n: number, status: string) => ({ revision: n, status, chart: 'podinfo', chartVersion: `1.${n}.0`, appVersion: '1' })
+    vi.spyOn(data, 'getRelease').mockResolvedValue({
+      ...release,
+      revision: 3,
+      status: 'failed',
+      chartVersion: '1.3.0',
+      history: [revision(3, 'failed'), revision(2, 'deployed'), revision(1, 'superseded')],
+    } as never)
+    const getValues = vi.spyOn(data, 'getValues').mockResolvedValue('replicas: 2\n')
+    vi.spyOn(data, 'searchCharts').mockResolvedValue([])
+    const upgrade = vi.spyOn(data, 'upgrade').mockResolvedValue({
+      release: { ...release, revision: 4 },
+      manifest: 'new',
+      currentManifest: 'of revision 2',
+      notes: '',
+      baseRevision: 2,
+      baseStatus: 'deployed',
+    } as unknown as HelmUpgradeResult)
+    useLayoutStore.getState().openTab(tab)
+    const { user } = renderWithApp(<UpgradePage tab={tab} />)
+
+    // The editor starts from the base revision's values, and the page says why.
+    await screen.findByText(/latest revision 3 is failed/)
+    await vi.waitFor(() => expect(getValues).toHaveBeenCalledWith('default', 'podinfo', { revision: 2 }))
+    expect(screen.getByRole('combobox', { name: 'Chart' }).textContent).toContain('podinfo-1.2.0')
+
+    await user.click(screen.getByRole('button', { name: 'Dry Run' }))
+    await vi.waitFor(() => expect(diffTab().getAttribute('aria-selected')).toBe('true'))
+    expect(upgrade).toHaveBeenCalled()
+    screen.getByText(/Changes from revision 2 to revision 4/)
   })
 })

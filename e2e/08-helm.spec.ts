@@ -24,6 +24,17 @@ metadata:
 data:
   marker: {{ .Values.marker | quote }}
 `)
+    // With broken=true an upgrade renders an object the API server refuses,
+    // which leaves a failed revision behind.
+    writeFileSync(join(dir, 'sample/templates/broken.yaml'), `{{- if .Values.broken }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-Not_A_Name
+  labels:
+    ${LABEL}: ${run}
+{{- end }}
+`)
     return execFileSync('tar', ['-czf', '-', '-C', dir, 'sample'])
   } finally {
     rmSync(dir, { recursive: true })
@@ -36,6 +47,7 @@ test('helm: malformed dry runs create nothing and install preserves the preview'
   const namespace = s.nsA
   const name = s.run + '-chart'
   const secret = 'sh.helm.release.v1.' + name + '.v1'
+  const failedSecret = 'sh.helm.release.v1.' + name + '.v2'
   const path = '/api/plugins/helm/install'
   const headers = clusterHeaders(s.clusterId)
   const read = (kind: string, key: string, field: string) =>
@@ -95,10 +107,26 @@ test('helm: malformed dry runs create nothing and install preserves the preview'
     expect(read('secret', secret, '.metadata.labels.status')).toBe('deployed')
     expect(read('configmap', name, '.metadata.annotations.meta\\.helm\\.sh/release-name')).toBe(name)
     expect(read('configmap', name, '.data.marker')).toBe(marker)
+
+    // After a failed upgrade the failed revision is the latest, yet Helm
+    // upgrades from the deployed one: the next preview compares with that.
+    const upgradePath = `/api/plugins/helm/releases/${namespace}/${name}/upgrade`
+    const failedMarker = 'failed-' + s.run
+    const failed = await page.request.post(upgradePath, { headers, data: { values: `marker: ${failedMarker}\nbroken: true\n` } })
+    expect(failed.ok()).toBe(false)
+    expect(read('secret', failedSecret, '.metadata.labels.status')).toBe('failed')
+    const next = await page.request.post(upgradePath + '?dryRun=true', { headers, data: { values: 'marker: next-' + s.run + '\n' } })
+    expect(next.ok()).toBe(true)
+    const preview2 = await next.json()
+    expect(preview2).toMatchObject({ baseRevision: 1, baseStatus: 'deployed' })
+    expect(preview2.currentManifest).toContain(marker)
+    expect(preview2.currentManifest).not.toContain(failedMarker)
+    expect(preview2.manifest).toContain('next-' + s.run)
+    expect(read('secret', 'sh.helm.release.v1.' + name + '.v3', '.metadata.uid')).toBe('')
   } finally {
     await context.close()
     // Also collect a partial install if a malformed flag unexpectedly succeeded.
-    for (const [kind, key] of [['Secret', secret], ['ConfigMap', name]]) {
+    for (const [kind, key] of [['Secret', secret], ['Secret', failedSecret], ['ConfigMap', name]]) {
       const metadata = read(kind, key, '.metadata')
       if (!metadata) continue
       const { uid, labels } = JSON.parse(metadata)

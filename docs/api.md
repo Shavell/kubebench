@@ -559,7 +559,7 @@ than 50 MiB fails with `400`.
 | GET | `/releases/{ns}/{name}/notes` | **exec** | — | `{"notes"}` of the latest revision (rendered from the values; `Cache-Control: no-store`) |
 | GET | `/releases/{ns}/{name}/manifest` | read | `?revision=` | `{"revision","manifest"}` (Secrets and Route/BuildConfig/Build credentials redacted) |
 | POST | `/releases/{ns}/{name}/rollback` | write | `{"revision"}` (0 = previous) | `{"release"}` |
-| POST | `/releases/{ns}/{name}/upgrade` | write | `{"chart"?, "values", "reuseValues", "dryRun"}` | `{"manifest","notes","currentManifest"}` |
+| POST | `/releases/{ns}/{name}/upgrade` | write | `{"chart"?, "values", "reuseValues", "dryRun"}` | `{"release","manifest","notes","currentManifest","baseRevision","baseStatus"}`: `currentManifest` is the manifest of `baseRevision`, the revision Helm upgrades from (the last deployed one after a failed upgrade); `409` while another operation on the release is pending |
 | DELETE | `/releases/{ns}/{name}` | write | `?keepHistory=` | `{"ok":true,"release"}` |
 | POST | `/install` | write | `{"name","namespace","createNamespace","chart":{"repo","name","version"}\|{"ref","version"}\|{"uploadId"},"values","dryRun"}` | `{"release","manifest","notes"}` |
 | GET | `/repos` | read | — | `[{"name","url","authenticated","chartCount","updated","error"?}]` |

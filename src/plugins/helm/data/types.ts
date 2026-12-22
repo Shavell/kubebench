@@ -156,8 +156,14 @@ export interface HelmUpgradeResult {
   release: HelmRelease
   manifest: string
   notes: string
-  /** Manifest of the revision being replaced, for the diff. */
+  /** Manifest of the revision the upgrade starts from (`baseRevision`), for the diff. */
   currentManifest: string
+  /**
+   * The revision Helm upgrades from: the latest when it is deployed,
+   * otherwise the last deployed one (after a failed upgrade), else the latest.
+   */
+  baseRevision: number
+  baseStatus: HelmReleaseStatus
 }
 
 export interface HelmValuesQuery {

@@ -43,6 +43,8 @@ var (
 	reasonNotArchive       = reason.Define("helm.not_archive", "not a chart archive: {{detail}}")
 	reasonUploadInvalid    = reason.Define("helm.upload_invalid", "invalid chart: {{detail}}")
 	reasonUploadNotFound   = reason.Define("helm.upload_not_found", "upload {{id}} does not exist or has expired; upload the chart again")
+	reasonOperationPending = reason.Define("helm.operation_pending", "another operation (install, upgrade or rollback) is in progress on release {{name}} (revision {{revision}} is {{status}}); wait until it ends, or roll the release back if it was interrupted")
+	reasonPendingHelm      = reason.Define("helm.operation_in_progress", "another operation (install, upgrade or rollback) is in progress on this release; wait until it ends, or roll the release back if it was interrupted")
 	reasonDownloadsBusy    = reason.Define("helm.downloads_busy", "{{count}} chart downloads are already running; try again in a moment")
 	reasonUploadQuotaUser  = reason.Define("helm.upload_quota_user", "you already keep the most uploaded charts one user may ({{files}} files or {{size}} MiB); uploads expire 24 hours after they are made")
 	reasonUploadQuotaTotal = reason.Define("helm.upload_quota_total", "the uploaded charts of all users reach the limit of {{files}} files or {{size}} MiB; uploads expire 24 hours after they are made")

@@ -12,6 +12,7 @@ import {
   type MockRepo,
   type MockRevision,
 } from './mockData'
+import { upgradeBase } from '../upgradeBase'
 import type { HelmData } from './provider'
 import type {
   HelmChartInfo,
@@ -315,13 +316,19 @@ export function createMockHelm(): HelmData {
 
     upgrade: async (namespace, name, request) => {
       const release = findRelease(namespace, name)
-      const current = release.revisions[0]
-      if (current.status === 'uninstalled') throw badRequest(`"${name}" has no deployed releases`)
+      const latest = release.revisions[0]
+      if (latest.status === 'uninstalled') throw badRequest(`"${name}" has no deployed releases`)
+      if (latest.status.startsWith('pending')) {
+        throw reasonError(409, 'conflict', 'helm.operation_pending', { name, revision: latest.revision, status: latest.status })
+      }
+      // Helm upgrades from the last deployed revision (after a failed upgrade not the latest).
+      const baseRevision = upgradeBase({ ...summary(release), history: release.revisions }).revision
+      const current = release.revisions.find((r) => r.revision === baseRevision) ?? latest
       const chart = request.chart ? resolve(request.chart) : null
       const given = parseValues(request.values)
       const values = request.reuseValues ? mergeValues(parseValues(current.values), given) : given
       const next: MockRevision = {
-        revision: current.revision + 1,
+        revision: latest.revision + 1,
         status: 'deployed',
         updated: request.dryRun ? '' : now(),
         description: request.dryRun ? 'Dry run complete' : 'Upgrade complete',
@@ -336,6 +343,8 @@ export function createMockHelm(): HelmData {
         manifest: manifestOf(upgraded, next),
         notes: notesFor(name, namespace),
         currentManifest: manifestOf(release, current),
+        baseRevision: current.revision,
+        baseStatus: current.status,
       }
       if (!request.dryRun) {
         release.revisions.unshift(next)

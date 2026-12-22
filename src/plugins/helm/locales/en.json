@@ -135,6 +135,7 @@
     "reuseValues": "Reuse the current values",
     "reuseValuesHint": "Merge the values below over the release's current values instead of replacing them",
     "noRepoChart": "No added repository has the chart {{chart}}; the upgrade keeps the current chart.",
+    "baseNotice": "The latest revision {{latest}} is {{status}}. Helm upgrades from revision {{base}} ({{baseStatus}}): the values, the current chart and the diff are those of that revision.",
     "valuesReplaceHint": "These values replace the release's current user-supplied values; an empty editor resets the release to the chart's defaults.",
     "valuesMergeHint": "These values are merged over the release's current values.",
     "valuesAria": "Values for the upgrade of {{name}}",
@@ -147,7 +148,7 @@
     },
     "diffHint": "Changes from revision {{from}} to revision {{to}}, from the dry run. Nothing has been changed yet.",
     "noChanges": "The dry run renders the same manifest: the upgrade changes no resources.",
-    "currentManifest": "Revision {{revision}} (deployed)",
+    "currentManifest": "Revision {{revision}} ({{status}})",
     "newManifest": "After the upgrade",
     "done": "{{name}} upgraded to revision {{revision}}."
   },

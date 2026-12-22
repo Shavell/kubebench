@@ -1364,7 +1364,7 @@ the values they are rendered from), `GET /releases/{ns}/{name}/manifest?revision
 `POST /releases/{ns}/{name}/rollback {revision}`,
 `DELETE /releases/{ns}/{name}?keepHistory=`,
 `POST /install {name,namespace,createNamespace,chart:{repo,name,version}|{ref,version}|{uploadId},values,dryRun}` → `{release,manifest,notes}`,
-`POST /releases/{ns}/{name}/upgrade {chart…,values,reuseValues,dryRun}` → `{manifest,notes,currentManifest}`,
+`POST /releases/{ns}/{name}/upgrade {chart…,values,reuseValues,dryRun}` → `{manifest,notes,currentManifest,baseRevision,baseStatus}`,
 `GET /repos`, `POST /repos {name,url,username?,password?}` (admin),
 `DELETE /repos/{name}` (admin), `POST /repos/update` (write),
 `GET /charts/search?q=`, `GET /charts/values?repo=&chart=&version=`,
@@ -1401,8 +1401,18 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
   lookups, nothing created, the namespace not created either. Because a
   template `lookup` reads any object with KubeBench's own credential, dry
   runs need `write` and are audited (detail `"dryRun":true`). Upgrade dry
-  runs return the current revision's manifest as `currentManifest` for
-  the diff.
+  runs return the manifest of the revision the upgrade starts from as
+  `currentManifest` for the diff, named by `baseRevision`/`baseStatus`.
+- The upgrade base follows Helm's own rule: the latest revision when it
+  is deployed, otherwise the last deployed one (after a failed upgrade
+  Helm applies the change against that revision, not the failed one);
+  with none deployed, a failed or superseded latest revision. The base
+  supplies the chart of a values-only upgrade and the values the upgrade
+  page starts from (`/values?revision=<base>`). A pending latest revision
+  (another install, upgrade or rollback running, or one that was
+  interrupted) is a `409 conflict` (`helm.operation_pending`), as is
+  Helm's own refusal of a concurrent operation
+  (`helm.operation_in_progress`); a rollback recovers an interrupted one.
 - Every manifest returned (release manifests of any revision, install and
   upgrade answers, `currentManifest`) shows core Secrets (and the
   credentials of the kinds of §4.4: Routes, BuildConfigs, Builds, the

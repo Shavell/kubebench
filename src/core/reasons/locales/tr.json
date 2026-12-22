@@ -208,6 +208,8 @@
     "not_archive": "Bir chart arşivi değil: {{detail}}",
     "not_started": "Helm eklentisi başlatılmadı",
     "oci_values_route": "Bir OCI chart'ının values'ları POST /charts/oci/values ile okunur",
+    "operation_in_progress": "Bu release'te başka bir işlem (kurulum, yükseltme veya geri alma) sürüyor; bitmesini bekleyin ya da yarıda kesildiyse release'i geri alın",
+    "operation_pending": "{{name}} release'inde başka bir işlem (kurulum, yükseltme veya geri alma) sürüyor ({{revision}}. revizyon {{status}} durumunda); bitmesini bekleyin ya da yarıda kesildiyse release'i geri alın",
     "ref_not_oci": "ref bir OCI chart'ını belirtmeli",
     "repo_credentials_pair": "Kullanıcı adı ve parolanın ikisini birden girin ya da hiçbirini girmeyin",
     "repo_exists": "\"{{name}}\" deposu zaten var",

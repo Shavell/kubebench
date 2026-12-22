@@ -208,6 +208,8 @@
     "not_archive": "not a chart archive: {{detail}}",
     "not_started": "the Helm plugin was not started",
     "oci_values_route": "the values of an OCI chart are read through POST /charts/oci/values",
+    "operation_in_progress": "another operation (install, upgrade or rollback) is in progress on this release; wait until it ends, or roll the release back if it was interrupted",
+    "operation_pending": "another operation (install, upgrade or rollback) is in progress on release {{name}} (revision {{revision}} is {{status}}); wait until it ends, or roll the release back if it was interrupted",
     "ref_not_oci": "ref must name an OCI chart",
     "repo_credentials_pair": "give both username and password, or neither",
     "repo_exists": "repository \"{{name}}\" already exists",

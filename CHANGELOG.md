@@ -55,6 +55,10 @@ those commits.
 
 ### Fixed
 
+- Helm: After a failed upgrade, the upgrade preview now compares with the
+  deployed revision that Helm upgrades from, not with the failed one, and
+  the editor starts from that revision's values. An upgrade while another
+  operation on the release is pending is refused with `409` and a hint.
 - Helm: The list of chart repositories is replaced as a whole when it
   changes, so a failed write (for example on a full disk) keeps the previous
   list and its credentials.

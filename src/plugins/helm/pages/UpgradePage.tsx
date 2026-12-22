@@ -19,6 +19,7 @@ import { helmData, type HelmChartResult, type HelmUpgradeRequest, type HelmUpgra
 import { NS } from '../i18n'
 import { previewFor, type Preview } from '../previews'
 import { openReleaseTab } from '../tabs'
+import { upgradeBase } from '../upgradeBase'
 import '@/shared/tabPage.css'
 import '../helm.css'
 
@@ -79,22 +80,29 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
   useEffect(() => setTabDirty(tab.id, dirty), [tab.id, dirty, setTabDirty])
 
   const release = usePluginQuery(() => helmData().getRelease(namespace, name), [namespace, name])
-  const currentValues = usePluginQuery(() => helmData().getValues(namespace, name), [namespace, name])
+  // Helm upgrades from the last deployed revision, which after a failed
+  // upgrade is not the latest: the editor starts from its values.
+  const base = release.data ? upgradeBase(release.data) : null
+  const baseRevision = base?.revision ?? null
+  const currentValues = usePluginQuery(
+    async () => (baseRevision === null ? null : helmData().getValues(namespace, name, { revision: baseRevision })),
+    [namespace, name, baseRevision],
+  )
   const chartName = release.data?.chart
   const charts = usePluginQuery(
     async () => (chartName ? (await helmData().searchCharts(chartName)).filter((c) => c.name === chartName) : []),
     [chartName],
   )
 
-  // The editor starts from the release's current user values.
+  // The editor starts from the base revision's user values.
   useEffect(() => {
-    if (session.values === null && currentValues.data !== null) {
+    if (session.values === null && currentValues.data != null) {
       const values = currentValues.data
       update({ values, baseline: { values, repo: '', version: '', reuseValues: false } })
     }
   }, [session.values, currentValues.data, update])
 
-  if (!release.data) {
+  if (!release.data || !base) {
     if (release.error) return <Unavailable code={release.errorCode} reasonCode={release.errorReason} reason={release.error} onRetry={refreshData} />
     return <div className="page-loading">{t('release.loading', { name: `${namespace}/${name}` })}</div>
   }
@@ -139,13 +147,13 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
   }
 
   const sourceOptions = [
-    { value: '', label: t('upgrade.currentChart', { chart: `${current.chart}-${current.chartVersion}` }) },
+    { value: '', label: t('upgrade.currentChart', { chart: `${base.chart}-${base.chartVersion}` }) },
     ...sources.map((c) => ({ value: c.repo, label: `${c.repo}/${c.name}` })),
   ]
   const versionOptions = (source?.versions ?? []).map((v) => ({
     value: v.version,
     label:
-      v.version === current.chartVersion
+      v.version === base.chartVersion
         ? t('upgrade.versionCurrent', { version: v.version, appVersion: v.appVersion })
         : t('upgrade.versionOption', { version: v.version, appVersion: v.appVersion }),
   }))
@@ -196,6 +204,11 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
         />
         {charts.data && sources.length === 0 && <span className="helm-muted">{t('upgrade.noRepoChart', { chart: current.chart })}</span>}
       </div>
+      {base.revision !== current.revision && (
+        <div className="helm-pane__controls helm-muted">
+          {t('upgrade.baseNotice', { latest: current.revision, status: current.status, base: base.revision, baseStatus: base.status })}
+        </div>
+      )}
       {failure !== null && (
         <div className="helm-pane__controls">
           <ErrorNotice error={failure} />
@@ -232,13 +245,13 @@ export function UpgradePage({ tab }: { tab: TabDescriptor }) {
               <div className="helm-pane__controls helm-muted">
                 {result.manifest === result.currentManifest
                   ? t('upgrade.noChanges')
-                  : t('upgrade.diffHint', { from: current.revision, to: result.release.revision })}
+                  : t('upgrade.diffHint', { from: result.baseRevision, to: result.release.revision })}
               </div>
               <div className="helm-pane__editor">
                 <DiffEditor
                   original={result.currentManifest}
                   modified={result.manifest}
-                  originalTitle={t('upgrade.currentManifest', { revision: current.revision })}
+                  originalTitle={t('upgrade.currentManifest', { revision: result.baseRevision, status: result.baseStatus })}
                   modifiedTitle={t('upgrade.newManifest')}
                 />
               </div>

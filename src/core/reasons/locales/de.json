@@ -208,6 +208,8 @@
     "not_archive": "Kein Chart-Archiv: {{detail}}",
     "not_started": "Das Helm-Plugin wurde nicht gestartet",
     "oci_values_route": "Die Values eines OCI-Charts werden über POST /charts/oci/values gelesen",
+    "operation_in_progress": "Für dieses Release läuft bereits ein anderer Vorgang (Installation, Upgrade oder Rollback); warten Sie, bis er endet, oder setzen Sie das Release zurück, falls er unterbrochen wurde",
+    "operation_pending": "Für das Release {{name}} läuft bereits ein anderer Vorgang (Installation, Upgrade oder Rollback; Revision {{revision}} ist {{status}}); warten Sie, bis er endet, oder setzen Sie das Release zurück, falls er unterbrochen wurde",
     "ref_not_oci": "ref muss ein OCI-Chart nennen",
     "repo_credentials_pair": "Geben Sie Benutzername und Passwort beide an oder keines von beiden",
     "repo_exists": "Das Repository \"{{name}}\" existiert bereits",
