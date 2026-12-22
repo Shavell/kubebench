@@ -49,4 +49,12 @@ export class KubeBench {
   }
 }
 
-export type ClusterEntry = { id: number; name: string; active: boolean; impersonation?: Record<string, unknown> }
+export type ClusterEntry = {
+  id: number
+  name: string
+  active: boolean
+  /** API server address; empty when the stored kubeconfig cannot be read. */
+  server?: string
+  allowedNamespaces?: string[]
+  impersonation?: Record<string, unknown>
+}
