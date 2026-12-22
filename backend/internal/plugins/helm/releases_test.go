@@ -102,9 +102,24 @@ func TestReleaseLifecycle(t *testing.T) {
 	if detail.Revision != 3 || len(detail.History) != 3 || detail.History[0].Revision != 3 || detail.History[2].Status != "superseded" {
 		t.Fatalf("detail = %+v", detail)
 	}
-	if detail.ChartInfo.Name != "demo" || detail.ChartInfo.Version != "0.2.0" || detail.Notes != "Installed web saying hey." {
-		t.Fatalf("chart info / notes = %+v / %q", detail.ChartInfo, detail.Notes)
+	if detail.ChartInfo.Name != "demo" || detail.ChartInfo.Version != "0.2.0" {
+		t.Fatalf("chart info = %+v", detail.ChartInfo)
 	}
+	// Notes are rendered from the values, so the read-level detail leaves
+	// them out; they have their own exec route, never cached.
+	raw := h.do(http.MethodGet, "/releases/shop/web", nil)
+	if strings.Contains(raw.Body.String(), `"notes"`) || strings.Contains(raw.Body.String(), "saying hey") {
+		t.Fatalf("the release detail carries the notes: %s", raw.Body)
+	}
+	notes := h.do(http.MethodGet, "/releases/shop/web/notes", nil)
+	if got := ok[map[string]string](t, notes)["notes"]; got != "Installed web saying hey." {
+		t.Fatalf("notes = %q", got)
+	}
+	if cc := notes.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("notes Cache-Control = %q", cc)
+	}
+	fails(t, h.do(http.MethodGet, "/releases/shop/nope/notes", nil), http.StatusNotFound, "not_found")
+	fails(t, h.do(http.MethodGet, "/releases/Shop/web/notes", nil), http.StatusBadRequest, "bad_request")
 	if len(detail.Hooks) != 1 || detail.Hooks[0].Kind != "ConfigMap" || detail.Hooks[0].Events[0] != "post-install" {
 		t.Fatalf("hooks = %+v", detail.Hooks)
 	}
@@ -115,6 +130,9 @@ func TestReleaseLifecycle(t *testing.T) {
 	// Values per revision: user-supplied, or merged with the chart defaults.
 	values := func(query string) string {
 		return ok[map[string]string](t, h.do(http.MethodGet, "/releases/shop/web/values"+query, nil))["values"]
+	}
+	if cc := h.do(http.MethodGet, "/releases/shop/web/values", nil).Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("values Cache-Control = %q", cc)
 	}
 	if got := values("?revision=1"); got != "greeting: hi\n" {
 		t.Fatalf("user values of revision 1 = %q", got)

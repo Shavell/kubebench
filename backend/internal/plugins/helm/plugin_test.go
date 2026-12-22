@@ -26,7 +26,7 @@ import (
 
 // Every route has the access level §7.4 names: mutations are write, dry
 // runs included (template lookups use KubeBench's credential); release
-// values need exec; OCI fetches need write; repositories are added and
+// values and notes need exec; OCI fetches need write; repositories are added and
 // removed by admins.
 func TestRouteAccess(t *testing.T) {
 	h := newHarness(t)
@@ -34,6 +34,7 @@ func TestRouteAccess(t *testing.T) {
 		"GET /releases":                       plugin.AccessRead,
 		"GET /releases/{ns}/{name}":           plugin.AccessRead,
 		"GET /releases/{ns}/{name}/values":    plugin.AccessExec,
+		"GET /releases/{ns}/{name}/notes":     plugin.AccessExec,
 		"GET /releases/{ns}/{name}/manifest":  plugin.AccessRead,
 		"POST /releases/{ns}/{name}/rollback": plugin.AccessWrite,
 		"DELETE /releases/{ns}/{name}":        plugin.AccessWrite,

@@ -91,7 +91,9 @@
       "aria": "Manifest von {{name}}"
     },
     "notes": {
-      "none": "Das Chart hat keine Hinweise"
+      "none": "Das Chart hat keine Hinweise",
+      "loading": "Hinweise werden geladen…",
+      "execRequired": "Release-Hinweise werden aus den Werten erzeugt, die oft Anmeldeinformationen enthalten, daher erfordert das Lesen dieselbe Berechtigung wie das Anzeigen eines Secrets."
     },
     "history": {
       "revision": "Revision",

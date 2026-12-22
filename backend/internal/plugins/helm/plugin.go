@@ -86,7 +86,8 @@ var errNotStarted = reason.New(reasonNotStarted, nil)
 // Routes registers §7.4's endpoints. Install and upgrade need write even
 // for a dry run: Helm's server-side dry run runs template lookups with
 // KubeBench's own credential. Release values often carry credentials, so
-// reading them needs exec, like revealing a Secret; manifests are served
+// reading them, and the notes rendered from them, needs exec, like
+// revealing a Secret; manifests are served
 // at read level with Secret values redacted. Fetching from an OCI
 // registry (any host the caller names) needs write, while added
 // repositories are the admin's allow-list. Repositories are added and
@@ -104,6 +105,7 @@ func (p *Plugin) Routes(r plugin.Router) {
 	handle(http.MethodGet, "/releases", plugin.AccessRead, p.handleListReleases)
 	handle(http.MethodGet, "/releases/{ns}/{name}", plugin.AccessRead, p.handleGetRelease)
 	handle(http.MethodGet, "/releases/{ns}/{name}/values", plugin.AccessExec, p.handleReleaseValues)
+	handle(http.MethodGet, "/releases/{ns}/{name}/notes", plugin.AccessExec, p.handleReleaseNotes)
 	handle(http.MethodGet, "/releases/{ns}/{name}/manifest", plugin.AccessRead, p.handleReleaseManifest)
 	handle(http.MethodPost, "/releases/{ns}/{name}/rollback", plugin.AccessWrite, p.handleRollback)
 	handle(http.MethodDelete, "/releases/{ns}/{name}", plugin.AccessWrite, p.handleUninstall)

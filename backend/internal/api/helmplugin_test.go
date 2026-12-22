@@ -12,7 +12,7 @@ import (
 
 // The Helm plugin's mutations go through the router's gates: viewers are
 // refused before the handler runs, dry runs and OCI fetches included,
-// release values need exec, repositories need an admin, and every attempt
+// release values and notes need exec, repositories need an admin, and every attempt
 // is audited without the request body.
 func TestHelmPluginGates(t *testing.T) {
 	p := helm.New()
@@ -34,6 +34,7 @@ func TestHelmPluginGates(t *testing.T) {
 		{http.MethodPost, "/api/plugins/helm/install?dryRun=true", install, "release"},
 		{http.MethodPost, "/api/plugins/helm/releases/shop/web/upgrade?dryRun=true", map[string]any{}, "release/shop/web"},
 		{http.MethodGet, "/api/plugins/helm/releases/shop/web/values", nil, "release/shop/web"},
+		{http.MethodGet, "/api/plugins/helm/releases/shop/web/notes", nil, "release/shop/web"},
 		{http.MethodPost, "/api/plugins/helm/charts/oci/values", map[string]string{"ref": "oci://10.0.0.5:5000/x", "version": "1"}, "chart"},
 		{http.MethodPost, "/api/plugins/helm/releases/shop/web/upgrade", map[string]any{}, "release/shop/web"},
 		{http.MethodPost, "/api/plugins/helm/releases/shop/web/rollback", map[string]int{"revision": 1}, "release/shop/web"},

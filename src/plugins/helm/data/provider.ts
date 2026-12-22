@@ -22,6 +22,8 @@ export interface HelmData {
   getRelease(namespace: string, name: string): Promise<HelmReleaseDetail>
   /** Values of a revision as YAML ("" when there are none). */
   getValues(namespace: string, name: string, query?: HelmValuesQuery): Promise<string>
+  /** Notes of the latest revision ("" when the chart has none); rendered from the values, so they need exec. */
+  getNotes(namespace: string, name: string): Promise<string>
   /** Rendered manifest of a revision (0: the latest), hooks included. */
   getManifest(namespace: string, name: string, revision?: number): Promise<string>
   /** Creates a new revision from the chart and values of `revision`, like `helm rollback`. */

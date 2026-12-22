@@ -27,6 +27,7 @@ export function createLiveHelm(api: PluginApi): HelmData {
           all: query.all || undefined,
         })
       ).values,
+    getNotes: async (namespace, name) => (await api.get<{ notes: string }>(path(namespace, name, '/notes'))).notes,
     getManifest: async (namespace, name, revision) =>
       (await api.get<{ manifest: string }>(path(namespace, name, '/manifest'), { revision: revision || undefined }))
         .manifest,

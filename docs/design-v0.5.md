@@ -1319,9 +1319,10 @@ Detect: can list Secrets labelled `owner=helm` (run after the capability
 probe, cached like every Detect).
 
 `GET /releases?ns=`, `GET /releases/{ns}/{name}` (info, chart metadata,
-notes, hooks), `GET /releases/{ns}/{name}/values?all=&revision=` (exec:
+hooks), `GET /releases/{ns}/{name}/values?all=&revision=` (exec:
 values often carry credentials, so reading them is like revealing a
-Secret and is audited), `GET /releases/{ns}/{name}/manifest?revision=`,
+Secret and is audited), `GET /releases/{ns}/{name}/notes` (exec, like
+the values they are rendered from), `GET /releases/{ns}/{name}/manifest?revision=`,
 `POST /releases/{ns}/{name}/rollback {revision}`,
 `DELETE /releases/{ns}/{name}?keepHistory=`,
 `POST /install {name,namespace,createNamespace,chart:{repo,name,version}|{ref,version}|{uploadId},values,dryRun}` → `{release,manifest,notes}`,
@@ -1338,12 +1339,14 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
 
 - A release is `{name,namespace,chart,chartVersion,appVersion,revision,status,updated,description}`
   (Helm's status verbatim, RFC 3339 times); the detail adds
-  `firstDeployed`, `notes`, `chartInfo` (Chart.yaml), `hooks`
+  `firstDeployed`, `chartInfo` (Chart.yaml), `hooks`
   (`{name,kind,events,weight,phase,startedAt,completedAt}`) and `history`
   (newest first). The list includes releases uninstalled with
   `keepHistory` (status `uninstalled`), which can be rolled back.
 - `values` → `{"values": "<yaml>"}` (`""` when empty; `revision` 0 or
-  absent = latest; `all=true` merges the chart defaults); `manifest` →
+  absent = latest; `all=true` merges the chart defaults); `notes` →
+  `{"notes"}` of the latest revision (`""` when none); both answer with
+  `Cache-Control: no-store`; `manifest` →
   `{"revision","manifest"}` with hooks appended. Rollback answers
   `{"release"}` (the new revision; `revision` 0 = the previous one),
   uninstall `{"ok":true,"release"}`.

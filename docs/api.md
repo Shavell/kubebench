@@ -535,8 +535,9 @@ Available when the credential can list the Helm release Secrets.
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
 | GET | `/releases` | read | `?ns=` | `[{"name","namespace","chart","chartVersion","appVersion","revision","status","updated","description"}]` |
-| GET | `/releases/{ns}/{name}` | read | — | release + `firstDeployed`, `notes`, `chartInfo`, `hooks`, `history` |
-| GET | `/releases/{ns}/{name}/values` | **exec** | `?all=&revision=` | `{"values":"<yaml>"}` (values often hold credentials) |
+| GET | `/releases/{ns}/{name}` | read | — | release + `firstDeployed`, `chartInfo`, `hooks`, `history` |
+| GET | `/releases/{ns}/{name}/values` | **exec** | `?all=&revision=` | `{"values":"<yaml>"}` (values often hold credentials; `Cache-Control: no-store`) |
+| GET | `/releases/{ns}/{name}/notes` | **exec** | — | `{"notes"}` of the latest revision (rendered from the values; `Cache-Control: no-store`) |
 | GET | `/releases/{ns}/{name}/manifest` | read | `?revision=` | `{"revision","manifest"}` (Secrets and Route/BuildConfig/Build credentials redacted) |
 | POST | `/releases/{ns}/{name}/rollback` | write | `{"revision"}` (0 = previous) | `{"release"}` |
 | POST | `/releases/{ns}/{name}/upgrade` | write | `{"chart"?, "values", "reuseValues", "dryRun"}` | `{"manifest","notes","currentManifest"}` |

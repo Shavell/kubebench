@@ -19,6 +19,7 @@ those commits.
 ### Security
 
 - Impersonation: groups from identity providers can no longer use names reserved for KubeBench's role groups.
+- Helm: Reading release notes now needs the same permission as reading release values.
 
 ### Added
 

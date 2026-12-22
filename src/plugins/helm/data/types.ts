@@ -55,10 +55,12 @@ export interface HelmHook {
   completedAt: string
 }
 
-/** GET /releases/{ns}/{name}: the latest revision with chart, notes, hooks and history (newest first). */
+/**
+ * GET /releases/{ns}/{name}: the latest revision with chart, hooks and history (newest first).
+ * Its notes are rendered from the values, so they have their own exec route (`getNotes`).
+ */
 export interface HelmReleaseDetail extends HelmRelease {
   firstDeployed: string
-  notes: string
   chartInfo: HelmChartInfo
   hooks: HelmHook[]
   history: HelmRevision[]
