@@ -25,22 +25,13 @@ those commits.
 - API: `DELETE /api/clusters?name=` and `POST /api/clusters/activate?name=` are
   deprecated and will be removed in v0.14; use `DELETE /api/clusters/{id}` and
   `activate?id=`. Responses carry `Deprecation: true`.
+
 ### Fixed
 
-- A plugin view, tab, panel, status bar item or settings section that fails
-  while rendering now shows the error in its own area with Retry instead of
+- Plugins: A plugin view, tab, panel, status bar item or settings section that
+  fails while rendering shows the error in its own area with Retry instead of
   blanking the whole workbench; Extensions marks the plugin so an
   administrator can turn it off.
-- Helm: Closing an install or upgrade tab with edited values now asks first
-  instead of discarding them.
-- Argo CD: A sync with Prune or `Replace=true` now asks for confirmation
-  first, and on production clusters for the application's name, like the
-  other destructive actions.
-- Notes: The editor is locked while a note is saved, and text typed during a
-  save is no longer replaced by the saved version or lost after a conflict.
-
-### Fixed
-
 - Clusters: Removing or switching to a cluster selects it by its ID, so a list
   opened before another administrator renamed clusters can no longer act on a
   different cluster.
@@ -48,6 +39,11 @@ those commits.
   service CA, a renewal timer) are served without a restart; the files are
   checked every 30 seconds, and the log warns from seven days before the
   certificate's expiry.
+- Helm: Closing an install or upgrade tab with edited values asks first.
+- Argo CD: A sync with Prune or `Replace=true` asks for confirmation first, and
+  on production clusters for the application's name.
+- Notes: The editor is locked while a note is saved, and text typed during a
+  save is no longer lost.
 
 ## [0.11.0] - 2026-12-22
 

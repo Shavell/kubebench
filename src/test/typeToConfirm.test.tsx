@@ -209,7 +209,8 @@ describe('type-to-confirm on a production cluster', () => {
 
 describe('removing a cluster entry', () => {
   const entry = (name: string, environment: ClusterEnvironment | undefined, active: boolean): ClusterEntry => ({
-    id: name.length,
+    // Distinct IDs: removal selects the entry by ID.
+    id: [...name].reduce((n, c) => n * 31 + c.charCodeAt(0), 7),
     name,
     source: 'kubeconfig',
     active,
@@ -231,7 +232,7 @@ describe('removing a cluster entry', () => {
     const clusters = [entry('dev', 'development', true), entry('prod-eu', 'production', false)]
     const { user, removeCluster } = await removeFrom(clusters, 'development', 'prod-eu')
     await expectPhraseGate(user, removeCluster, 'prod-eu', 'Remove')
-    expect(removeCluster).toHaveBeenCalledWith('prod-eu')
+    expect(removeCluster).toHaveBeenCalledWith(clusters[1].id)
   })
 
   it('removes an inactive development entry without a phrase while a development cluster is active', async () => {
@@ -239,7 +240,7 @@ describe('removing a cluster entry', () => {
     const { user, removeCluster } = await removeFrom(clusters, 'development', 'lab')
     expect(screen.queryByRole('textbox', { name: /To confirm, type the text below/ })).toBeNull()
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
-    expect(removeCluster).toHaveBeenCalledWith('lab')
+    expect(removeCluster).toHaveBeenCalledWith(clusters[1].id)
   })
 
   it('still asks for the name of a development entry while the active cluster is production', async () => {
