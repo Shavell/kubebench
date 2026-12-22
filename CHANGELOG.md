@@ -16,9 +16,21 @@ those commits.
 
 ## [Unreleased]
 
+### Security
+
+- Helm: Chart uploads and downloads are limited in size and number (uploads
+  `409`, downloads `429` beyond the limits), and downloaded archives are
+  removed once loaded.
+
 ### Added
 
 - API: `DELETE /api/clusters/{id}` removes a cluster by its ID.
+
+### Changed
+
+- Stopping KubeBench gives running requests, such as Helm operations, up to
+  25 seconds instead of 10 (`KUBEBENCH_SHUTDOWN_GRACE`; the chart derives it
+  from `terminationGracePeriodSeconds`).
 
 ### Deprecated
 
@@ -39,29 +51,17 @@ those commits.
   service CA, a renewal timer) are served without a restart; the files are
   checked every 30 seconds, and the log warns from seven days before the
   certificate's expiry.
+- Helm: After a failed upgrade, the upgrade preview compares with the deployed
+  revision Helm upgrades from, and the editor starts from that revision's
+  values. An upgrade while another operation on the release is pending is
+  refused with `409` and a hint; a release left pending says how to recover it.
 - Helm: Closing an install or upgrade tab with edited values asks first.
+- Helm: The list of chart repositories is replaced as a whole when it changes,
+  so a failed write keeps the previous list.
 - Argo CD: A sync with Prune or `Replace=true` asks for confirmation first, and
   on production clusters for the application's name.
 - Notes: The editor is locked while a note is saved, and text typed during a
   save is no longer lost.
-  save is no longer replaced by the saved version or lost after a conflict.
-### Security
-
-- Helm: Uploaded charts are limited per user and in total (`409` beyond the
-  limit), so uploads can no longer fill the disk that holds KubeBench's data.
-- Helm: Downloaded charts are removed once they are loaded, downloads are
-  limited in size (50 MiB) and number (4 at a time, `429` beyond that), and
-  chart archives left in the repository cache are removed at start.
-
-### Fixed
-
-- Helm: After a failed upgrade, the upgrade preview now compares with the
-  deployed revision that Helm upgrades from, not with the failed one, and
-  the editor starts from that revision's values. An upgrade while another
-  operation on the release is pending is refused with `409` and a hint.
-- Helm: The list of chart repositories is replaced as a whole when it
-  changes, so a failed write (for example on a full disk) keeps the previous
-  list and its credentials.
 
 ## [0.11.0] - 2026-12-22
 

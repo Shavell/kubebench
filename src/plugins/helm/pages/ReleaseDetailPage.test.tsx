@@ -45,3 +45,23 @@ describe('Helm release notes', () => {
     expect(getNotes).toHaveBeenCalledWith('default', 'podinfo')
   })
 })
+
+describe('Helm release in a pending state', () => {
+  it('explains how to recover and blocks the upgrade', async () => {
+    vi.spyOn(helmData(), 'getRelease').mockResolvedValue({ ...release, revision: 2, status: 'pending-upgrade' } as never)
+    useLayoutStore.getState().openTab(tab)
+    renderWithApp(<ReleaseDetailPage tab={tab} />, { role: 'operator' })
+    expect(await screen.findByText(/is pending-upgrade/)).toBeTruthy()
+    screen.getByText(/roll the release back/)
+    const upgrade = screen.getByRole('button', { name: 'Upgrade' }) as HTMLButtonElement
+    expect(upgrade.disabled).toBe(true)
+  })
+
+  it('shows no notice for a deployed release', async () => {
+    vi.spyOn(helmData(), 'getRelease').mockResolvedValue(release as never)
+    useLayoutStore.getState().openTab(tab)
+    renderWithApp(<ReleaseDetailPage tab={tab} />, { role: 'operator' })
+    await screen.findByRole('tab', { name: 'Overview' })
+    expect(screen.queryByText(/roll the release back/)).toBeNull()
+  })
+})

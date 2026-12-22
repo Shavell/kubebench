@@ -77,6 +77,9 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
   }
 
   const uninstalled = release.status === 'uninstalled'
+  // Another install, upgrade or rollback is running, or one was cut short
+  // (e.g. by a restart of KubeBench); Helm refuses upgrades until it ends.
+  const pending = release.status.startsWith('pending')
   const tabs = [
     { id: 'overview' as const, label: t('release.tabs.overview'), icon: 'info' },
     { id: 'values' as const, label: t('release.tabs.values'), icon: 'settings' },
@@ -98,8 +101,11 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
         <Button
           variant="secondary"
           icon="arrow-circle-up"
-          disabled={!write.allowed || uninstalled}
-          title={write.reason ?? (uninstalled ? t('release.upgradeUninstalled') : undefined)}
+          disabled={!write.allowed || uninstalled || pending}
+          title={
+            write.reason ??
+            (uninstalled ? t('release.upgradeUninstalled') : pending ? t('release.upgradePending', { status: release.status }) : undefined)
+          }
           onClick={() => openUpgradeTab(namespace, name)}
         >
           {t('release.upgrade')}
@@ -114,6 +120,11 @@ export function ReleaseDetailPage({ tab }: { tab: TabDescriptor }) {
           {t('release.uninstall')}
         </Button>
       </Toolbar>
+      {pending && (
+        <div className="helm-pane__controls helm-muted" role="status">
+          {t('release.pendingNotice', { status: release.status, revision: release.revision })}
+        </div>
+      )}
       {confirming?.action === 'uninstall' && (
         <UninstallDialog namespace={namespace} name={name} onConfirm={uninstall} onClose={() => setConfirming(null)} />
       )}

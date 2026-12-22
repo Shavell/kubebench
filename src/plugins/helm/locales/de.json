@@ -39,6 +39,8 @@
     "goneHint": "Es wurde möglicherweise deinstalliert",
     "upgrade": "Upgrade",
     "upgradeUninstalled": "Ein deinstalliertes Release kann nicht aktualisiert werden; setzen Sie es zuerst zurück",
+    "upgradePending": "Das Release ist {{status}}: Warten Sie, bis dieser Vorgang endet, oder setzen Sie das Release zurück",
+    "pendingNotice": "Revision {{revision}} ist {{status}}: Eine andere Installation, ein Upgrade oder ein Rollback läuft, oder einer wurde abgebrochen (zum Beispiel durch einen Neustart von KubeBench). Upgrades werden abgelehnt, bis er endet. Endet er nicht, setzen Sie das Release auf der Registerkarte Verlauf auf seine letzte funktionierende Revision zurück.",
     "uninstall": "Deinstallieren",
     "revisionOption": "Revision {{revision}} ({{status}})",
     "revisionLatest": "Revision {{revision}} ({{status}}, neueste)",

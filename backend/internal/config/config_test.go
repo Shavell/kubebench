@@ -232,3 +232,26 @@ func TestRequestTimeout(t *testing.T) {
 		}
 	}
 }
+
+// Long Helm operations run inside requests, which shutdown lets finish for
+// KUBEBENCH_SHUTDOWN_GRACE: 25s by default, under the 30s the chart and the
+// systemd unit give the process to stop.
+func TestShutdownGrace(t *testing.T) {
+	c, err := FromEnv(env(nil), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ShutdownGrace != 25*time.Second {
+		t.Fatalf("default ShutdownGrace = %v, want 25s", c.ShutdownGrace)
+	}
+	c, err = FromEnv(env(map[string]string{"KUBEBENCH_SHUTDOWN_GRACE": "5m30s"}), false)
+	if err != nil || c.ShutdownGrace != 330*time.Second {
+		t.Fatalf("ShutdownGrace = %v, %v; want 5m30s", c.ShutdownGrace, err)
+	}
+	for _, bad := range []string{"0", "500ms", "-1s", "ten"} {
+		_, err := FromEnv(env(map[string]string{"KUBEBENCH_SHUTDOWN_GRACE": bad}), false)
+		if err == nil || !strings.Contains(err.Error(), "KUBEBENCH_SHUTDOWN_GRACE") {
+			t.Errorf("KUBEBENCH_SHUTDOWN_GRACE=%s: %v, want an error", bad, err)
+		}
+	}
+}

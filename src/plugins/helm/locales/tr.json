@@ -39,6 +39,8 @@
     "goneHint": "Kaldırılmış olabilir",
     "upgrade": "Yükselt",
     "upgradeUninstalled": "Kaldırılmış bir release yükseltilemez; önce geri alın",
+    "upgradePending": "Release {{status}} durumunda: o işlemin bitmesini bekleyin ya da release'i geri alın",
+    "pendingNotice": "{{revision}}. revizyon {{status}} durumunda: başka bir kurulum, yükseltme veya geri alma sürüyor ya da biri yarıda kesildi (örneğin KubeBench yeniden başlatıldığında). O bitene kadar yükseltmeler reddedilir. Bitmezse release'i Geçmiş sekmesinden son sağlam revizyonuna geri alın.",
     "uninstall": "Kaldır",
     "revisionOption": "Revizyon {{revision}} ({{status}})",
     "revisionLatest": "Revizyon {{revision}} ({{status}}, en son)",

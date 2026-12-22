@@ -591,6 +591,17 @@ new chart's defaults; `--reuse-values` would keep the old defaults too.
 Upgrading the Helm chart from 0.1.0 renames its resources; see the
 [chart README](../charts/kubebench/README.md#upgrading).
 
+Stopping KubeBench (an upgrade, a restart, a node drain) lets running
+requests finish for `KUBEBENCH_SHUTDOWN_GRACE` (25 s). Helm installs,
+upgrades, rollbacks and uninstalls that users start in KubeBench run inside
+their request, and Helm gives their hooks up to 5 minutes: one cut short
+leaves its release `pending-*`, and the release page then says how to roll it
+back. If the charts you manage have long hooks, raise the grace period
+together with the time the service manager waits: the chart's
+`terminationGracePeriodSeconds` (the chart sets `KUBEBENCH_SHUTDOWN_GRACE` 5 s
+below it), or `KUBEBENCH_SHUTDOWN_GRACE` in `/etc/kubebench/kubebench.env`
+with `TimeoutStopSec` in a drop-in for `kubebench.service`.
+
 ### Update checks
 
 KubeBench looks for new releases on GitHub (`KUBEBENCH_UPDATE_MODE`,

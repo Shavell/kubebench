@@ -39,6 +39,8 @@
     "goneHint": "It may have been uninstalled",
     "upgrade": "Upgrade",
     "upgradeUninstalled": "An uninstalled release cannot be upgraded; roll it back first",
+    "upgradePending": "The release is {{status}}: wait until that operation ends, or roll the release back",
+    "pendingNotice": "Revision {{revision}} is {{status}}: another install, upgrade or rollback is running, or one was cut short (for example by a restart of KubeBench). Upgrades are refused until it ends. If it does not end, roll the release back to its last good revision on the History tab.",
     "uninstall": "Uninstall",
     "revisionOption": "Revision {{revision}} ({{status}})",
     "revisionLatest": "Revision {{revision}} ({{status}}, latest)",

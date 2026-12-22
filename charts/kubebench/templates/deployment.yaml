@@ -80,6 +80,10 @@ spec:
               value: {{ .Values.config.auditRetentionDays | quote }}
             - name: KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP
               value: {{ .Values.config.loginMaxFailuresPerIP | quote }}
+            # Requests (Helm operations among them) may finish within the
+            # grace period, 5 s before the kubelet kills the container.
+            - name: KUBEBENCH_SHUTDOWN_GRACE
+              value: "{{ max 1 (sub (int .Values.terminationGracePeriodSeconds) 5) }}s"
             - name: KUBEBENCH_ALLOW_PATH_KUBECONFIG
               value: {{ .Values.config.allowPathKubeconfig | quote }}
             - name: KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY

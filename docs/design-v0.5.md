@@ -91,6 +91,7 @@ cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
 | `KUBEBENCH_TLS_CERT` / `KUBEBENCH_TLS_KEY` | — | Serve HTTPS natively (VM installs without a proxy); renewed files are served without a restart (checked every 30 s, `internal/tlsreload`) |
 | `KUBEBENCH_SESSION_TTL` | `168h` | Session lifetime (Go duration) |
 | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` | Audit rows older than this are pruned daily (0 = keep forever) |
+| `KUBEBENCH_SHUTDOWN_GRACE` | `25s` | How long running requests (Helm operations among them) may finish after SIGTERM; below the 30 s of `terminationGracePeriodSeconds` (the chart sets it to that minus 5 s) and systemd `TimeoutStopSec` |
 | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `true` outside a cluster, `false` in-cluster | Allow adding clusters by server-side file path |
 | `KUBEBENCH_ALLOW_KUBECONFIG_EXEC` | `false` | Let pasted kubeconfigs run exec credential plugins and read server-side files (including an oidc auth provider's `idp-certificate-authority` file) (certificate, key and token files). This gives every admin command execution as the server's account |
 | `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` | Let pasted EKS, GKE and AKS kubeconfigs sign in with the server's own cloud identity (§7.12). This gives every admin that identity's token |

@@ -386,6 +386,10 @@ extraVolumes: []
 extraVolumeMounts: []
 
 priorityClassName: ""
+# Seconds Kubernetes waits for a clean shutdown before it kills the pod.
+# KubeBench lets running requests finish for 5 s less
+# (KUBEBENCH_SHUTDOWN_GRACE); Helm operations that a redeploy cuts short
+# leave their release pending. Raise it for charts with long hooks.
 terminationGracePeriodSeconds: 30
 nodeSelector: {}
 tolerations: []
