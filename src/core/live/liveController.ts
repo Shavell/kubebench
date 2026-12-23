@@ -61,6 +61,8 @@ interface Connection {
   /** The server sent the first status: the stream is open. */
   opened: boolean
   statuses: Map<string, WatchTopicStatus>
+  /** Topics whose views were refreshed since this stream reports them live. */
+  refreshed: Set<string>
 }
 
 /**
@@ -71,8 +73,10 @@ interface Connection {
  *   unneeded topics are dropped at the next replacement;
  * - topics the server would refuse the whole stream for stay out of it and
  *   are polled (and reported once in the console);
- * - a topic whose informer just synced, and every view after a reconnect,
- *   refresh once: changes may have been missed meanwhile;
+ * - a topic that a stream first reports live (or live again after starting
+ *   or polling), the topics a replacement takes over from the old stream,
+ *   and every view after a reconnect refresh once: changes may have been
+ *   missed meanwhile;
  * - an unreachable server is retried with backoff (`offline`), a refused
  *   stream after a minute (`polling`, with the reason).
  * Returns the function that stops it.
@@ -131,7 +135,7 @@ export function startLiveUpdates(live: LiveProvider): () => void {
 
   const open = (topics: readonly string[]) => {
     if (clusterPin.changedTo() !== null) return
-    const conn: Connection = { topics, stream: null, opened: false, statuses: new Map() }
+    const conn: Connection = { topics, stream: null, opened: false, statuses: new Map(), refreshed: new Set() }
     if (current) {
       close(next)
       next = conn
@@ -141,10 +145,17 @@ export function startLiveUpdates(live: LiveProvider): () => void {
     conn.stream = live.watch(topics, {
       onStatus: (status) => {
         if (conn === next) {
-          // The replacement is open: it takes over.
+          // The replacement is open: it takes over. Changes the old stream
+          // had not sent yet are lost with it, so the topics both carry are
+          // refreshed once.
+          const carried = current?.opened ? conn.topics.filter((t) => current?.topics.includes(t)) : []
           close(current)
           current = conn
           next = null
+          if (carried.length) {
+            carried.forEach((t) => conn.refreshed.add(t))
+            refreshTopics(carried.map((topic) => ({ topic, namespace: '' })))
+          }
         }
         if (conn !== current) return
         const firstOpen = !conn.opened
@@ -155,9 +166,13 @@ export function startLiveUpdates(live: LiveProvider): () => void {
         conn.statuses.set(status.topic, status)
         if (firstOpen && missedChanges) {
           missedChanges = false
+          conn.topics.forEach((t) => conn.refreshed.add(t))
           refreshData()
-        } else if (previous && previous.mode !== 'live' && status.mode === 'live') {
-          // Synced after starting or polling: changes meanwhile were not reported.
+        } else if (status.mode === 'live' && (!conn.refreshed.has(status.topic) || (previous && previous.mode !== 'live'))) {
+          // Changes before this stream reported the topic live (since the
+          // views read it, or while it was starting or polled) were not
+          // reported: refresh once.
+          conn.refreshed.add(status.topic)
           refreshTopics([{ topic: status.topic, namespace: '' }])
         }
         publish()

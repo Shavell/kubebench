@@ -1824,8 +1824,11 @@ start lazily and stop when unused. Frontend: scoped invalidation
   topics live), opens a replacement before closing the old stream when
   topics are added, leaves out topics the server would refuse (they are
   polled with the reason `watch.invalid_topic` and reported once in the
-  console; the mock refuses them like the server), refreshes a topic once its informer synced and every
-  view after a reconnect. Status bar: Live / Polling / Offline (red;
+  console; the mock refuses them like the server), refreshes a topic once
+  when a stream first reports it live (or live again after starting or
+  polling), the topics a replacement takes over from the old stream (whose
+  pending changes are lost with it), and every view after a reconnect.
+  Status bar: Live / Polling / Offline (red;
   reconnects with backoff) / Connecting / Live updates off; its menu lists
   polled topics with the reason and toggles the setting. Settings → Data →
   Live updates (default on). Auto-refresh stays the fallback: while live,

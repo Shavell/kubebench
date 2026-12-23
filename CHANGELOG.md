@@ -18,6 +18,10 @@ those commits.
 
 ### Fixed
 
+- Live updates: Opening another view no longer loses changes that the
+  previous live-update stream had not delivered yet (a deleted Pod could stay
+  listed), and a change between a view's first read and its stream opening
+  is no longer missed.
 - Live updates: A view that names an invalid live-update topic (for example
   an external plugin's `Pods`) is refreshed on a timer instead of stopping
   live updates for every view.

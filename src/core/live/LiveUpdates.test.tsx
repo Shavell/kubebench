@@ -46,9 +46,11 @@ it('refreshes polled topics on a timer, whatever characters they hold', () => {
     render(<DataContext value={{ ...fakeProviders(), live: { watch } }}><LiveUpdates /></DataContext>)
     expect(watch.mock.calls[0][0]).toEqual(['pods'])
     act(() => watch.mock.calls[0][1].onStatus({ topic: 'pods', mode: 'live' }))
+    // Live pods refresh once when the stream reports them live, never on the timer.
+    expect(pods).toHaveBeenCalledOnce()
     act(() => vi.advanceTimersByTime(30000))
     expect(odd).toHaveBeenCalledOnce()
-    expect(pods).not.toHaveBeenCalled()
+    expect(pods).toHaveBeenCalledOnce()
   } finally {
     queries.forEach((q) => q.unregister())
     vi.useRealTimers()

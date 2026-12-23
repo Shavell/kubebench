@@ -187,6 +187,7 @@ describe('refreshes', () => {
     const other = view(['pods'], 'other')
     start()
     last().open()
+    vi.advanceTimersByTime(20_000)
     const before = [shop.runs.count, other.runs.count]
     last().handlers.onChange({ topic: 'pods', namespace: 'shop' })
     expect(shop.runs.count).toBe(before[0] + 1)
@@ -226,13 +227,15 @@ describe('refreshes', () => {
     start()
     const first = last()
     first.open()
+    vi.advanceTimersByTime(20_000)
+    const before = pods.runs.count
     view(['services'])
     settle()
     const second = last()
     second.handlers.onChange({ topic: 'pods', namespace: '' })
-    expect(pods.runs.count).toBe(0)
+    expect(pods.runs.count).toBe(before)
     first.handlers.onChange({ topic: 'pods', namespace: '' })
-    expect(pods.runs.count).toBe(1)
+    expect(pods.runs.count).toBe(before + 1)
   })
 })
 
@@ -395,5 +398,47 @@ describe('invalid topics', () => {
     view(['BAD', ...topics])
     start()
     expect(last().topics).toEqual(topics)
+  })
+})
+
+describe('changes around a new stream', () => {
+  it('refreshes the topics the old stream carried once the replacement took over', () => {
+    const pods = view(['pods'])
+    start()
+    last().open('starting')
+    last().open('live')
+    vi.advanceTimersByTime(20_000)
+    const before = pods.runs.count
+    // A pods change may still be waiting in the old stream when it is closed.
+    view(['services'])
+    settle()
+    last().open('live')
+    vi.advanceTimersByTime(20_000)
+    expect(pods.runs.count - before).toBe(1)
+  })
+
+  it('refreshes a view once when its topic is first live on a stream, even without a sync', () => {
+    const pods = view(['pods'])
+    start()
+    // The informer was already synced for another user: the first status is live.
+    last().open('live')
+    vi.advanceTimersByTime(20_000)
+    expect(pods.runs.count).toBe(1)
+    last().open('live')
+    vi.advanceTimersByTime(20_000)
+    expect(pods.runs.count).toBe(1)
+  })
+
+  it('refreshes a newly opened view once its topic is live on the replacement', () => {
+    view(['pods'])
+    start()
+    last().open('live')
+    const services = view(['services'])
+    settle()
+    last().open('starting', ['pods', 'services'])
+    expect(services.runs.count).toBe(0)
+    last().open('live', ['services'])
+    vi.advanceTimersByTime(20_000)
+    expect(services.runs.count).toBe(1)
   })
 })
