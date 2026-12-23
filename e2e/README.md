@@ -17,7 +17,19 @@ scripts/e2e-k3d.sh --image kubebench:e2e      # a local image instead, as CI doe
 
 It needs k3d, Docker, kubectl, `npm ci` and the Playwright Chromium
 (`npx playwright install chromium`), and pulls missing images once
-(`K3S_IMAGE`, `E2E_IMAGE`). Against a KubeBench you started yourself:
+(`K3S_IMAGE`, `E2E_IMAGE`). The full pre-release run adds the
+identity-provider scenarios, which need jq too:
+
+```bash
+E2E_IDP=1 make e2e-k3d
+```
+
+With `E2E_IDP=1` the script deploys an OIDC provider and an LDAP directory
+(images pinned by digest) into the first cluster, forwards loopback ports
+to them and starts KubeBench with both configured; CI runs it this way.
+Without it, scenario 13 skips with a message saying so.
+
+Against a KubeBench you started yourself:
 
 ```bash
 KUBECONFIG=<disposable cluster, cluster admin> \
@@ -68,6 +80,15 @@ The remaining scenarios run on the first cluster.
   works (scenario 06 drives "Scale up" itself). A scale sent with a replica
   count that is no longer current is refused (`409`, reason
   `workload.scale_changed`) and changes nothing.
+- 13 (`E2E_IDP=1`) signs in through the OIDC provider's own page and
+  through the directory. Each user gets the role that the mapping of their
+  provider group grants on the cluster (operator, viewer), never the admin
+  role. With the role group on, KubeBench sends the provider group and its
+  own role group, and the cluster answers for exactly that identity: it may
+  list Pods where RBAC binds the provider group, but not where only
+  `kubebench:role:admin` is bound, although both users are in a provider
+  group of that name. The just-in-time users and the mappings are removed
+  afterwards.
 
 Start without `applications.argoproj.io`, `virtualmachines.kubevirt.io` or
 `virtualmachinesnapshotcontents.snapshot.kubevirt.io`. The suite creates

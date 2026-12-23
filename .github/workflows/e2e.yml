@@ -2,13 +2,13 @@ name: End-to-end
 
 # The real-cluster end-to-end suite (e2e/) as scripts/e2e-k3d.sh runs it
 # locally: two disposable k3d clusters on the runner, the candidate image
-# on a fresh data directory (host network), and every scenario mandatory,
-# the two-tab one included (a run that skips it fails). Runs on pushes to
-# main, every night, by hand, and from other workflows (workflow_call, e.g.
-# a release gate). It is not a pull-request check: it takes a while and
-# needs the runner's Docker. The report (passwords scrubbed by
-# e2e/summary.mjs), the screenshots and the server log are kept as an
-# artifact.
+# on a fresh data directory (host network), the identity-provider
+# fixtures, and every scenario mandatory, the two-tab one included (a run
+# that skips it fails). Runs on pushes to main, every night, by hand, and
+# from other workflows (workflow_call, e.g. a release gate). It is not a
+# pull-request check: it takes a while and needs the runner's Docker.
+# The report (passwords scrubbed by e2e/summary.mjs), the screenshots and
+# the server log are kept as an artifact.
 on:
   push:
     branches: [main]
@@ -86,6 +86,7 @@ jobs:
       - name: End-to-end suite on two k3d clusters
         env:
           E2E_OUTPUT: ${{ runner.temp }}/e2e-logs
+          E2E_IDP: "1" # the identity-provider scenarios too
         run: scripts/e2e-k3d.sh --image kubebench:e2e
 
       - name: Keep the report

@@ -18,6 +18,14 @@ export const image = (): string => process.env.E2E_IMAGE || 'busybox:1.37'
 /** Kubeconfig of a second disposable cluster; required for the two-tab scenario unless E2E_SINGLE_CLUSTER=1. */
 export const kubeconfig2 = (): string | undefined => process.env.KUBECONFIG2 || undefined
 
+/**
+ * The identity-provider fixtures (an OIDC provider and an LDAP directory in the
+ * first cluster, which KubeBench was started with): only with E2E_IDP=1, as
+ * scripts/e2e-k3d.sh deploys them. The provider users share E2E_IDP_PASSWORD.
+ */
+export const idp = (): { password: string } | undefined =>
+  process.env.E2E_IDP === '1' ? { password: need('E2E_IDP_PASSWORD') } : undefined
+
 /** A refusal to work on the target; its message is safe to show as it is. */
 export class TargetError extends Error {}
 

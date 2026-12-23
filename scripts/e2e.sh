@@ -12,6 +12,8 @@
 # for the two-tab scenario. E2E_SINGLE_CLUSTER=1 runs without it: the scenario
 # then skips with a warning, and the run does not count as a full pass.
 # E2E_ALLOW_ANY_CLUSTER=1 skips the check that the context is k3d/kind/minikube.
+# E2E_IDP=1 (with E2E_IDP_PASSWORD) runs the identity-provider scenarios,
+# which need the fixtures scripts/e2e-k3d.sh deploys; without it they skip.
 # scripts/e2e-k3d.sh creates the clusters, starts KubeBench and calls this.
 set -euo pipefail
 
@@ -24,6 +26,8 @@ die() { echo "e2e: $*" >&2; exit 2; }
 [[ "$KUBECONFIG" != *:* && -r "$KUBECONFIG" ]] || die "KUBECONFIG must name one readable file"
 [[ -n "${KUBEBENCH_URL:-}" ]] || die "KUBEBENCH_URL is required (a running KubeBench)"
 [[ -n "${KUBEBENCH_ADMIN_PASSWORD:-}" ]] || die "KUBEBENCH_ADMIN_PASSWORD is required (the bootstrap admin password)"
+[[ "${E2E_IDP:-}" != 1 || -n "${E2E_IDP_PASSWORD:-}" ]] \
+  || die "E2E_IDP=1 needs E2E_IDP_PASSWORD, the password of the identity-provider users (scripts/e2e-k3d.sh sets both)"
 if [[ -n "${KUBECONFIG2:-}" ]]; then
   [[ "$KUBECONFIG2" != *:* && -r "$KUBECONFIG2" ]] || die "KUBECONFIG2 must name one readable file"
 elif [[ "${E2E_SINGLE_CLUSTER:-}" == 1 ]]; then

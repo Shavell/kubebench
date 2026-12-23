@@ -1,12 +1,17 @@
 // Prints per-test status and duration from e2e/results.json and exits non-zero
 // when a mandatory scenario did not run. The two-tab scenario may skip only in
-// a run declared single-cluster (E2E_SINGLE_CLUSTER=1), with a warning.
+// a run declared single-cluster (E2E_SINGLE_CLUSTER=1), with a warning; the
+// identity-provider scenarios only in a run without their fixtures (E2E_IDP).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const twoTabs = 'two tabs: a scale made in a tab that shows cluster A must not change cluster B'
+const identityProviders = [
+  'identity providers: an OIDC user gets the role of their mapped group and the cluster sees their provider identity',
+  'identity providers: a directory user gets the role of their mapped group; a provider group named like a role group grants nothing',
+]
 const singleCluster = process.env.E2E_SINGLE_CLUSTER === '1'
 /** Scenarios this run may skip. */
-const optional = new Set(singleCluster ? [twoTabs] : [])
+const optional = new Set([...(singleCluster ? [twoTabs] : []), ...(process.env.E2E_IDP === '1' ? [] : identityProviders)])
 const expected = new Set([
   'sign-in: a real user reaches the workbench as their own Kubernetes identity',
   'sign-in: a wrong password does not reach the workbench',
@@ -23,12 +28,13 @@ const expected = new Set([
   'redaction: viewer lists, YAML and passthrough never expose cloud-init data',
   'stream identity: changing a local role group ends an existing watch',
   'action permissions: who may only scale can scale and cannot restart or delete',
+  ...identityProviders,
 ])
 
 const file = new URL('./results.json', import.meta.url)
 const stateFile = new URL('./.state/run.json', import.meta.url)
 const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : {}
-const secrets = [process.env.KUBEBENCH_ADMIN_PASSWORD, state.adminPassword, state.alice?.password, state.bob?.password, state.carol?.password, state.operator?.password]
+const secrets = [process.env.KUBEBENCH_ADMIN_PASSWORD, process.env.E2E_IDP_PASSWORD, state.adminPassword, state.alice?.password, state.bob?.password, state.carol?.password, state.operator?.password]
   .filter(Boolean).sort((a, b) => b.length - a.length)
 function scrub(value) {
   for (const secret of secrets) value = value.replaceAll(secret, '[redacted]')
