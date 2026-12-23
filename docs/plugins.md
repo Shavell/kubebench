@@ -266,3 +266,22 @@ in [`src/core/plugin/sdk/kubebench.d.ts`](../src/core/plugin/sdk/kubebench.d.ts)
 
 External plugins have no server part of their own; they read through
 `k8sGet`, the core API and the routes of built-in backend plugins.
+[compatibility.md](compatibility.md#external-ui-plugin-sdk) says which of
+these stay compatible from 1.0 on: the SDK and the core API do, the
+backend plugin routes and the passthrough's refusals are experimental.
+
+### SDK versions
+
+`apiVersion` names the SDK's contract, not the KubeBench release.
+Version `1` includes React 19 and its JSX runtime (`React`,
+`jsxRuntime`), which plugins use instead of bundling their own. A new
+React major version, or any other change that breaks plugins built
+against `kubebench.d.ts` of version 1, makes it version `2`; new members
+and options keep version `1`. From 1.0 that happens only in a major
+KubeBench release ([compatibility](compatibility.md#external-ui-plugin-sdk)).
+
+`plugin.json` reserves an optional integer field `sdk`: the SDK version
+the plugin is built for (absent means `1`). KubeBench does not read it
+yet; a later release will use it to refuse a plugin built for another
+version with a clear reason instead of letting it fail at run time. Set
+it to `1` or leave it out, and do not use the name for anything else.

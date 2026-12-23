@@ -59,7 +59,10 @@ namespaces* (an admin setting, for credentials that cannot list
 namespaces) only choose what the namespace pickers offer. KubeBench does
 not refuse requests for other namespaces because of it: to confine users
 to namespaces, give the cluster a credential whose Kubernetes RBAC is
-confined to them (design §7.16).
+confined to them (design §7.16). Such a credential gets no live updates:
+KubeBench watches resources in all namespaces, which the credential may
+not, so views refresh by polling instead (the status bar's live-update
+menu lists each resource with the reason `watch.denied`).
 
 Every route declares its access level in one table (`routes.go`, plugin
 `Routes`), and the router checks session, role, read-only flag and plugin

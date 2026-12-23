@@ -14,7 +14,9 @@ it matters.
 
 The API is made for the KubeBench UI and external UI plugins. It is not a
 stable public API before 1.0: a minor release may change it, and the
-CHANGELOG says how.
+CHANGELOG says how. [compatibility.md](compatibility.md) says which routes
+and codes 1.0 keeps stable and which stay experimental (the backend plugin
+routes, the read passthrough, `GET /api/watch/status`).
 
 ## Removed in 0.14
 

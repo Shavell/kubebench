@@ -4,7 +4,10 @@
 
 Security fixes ship as patch releases of the latest minor line only, before
 and after 1.0. Upgrade to its newest patch release to get a fix; a new minor
-release ends support for the previous one.
+release ends support for the previous one. A security fix may refuse
+something that was allowed before or make a default safer; the CHANGELOG
+lists such changes under Security
+([compatibility](docs/compatibility.md#security-fixes)).
 
 | Version | Supported |
 |---|---|

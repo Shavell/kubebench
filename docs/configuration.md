@@ -5,6 +5,8 @@ reads them once at startup
 ([`backend/internal/config`](../backend/internal/config/config.go)),
 validates them all and, when a value is invalid, prints every problem and
 exits with status 2. Values are trimmed; an empty value counts as unset.
+From 1.0 the variables, their defaults and the chart values stay
+compatible ([compatibility.md](compatibility.md#configuration-and-installation)).
 
 ## Variables
 

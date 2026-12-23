@@ -52,6 +52,11 @@ those commits.
   draft, and the chart only once its image is tagged. `latest` and `X.Y` move
   only to the highest release, so a later patch of an older line no longer
   takes `latest` back.
+- Docs: A draft of `docs/compatibility.md`, which lists what stays compatible
+  from 1.0 on (the core HTTP API, error and reason codes, the plugin SDK,
+  settings, chart values, the command line, audit actions, the data
+  directory) and what is experimental (backend plugin routes, the read
+  passthrough, `GET /api/watch/status`).
 - API: Group mappings carry `clusterId` and `pending` and accept an optional
   `clusterId`; a cluster name in a request binds the cluster of that name at
   that moment. A mapping to a name without a cluster no longer starts

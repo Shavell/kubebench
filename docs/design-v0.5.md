@@ -1121,8 +1121,9 @@ instead (`terminal/shell/scale.ts`); log views use
 ### 6.8 External (runtime) plugins
 
 - Layout on disk: `$KUBEBENCH_PLUGINS_DIR/<id>/plugin.json`
-  (`{"id","name","version","description","entry":"index.js"}`) + the IIFE
-  bundle.
+  (`{"id","name","version","description","entry":"index.js"}`; `sdk`, an
+  integer, is reserved for the SDK version the plugin is built for, not
+  read yet) + the IIFE bundle.
 - Boot: after `/api/info`, the app fetches `/api/plugins`, injects
   `<script src="/plugins/<id>/index.js">` for each enabled external plugin
   (5 s timeout each, failures reported in Extensions), then renders.
@@ -1130,7 +1131,9 @@ instead (`terminal/shell/scale.ts`); log views use
   `window.KubeBench` (`src/core/plugin/globalSdk.ts`) exposes
   `{ apiVersion: 1, version, React, jsxRuntime, registerPlugin, i18n: {t, registerTranslations, useTranslation}, api: {apiFetch, pluginApi, k8sGet}, data: {usePluginQuery, refreshData}, layout: {openTab}, permissions: {usePermissions}, ui: {Table, Badge, EmptyState, Toolbar, Dialog, ConfirmDialog, CodeEditor, notify} }`.
   `i18n.useTranslation(ns)` is a hook returning `t` bound to the namespace
-  that re-renders on language changes. Types for plugin authors:
+  that re-renders on language changes. `apiVersion` 1 includes React 19
+  and its JSX runtime; a React major version or another breaking SDK
+  change makes it 2 (docs/plugins.md, "SDK versions"). Types for plugin authors:
   `src/core/plugin/sdk/kubebench.d.ts`, type-checked against the
   implementation.
 - Example: `examples/plugins/hello-cluster` (Vite library build, IIFE,
@@ -1875,9 +1878,12 @@ start lazily and stop when unused. Frontend: scoped invalidation
   the caller's session/assignment ended (checked every heartbeat, like
   log streams) or the server shuts down (§7.1). Clients may reconnect after `end`.
 - **Hub** (`internal/watch`, one per Runtime, closed with it): one
-  metadata informer per resource (`PartialObjectMetadata` lists and
-  watches, so Secret values never leave the API server; an aggregated API
-  that answers `406`/`415` is watched as whole objects instead), its cache
+  metadata informer per resource, listing and watching it in all
+  namespaces with the stored credential (a credential confined to some
+  namespaces is refused and its topics are polled, §7.16;
+  `PartialObjectMetadata` lists and watches, so Secret values never leave
+  the API server; an aggregated API that answers `406`/`415` is watched as
+  whole objects instead), its cache
   keeping only names, namespaces, UIDs and resource versions, started on the
   first subscription and stopped 5 min after the last subscriber left.
   Limits: 16 watch streams per user (`429 rate_limited`), 512 subscribers
@@ -2750,6 +2756,16 @@ count queries up as one quiet notice (`SidebarErrors` given the queries).
 credential's RBAC, whose refusals explain themselves as above. With
 impersonation (§7.20) the probe runs as the user, and controls are
 gated by the user's RBAC too.
+
+**Live updates** (§7.10): the hub lists and watches each resource in all
+namespaces, which such a credential may not do. Its topics, namespaced
+resources included, are therefore polled with the reason `watch.denied`
+(the status bar's live-update menu lists them), and views refresh on the
+auto-refresh timer, or every 30 s when it is off, instead of on changes.
+The refusal is final until the informer starts anew: after the cluster is
+saved (the runtime is rebuilt), or at the next subscription once it has
+stopped (5 minutes after its last subscriber left). Watching per
+namespace is not implemented.
 
 **Mock**: the mock credential may do everything (`listNamespaces` true,
 `namespaces` = the mock cluster's allowed namespaces, which its Edit
