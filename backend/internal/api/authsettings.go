@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -139,14 +140,32 @@ func (s *Server) oidcView(r *http.Request) providerView {
 }
 
 type mappingView struct {
-	ID      int64  `json:"id"`
-	Group   string `json:"group"`
-	Source  string `json:"source"`
-	Role    string `json:"role"`
+	ID     int64  `json:"id"`
+	Group  string `json:"group"`
+	Source string `json:"source"`
+	Role   string `json:"role"`
+	// Cluster is the bound cluster's current name, or a pending mapping's
+	// name; "" for admin.
 	Cluster string `json:"cluster"`
-	// ClusterExists is false for a mapping to a cluster the inventory does
-	// not have (yet): it grants nothing until a cluster of that name exists.
+	// ClusterID is the bound cluster; null for admin and pending mappings.
+	ClusterID *int64 `json:"clusterId"`
+	// Pending is true for a mapping that names a cluster it is not bound
+	// to: it grants nothing until an admin binds it (§3.6).
+	Pending bool `json:"pending"`
+	// ClusterExists is true when the inventory has a cluster of the
+	// mapping's name (always for bound and admin mappings): a pending
+	// mapping can then be bound to it.
 	ClusterExists bool `json:"clusterExists"`
+}
+
+func newMappingView(m store.GroupMapping, known map[string]bool) mappingView {
+	v := mappingView{ID: m.ID, Group: m.Group, Source: m.Source, Role: m.Role, Cluster: m.Cluster,
+		Pending: m.Pending(), ClusterExists: !m.Pending() || known[m.Cluster]}
+	if m.ClusterID != 0 {
+		id := m.ClusterID
+		v.ClusterID = &id
+	}
+	return v
 }
 
 func (s *Server) handleListMappings(w http.ResponseWriter, _ *http.Request, _ *call) {
@@ -162,8 +181,7 @@ func (s *Server) handleListMappings(w http.ResponseWriter, _ *http.Request, _ *c
 	}
 	out := make([]mappingView, 0, len(mappings))
 	for _, m := range mappings {
-		out = append(out, mappingView{ID: m.ID, Group: m.Group, Source: m.Source, Role: m.Role, Cluster: m.Cluster,
-			ClusterExists: m.Cluster == "" || known[m.Cluster]})
+		out = append(out, newMappingView(m, known))
 	}
 	plugin.WriteJSON(w, out)
 }
@@ -172,25 +190,50 @@ func (s *Server) handleListMappings(w http.ResponseWriter, _ *http.Request, _ *c
 func (s *Server) clusterNames() (map[string]bool, error) { return s.store.ClusterNames() }
 
 type mappingBody struct {
-	Group   string `json:"group"`
-	Source  string `json:"source"`
-	Role    string `json:"role"`
+	Group  string `json:"group"`
+	Source string `json:"source"`
+	Role   string `json:"role"`
+	// Cluster names the cluster of an operator or viewer mapping: the
+	// cluster of that name is bound, if any; else the mapping is pending.
 	Cluster string `json:"cluster"`
+	// ClusterID, when set, is the cluster to bind (Cluster is ignored).
+	ClusterID int64 `json:"clusterId,omitempty"`
 }
 
-// decodeMapping reads a mapping body and records it as the audit detail
-// (groups, roles and cluster names are not secret).
+// mappingAudit is the audit detail of a mapping (groups, roles and
+// cluster names are not secret).
+func mappingAudit(m store.GroupMapping) string {
+	detail := map[string]any{"source": m.Source, "role": m.Role, "cluster": m.Cluster}
+	if m.ClusterID != 0 {
+		detail["clusterId"] = m.ClusterID
+	} else if m.Pending() {
+		detail["pending"] = true
+	}
+	return auditJSON(detail)
+}
+
+// decodeMapping reads a mapping body and records it as the audit detail.
 func decodeMapping(w http.ResponseWriter, r *http.Request, c *call, id int64) (store.GroupMapping, error) {
 	var body mappingBody
 	if err := decodeJSON(w, r, &body); err != nil {
 		return store.GroupMapping{}, err
 	}
-	m := store.GroupMapping{ID: id, Group: body.Group, Source: body.Source, Role: body.Role, Cluster: body.Cluster}.Normalize()
-	c.setAudit("mapping/"+m.Group, auditJSON(map[string]string{"source": m.Source, "role": m.Role, "cluster": m.Cluster}))
+	m := store.GroupMapping{ID: id, Group: body.Group, Source: body.Source, Role: body.Role,
+		ClusterID: body.ClusterID, Cluster: body.Cluster}.Normalize()
+	c.setAudit("mapping/"+m.Group, mappingAudit(m))
 	if err := m.Validate(); err != nil {
 		return m, refuse(http.StatusBadRequest, plugin.CodeBadRequest, err)
 	}
 	return m, nil
+}
+
+// mappingStoreErr reports a refused mapping: a cluster ID that does not
+// exist is the request's fault.
+func mappingStoreErr(err error) error {
+	if errors.Is(err, store.ErrNoSuchCluster) {
+		return refuse(http.StatusBadRequest, plugin.CodeBadRequest, err)
+	}
+	return err
 }
 
 func (s *Server) handleCreateMapping(w http.ResponseWriter, r *http.Request, c *call) {
@@ -199,12 +242,14 @@ func (s *Server) handleCreateMapping(w http.ResponseWriter, r *http.Request, c *
 		writeErr(w, err)
 		return
 	}
-	id, err := s.store.CreateGroupMapping(m)
+	stored, err := s.store.CreateGroupMapping(m)
 	if err != nil {
-		writeErr(w, err)
+		writeErr(w, mappingStoreErr(err))
 		return
 	}
-	plugin.WriteJSON(w, map[string]int64{"id": id})
+	c.setAudit("mapping/"+stored.Group, mappingAudit(stored))
+	v := newMappingView(stored, nil)
+	plugin.WriteJSON(w, map[string]any{"id": stored.ID, "clusterId": v.ClusterID, "pending": v.Pending})
 }
 
 func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request, c *call) {
@@ -218,10 +263,12 @@ func (s *Server) handleUpdateMapping(w http.ResponseWriter, r *http.Request, c *
 		writeErr(w, err)
 		return
 	}
-	if err := s.store.UpdateGroupMapping(m); err != nil {
-		writeErr(w, err)
+	stored, err := s.store.UpdateGroupMapping(m)
+	if err != nil {
+		writeErr(w, mappingStoreErr(err))
 		return
 	}
+	c.setAudit("mapping/"+stored.Group, mappingAudit(stored))
 	writeOK(w)
 }
 
@@ -236,7 +283,7 @@ func (s *Server) handleDeleteMapping(w http.ResponseWriter, r *http.Request, c *
 		writeErr(w, err)
 		return
 	}
-	c.setAudit("mapping/"+m.Group, auditJSON(map[string]string{"source": m.Source, "role": m.Role, "cluster": m.Cluster}))
+	c.setAudit("mapping/"+m.Group, mappingAudit(*m))
 	if err := s.store.DeleteGroupMapping(id); err != nil {
 		writeErr(w, err)
 		return
@@ -253,9 +300,13 @@ func mappingID(r *http.Request) (int64, error) {
 }
 
 type previewGrant struct {
-	Cluster string `json:"cluster"`
-	Role    string `json:"role"`
-	Exists  bool   `json:"exists"`
+	Cluster   string `json:"cluster"`
+	ClusterID *int64 `json:"clusterId"`
+	Role      string `json:"role"`
+	// Exists is true for a grant on a cluster; false for pending mappings,
+	// which grant nothing.
+	Exists  bool `json:"exists"`
+	Pending bool `json:"pending"`
 }
 
 type previewView struct {
@@ -314,11 +365,6 @@ func (s *Server) handlePreviewSignIn(w http.ResponseWriter, r *http.Request, c *
 		writeErr(w, err)
 		return
 	}
-	known, err := s.clusterNames()
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
 	view := previewView{
 		Source: p.Source, Username: p.Username, Groups: nonNilStrings(p.Groups), GroupsFrom: p.GroupsFrom,
 		Admin: p.Grants.Admin, Clusters: []previewGrant{}, Matched: p.Grants.Matched,
@@ -327,14 +373,33 @@ func (s *Server) handlePreviewSignIn(w http.ResponseWriter, r *http.Request, c *
 	if view.Matched == nil {
 		view.Matched = []int64{}
 	}
-	for cluster, role := range p.Grants.Clusters {
-		view.Clusters = append(view.Clusters, previewGrant{Cluster: cluster, Role: role, Exists: known[cluster]})
+	for id, role := range p.Grants.Clusters {
+		view.Clusters = append(view.Clusters, previewGrant{Cluster: p.Grants.Names[id], ClusterID: &id, Role: role, Exists: true})
 	}
-	slices.SortFunc(view.Clusters, func(a, b previewGrant) int { return strings.Compare(a.Cluster, b.Cluster) })
+	for name, role := range p.Grants.Pending {
+		view.Clusters = append(view.Clusters, previewGrant{Cluster: name, Role: role, Pending: true})
+	}
+	slices.SortFunc(view.Clusters, func(a, b previewGrant) int {
+		if c := strings.Compare(a.Cluster, b.Cluster); c != 0 {
+			return c
+		}
+		return boolCompare(a.Pending, b.Pending)
+	})
 	if p.Existing != nil {
 		view.ExistingSource = p.Existing.Source
 	}
 	plugin.WriteJSON(w, view)
+}
+
+// boolCompare orders false before true.
+func boolCompare(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 func nonNilStrings(list []string) []string {

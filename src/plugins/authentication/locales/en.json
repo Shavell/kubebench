@@ -18,7 +18,9 @@
     "edit": "Edit",
     "delete": "Delete",
     "deleteNamed": "Delete the mapping of {{group}}",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "bind": "Bind",
+    "bindNamed": "Bind the mapping of {{group}} to cluster {{cluster}}"
   },
   "settings": {
     "title": "Authentication",
@@ -97,7 +99,7 @@
     "globalAdmin": "Administrator (all clusters)",
     "onCluster": "{{role}} on {{cluster}}",
     "unknownCluster": "unknown cluster",
-    "unknownClusterHint": "No cluster of this name is registered. The mapping grants nothing until one is added.",
+    "unknownClusterHint": "No cluster of this name is registered. The mapping grants nothing until a cluster of this name is added and the mapping is bound to it.",
     "deleted": "Mapping of {{group}} deleted.",
     "deleteTitle": "Delete the mapping of {{group}}?",
     "deleteMessage": "Members of the group lose this access at their next sign-in. Current sessions keep their access until then.",
@@ -112,7 +114,12 @@
       "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS names group mappings that are not stored (it was seeded on {{date}}; later changes are ignored). Manage the group mappings here.",
       "counts": "Configured: {{configured}}, stored: {{stored}}.",
       "missing": "Configured but not stored: {{list}}"
-    }
+    },
+    "pending": "pending",
+    "pendingHint": "A cluster of this name is registered, but the mapping is not bound to it and grants nothing. Bind it to grant the access.",
+    "bindTitle": "Bind the mapping of {{group}} to {{cluster}}?",
+    "bindMessage": "Members of the group get {{role}} access on the cluster {{cluster}} at their next sign-in. The mapping stays with this cluster if it is renamed, and is deleted with it.",
+    "bound": "Mapping of {{group}} bound to {{cluster}}."
   },
   "dialog": {
     "createTitle": "Add group mapping",
@@ -126,7 +133,7 @@
     "roleHelp": "Administrators manage KubeBench and have full access to every cluster. Viewers read a cluster; operators may also change it.",
     "cluster": "Cluster",
     "clusterHelp": "The cluster's name in KubeBench.",
-    "unknownCluster": "No cluster of this name is registered yet; the mapping grants nothing until one is added.",
+    "unknownCluster": "No cluster of this name is registered; the mapping is saved as pending and grants nothing until it is bound to a cluster.",
     "submit": "Save",
     "created": "Mapping of {{group}} added.",
     "updated": "Mapping of {{group}} updated.",
@@ -169,7 +176,8 @@
       "username": "Enter a username (letters, digits, '.', '_', '@' or '-').",
       "login": "Enter the login name."
     },
-    "loginHelp": "As the user types it: user, DOMAIN\\user or user@domain."
+    "loginHelp": "As the user types it: user, DOMAIN\\user or user@domain.",
+    "pendingHint": "A pending mapping: it grants nothing until it is bound to a cluster."
   },
   "failures": {
     "invalid_credentials": "Invalid username or password, or no such user in the directory.",

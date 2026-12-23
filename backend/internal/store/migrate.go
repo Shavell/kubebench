@@ -30,6 +30,7 @@ var migrations = []func(tx *sql.Tx) error{
 	migrateV8,
 	migrateV9,
 	migrateV10,
+	migrateV11,
 }
 
 // migrate brings the database at path to the latest schema. A database
@@ -466,6 +467,56 @@ ALTER TABLE clusters ADD COLUMN impersonation TEXT NOT NULL DEFAULT '';
 -- empty for requests made with the stored credential.
 ALTER TABLE audit_log ADD COLUMN impersonated_user TEXT NOT NULL DEFAULT '';
 ALTER TABLE audit_log ADD COLUMN impersonated_groups TEXT NOT NULL DEFAULT '';`)
+	return err
+}
+
+// migrateV11 binds group mappings to their cluster by ID (§3.6, v0.14):
+// a mapping follows its cluster through renames, goes with it when it is
+// deleted, and never applies to another cluster that later takes its
+// name. Existing mappings are bound to the cluster their name resolves to
+// now; a name without a cluster stays on the mapping, which is pending
+// and grants nothing until an admin binds it. The table is rebuilt to
+// replace its constraints; IDs and the next ID are kept. It also indexes
+// the audit log's user and cluster filters, newest first.
+func migrateV11(tx *sql.Tx) error {
+	_, err := tx.Exec(`
+CREATE TABLE auth_group_mappings_v11 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_name TEXT NOT NULL CHECK (group_name != ''),
+  -- '' applies to the groups of every provider.
+  source TEXT NOT NULL DEFAULT '' CHECK (source IN ('', 'oidc', 'ldap')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
+  -- The cluster of an operator or viewer grant; NULL for admin and for a
+  -- pending mapping.
+  cluster_id INTEGER REFERENCES clusters(id) ON DELETE CASCADE,
+  -- The cluster name a pending mapping was given; '' otherwise.
+  pending_cluster TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL,
+  updated_at TIMESTAMP NOT NULL,
+  CHECK (CASE WHEN role = 'admin' THEN cluster_id IS NULL AND pending_cluster = ''
+              ELSE (cluster_id IS NULL) = (pending_cluster != '') END)
+);
+INSERT INTO auth_group_mappings_v11 (id, group_name, source, role, cluster_id, pending_cluster, created_at, updated_at)
+SELECT m.id, m.group_name, m.source, m.role, c.id,
+       CASE WHEN m.role = 'admin' OR c.id IS NOT NULL THEN '' ELSE m.cluster END,
+       m.created_at, m.updated_at
+  FROM auth_group_mappings m LEFT JOIN clusters c ON m.role != 'admin' AND c.name = m.cluster;
+-- Keep the next ID: IDs of deleted mappings are not reused.
+DELETE FROM sqlite_sequence WHERE name = 'auth_group_mappings_v11';
+INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'auth_group_mappings_v11', seq FROM sqlite_sequence WHERE name = 'auth_group_mappings';
+DROP TABLE auth_group_mappings;
+ALTER TABLE auth_group_mappings_v11 RENAME TO auth_group_mappings;
+-- One mapping per group (ignoring case) and source on a cluster; among
+-- the unbound ones, per pending name, and one admin mapping.
+CREATE UNIQUE INDEX idx_auth_group_mappings_bound
+  ON auth_group_mappings(group_name COLLATE NOCASE, source, cluster_id) WHERE cluster_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_auth_group_mappings_unbound
+  ON auth_group_mappings(group_name COLLATE NOCASE, source, pending_cluster) WHERE cluster_id IS NULL;
+CREATE INDEX idx_auth_group_mappings_cluster ON auth_group_mappings(cluster_id);
+
+CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_log(username, id);
+CREATE INDEX IF NOT EXISTS idx_audit_cluster_id ON audit_log(cluster, id);`)
 	return err
 }
 

@@ -129,7 +129,6 @@
     "path_disabled": "adding clusters by server-side path is disabled (KUBEBENCH_ALLOW_PATH_KUBECONFIG); paste the kubeconfig instead",
     "path_written": "{{path}} is inside {{dir}}, which KubeBench writes with content from requests; add a kubeconfig of the server's own instead",
     "read_kubeconfig": "cannot read the kubeconfig {{path}}: {{detail}}",
-    "rename_mapping_conflict": "group mappings for cluster \"{{name}}\" already exist for the groups {{groups}}: change or delete them before renaming the cluster to that name",
     "server_side_references": "the kubeconfig uses {{references}}, which this server does not allow in pasted kubeconfigs (KUBEBENCH_ALLOW_KUBECONFIG_EXEC); embed the credentials as *-data fields or a token",
     "source_required": "kubeconfig content, path or API address is required",
     "too_many_namespaces": "at most {{max}} allowed namespaces",
@@ -267,7 +266,8 @@
     "group_required": "the group is required",
     "group_too_long": "the group is at most {{max}} characters",
     "invalid_role": "invalid role \"{{role}}\": use admin, operator or viewer",
-    "invalid_source": "invalid source \"{{source}}\": use oidc, ldap or nothing for every provider"
+    "invalid_source": "invalid source \"{{source}}\": use oidc, ldap or nothing for every provider",
+    "no_such_cluster": "cluster {{id}} does not exist"
   },
   "metrics": {
     "needs_prometheus": "metrics-server has no {{metric}} data; it needs Prometheus",

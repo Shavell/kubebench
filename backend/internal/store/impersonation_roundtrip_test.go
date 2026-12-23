@@ -257,8 +257,8 @@ func TestMigrateV10(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	if v := schemaVersion(t, s); v != 10 {
-		t.Fatalf("user_version = %d, want 10", v)
+	if v := schemaVersion(t, s); v != len(migrations) {
+		t.Fatalf("user_version = %d, want %d", v, len(migrations))
 	}
 	if c, err := s.ClusterByName("prod"); err != nil || c.Impersonation != (Impersonation{}) {
 		t.Fatalf("cluster = %+v, %v; want no settings", c, err)

@@ -585,7 +585,10 @@ written, KubeBench does not start and says so; free the space, or set
 `KUBEBENCH_SKIP_MIGRATION_BACKUP=true` to migrate without a copy. That copy
 is the way back to the older release ([rolling back](#rolling-back)); it is
 no substitute for regular [backups](#backup-and-restore) of the whole data
-directory.
+directory. The copy and some migrations (0.14 indexes the audit log) take
+longer on a large database: the chart's startup probe allows 2 minutes
+(`startupProbe.periodSeconds` × `failureThreshold`); raise it for a
+database of several GiB, or lower `KUBEBENCH_AUDIT_RETENTION_DAYS` first.
 
 | Install | Upgrade |
 |---|---|

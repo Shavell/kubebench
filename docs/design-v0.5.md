@@ -423,22 +423,26 @@ the local `admin`). Creating a local user whose name differs from an
 existing one only in case is a `409` too. The preview looks names up the
 same way.
 
-**Group mappings** (`auth_group_mappings`, schema v7): `{group, source, role,
-cluster}` — `role` `admin` (global, no cluster) or `viewer`/`operator` on a
-cluster named in the inventory; `source` `""` applies to every provider.
+**Group mappings** (`auth_group_mappings`, schema v7, bound to clusters by
+ID since schema v11): `{group, source, role, cluster}` — `role` `admin`
+(global, no cluster) or `viewer`/`operator` on a cluster; `source` `""`
+applies to every provider.
 Groups match exactly, ignoring case. At **every** sign-in the user's global
 role and all cluster assignments are re-computed from the mappings and
 replace whatever an admin set manually (the UI says so); several mappings
-for a cluster grant the strongest role; names without a cluster grant
-nothing (a mapping may be defined before its cluster is added). Renaming
-a cluster moves its mappings to the new name in the same transaction
-(`409 conflict`, `clusters.rename_mapping_conflict`, when a moved mapping
-repeats the group and source of one already defined for the new name);
-deleting a cluster deletes its mappings, so a cluster added later under
-the old name is not granted to the old cluster's groups. A user whose
-groups grant nothing, counting only clusters in the inventory, signs in
-and sees no cluster, or is refused (`no_matching_group`) with
-`KUBEBENCH_AUTH_REQUIRE_GROUP`.
+for a cluster grant the strongest role. An operator or viewer mapping
+holds its cluster's ID (`cluster_id`, `ON DELETE CASCADE`): it keeps a
+renamed cluster, goes with a deleted one, and never applies to a cluster
+added later under the old name. Requests name the cluster by `clusterId`
+or by name, which binds the cluster of that name at that moment; a name
+without a cluster makes the mapping **pending** (`pending_cluster`): it
+grants nothing, also once a cluster of that name is added, until an admin
+binds it (Settings > Authentication offers "Bind" when the name has a
+cluster; `PUT` with `clusterId`). Seeding binds the clusters the
+inventory has at that moment; the v11 migration bound existing mappings
+the same way. A user whose groups grant nothing (pending mappings count
+for nothing) signs in and sees no cluster, or is refused
+(`no_matching_group`) with `KUBEBENCH_AUTH_REQUIRE_GROUP`.
 Admins manage mappings in Settings > Authentication (audited admin routes
 under `/api/settings/auth`, listed in `docs/api.md`); `KUBEBENCH_AUTH_GROUP_MAPPINGS` seeds them once,
 on the first start that has them (audited as `auth.mappings.seed`), and

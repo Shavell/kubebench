@@ -522,19 +522,13 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 			return
 		}
 	}
-	// A rename moves the cluster's group mappings along (or is refused
-	// when they would clash with mappings of the new name).
-	moved, err := s.store.UpdateClusterAndMappings(id, update)
-	if err != nil {
+	// Group mappings hold the cluster's ID: a rename keeps them.
+	if err := s.store.UpdateCluster(id, update); err != nil {
 		if errors.Is(err, store.ErrImpersonationChanged) {
 			err = fail(http.StatusConflict, plugin.CodeConflict, reasonImpersonationChanged, reason.Params{"cluster": cluster.Name})
 		}
 		writeErr(w, err)
 		return
-	}
-	if update.Name != nil && *update.Name != cluster.Name {
-		changes["groupMappingsMoved"] = moved
-		c.setAudit("", auditJSON(changes))
 	}
 	s.manager.Drop(id)
 	writeOK(w)

@@ -15,7 +15,7 @@ func TestSignInExternalCreatesAndUpdates(t *testing.T) {
 	u, err := s.SignInExternal(ExternalAccount{
 		Source: UserSourceOIDC, Subject: "sub-1", Username: "alice", DisplayName: "Alice", Email: "a@x.test",
 		Groups: []string{"ops"}, Role: RoleUser,
-		ClusterRoles: map[string]string{"prod": ClusterRoleOperator, "missing": ClusterRoleViewer},
+		ClusterRoles: map[int64]string{prod: ClusterRoleOperator, dev + 100: ClusterRoleViewer},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestSignInExternalCreatesAndUpdates(t *testing.T) {
 	// its assignments replaced.
 	u2, err := s.SignInExternal(ExternalAccount{
 		Source: UserSourceOIDC, Subject: "sub-1", Username: "alice2", Role: RoleAdmin,
-		ClusterRoles: map[string]string{"dev": ClusterRoleViewer},
+		ClusterRoles: map[int64]string{dev: ClusterRoleViewer},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -168,10 +168,11 @@ func TestRevokeExternalSessionsAndIDToken(t *testing.T) {
 
 func TestGroupMappings(t *testing.T) {
 	s, _ := openTemp(t)
-	id, err := s.CreateGroupMapping(GroupMapping{Group: " kb-admins ", Role: RoleAdmin})
+	created, err := s.CreateGroupMapping(GroupMapping{Group: " kb-admins ", Role: RoleAdmin})
 	if err != nil {
 		t.Fatal(err)
 	}
+	id := created.ID
 	if _, err := s.CreateGroupMapping(GroupMapping{Group: "KB-ADMINS", Role: RoleAdmin}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate: %v", err)
 	}
@@ -186,7 +187,7 @@ func TestGroupMappings(t *testing.T) {
 			t.Errorf("%+v accepted", bad)
 		}
 	}
-	if err := s.UpdateGroupMapping(GroupMapping{ID: id, Group: "ops", Role: ClusterRoleOperator, Cluster: "prod", Source: UserSourceLDAP}); err != nil {
+	if _, err := s.UpdateGroupMapping(GroupMapping{ID: id, Group: "ops", Role: ClusterRoleOperator, Cluster: "prod", Source: UserSourceLDAP}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := s.ListGroupMappings()

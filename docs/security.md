@@ -307,7 +307,10 @@ provider, and with `KUBEBENCH_LDAP_*` with their directory account
 - **Roles from groups.** External users get their global role and cluster
   roles from group mappings, re-computed at every sign-in; manual edits do
   not survive the next sign-in. Map narrowly: whoever controls group
-  membership at the provider controls KubeBench admin rights.
+  membership at the provider controls KubeBench admin rights. A mapping is
+  bound to its cluster by ID, so it never carries over to another cluster
+  that later takes the name; a mapping that names a cluster not in the
+  inventory grants nothing until an admin binds it.
 - **No takeover.** An external sign-in never adopts an existing account:
   a username that belongs to a local user (or another provider's user) is
   refused, compared ignoring case, so an external `Admin` cannot appear

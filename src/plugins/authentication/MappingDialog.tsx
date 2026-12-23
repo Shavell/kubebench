@@ -14,8 +14,8 @@ import { AUTH_NS } from './namespace'
 interface MappingDialogProps {
   /** The mapping to edit; a new one when absent. */
   mapping?: GroupMapping
-  /** Cluster names of the inventory, offered as suggestions. */
-  clusters: string[]
+  /** The inventory's clusters, offered as suggestions; a name of one is saved with its ID. */
+  clusters: { id: number; name: string }[]
   onClose: () => void
 }
 
@@ -32,13 +32,22 @@ export function MappingDialog({ mapping, clusters, onClose }: MappingDialogProps
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
 
-  const input: GroupMappingInput = { group: group.trim(), source, role, cluster: role === 'admin' ? '' : cluster.trim() }
+  const known = role === 'admin' ? undefined : clusters.find((c) => c.name === cluster.trim())
+  // A known name is saved with the ID of the cluster shown, so the
+  // mapping cannot end up on another cluster that took the name meanwhile.
+  const input: GroupMappingInput = {
+    group: group.trim(),
+    source,
+    role,
+    cluster: role === 'admin' ? '' : cluster.trim(),
+    ...(known ? { clusterId: known.id } : {}),
+  }
   const problems = {
     group: input.group ? null : t('dialog.errors.group'),
     cluster: role !== 'admin' && !input.cluster ? t('dialog.errors.cluster') : null,
   }
   const errors = attempted ? problems : { group: null, cluster: null }
-  const unknownCluster = role !== 'admin' && input.cluster !== '' && !clusters.includes(input.cluster)
+  const unknownCluster = role !== 'admin' && input.cluster !== '' && !known
 
   const submit = async () => {
     setAttempted(true)
@@ -108,8 +117,8 @@ export function MappingDialog({ mapping, clusters, onClose }: MappingDialogProps
         </Field>
       )}
       <datalist id={listId}>
-        {clusters.map((name) => (
-          <option key={name} value={name} />
+        {clusters.map((c) => (
+          <option key={c.id} value={c.name} />
         ))}
       </datalist>
       <ErrorNotice error={failure} />

@@ -29,7 +29,7 @@ export function reasonError(status, code, reason, params) {
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (context.parentURL?.endsWith('/src/data/mock/mockInventory.ts')) {
+    if (/\/src\/data\/mock\/[^/]+\.ts$/.test(context.parentURL ?? '')) {
       if (specifier === '../apiClient') return { url: apiClientUrl, shortCircuit: true }
       if (specifier === '../reasonError') return { url: reasonErrorUrl, shortCircuit: true }
     }
@@ -177,7 +177,15 @@ describe('mock inventory addCluster impersonation', () => {
 
 const mappingsModule = './mockGroupMappings.ts'
 const { mockMappings } = (await import(mappingsModule)) as {
-  mockMappings: { id: number; group: string; source: string; role: string; cluster: string }[]
+  mockMappings: { id: number; group: string; source: string; role: string; clusterId: number | null; cluster: string }[]
+}
+const identityModule = './mockIdentity.ts'
+const { createMockIdentity } = (await import(identityModule)) as {
+  createMockIdentity(): {
+    listMappings(): Promise<{ id: number; group: string; cluster: string; clusterId: number | null; pending: boolean; clusterExists: boolean }[]>
+    createMapping(input: { group: string; source: string; role: string; cluster: string; clusterId?: number }): Promise<void>
+    updateMapping(id: number, input: { group: string; source: string; role: string; cluster: string; clusterId?: number }): Promise<void>
+  }
 }
 
 describe('mock inventory group mappings', () => {
@@ -189,36 +197,51 @@ describe('mock inventory group mappings', () => {
     (await (createMockInventory() as unknown as { listClusters(): Promise<{ id: number; name: string }[]> }).listClusters())
       .find((c) => c.name === name)?.id ?? -1
   type Editable = InventoryLike & {
+    addCluster(entry: { name: string; address?: string }): Promise<void>
     updateCluster(id: number, update: { name?: string }): Promise<void>
     removeCluster(id: number): Promise<void>
   }
 
-  it('moves the mappings of a renamed cluster, like the server', async () => {
+  it('keeps the mappings of a renamed cluster by ID, like the server', async () => {
     const inventory = createMockInventory() as Editable
-    await inventory.updateCluster(await ids('staging'), { name: 'staging-2' })
-    assert.deepEqual(mockMappings.filter((m) => m.group === 'developers').map((m) => m.cluster), ['staging-2'])
-    await inventory.updateCluster(await ids('staging-2'), { name: 'staging' })
+    const staging = await ids('staging')
+    await inventory.updateCluster(staging, { name: 'staging-2' })
+    const developers = (await createMockIdentity().listMappings()).find((m) => m.group === 'developers')
+    assert.equal(developers?.cluster, 'staging-2')
+    assert.equal(developers?.clusterId, staging)
+    await inventory.updateCluster(staging, { name: 'staging' })
   })
 
-  it('refuses a rename onto mappings of the new name', async () => {
-    const inventory = createMockInventory() as Editable
-    mockMappings.push({ id: 99, group: 'DEVELOPERS', source: '', role: 'operator', cluster: 'qa' })
-    try {
-      await assert.rejects(inventory.updateCluster(await ids('staging'), { name: 'qa' }), (err: { status: number; reason: string }) =>
-        err.status === 409 && err.reason === 'clusters.rename_mapping_conflict')
-      assert.equal(mockMappings.find((m) => m.group === 'developers')?.cluster, 'staging')
-      assert.ok((await inventory.listClusters()).some((c) => c.name === 'staging'))
-    } finally {
-      mockMappings.splice(mockMappings.findIndex((m) => m.id === 99), 1)
-    }
-  })
-
-  it('deletes the mappings of a removed cluster', async () => {
+  it('deletes the mappings of a removed cluster; a new cluster of its name inherits nothing', async () => {
     const inventory = createMockInventory() as Editable
     const before = mockMappings.length
-    await inventory.removeCluster(await ids('prod-eu-west-1'))
+    const prod = await ids('prod-eu-west-1')
+    await inventory.removeCluster(prod)
     assert.equal(mockMappings.length, before - 1)
-    assert.ok(!mockMappings.some((m) => m.cluster === 'prod-eu-west-1'))
+    assert.ok(!mockMappings.some((m) => m.clusterId === prod))
+    await inventory.addCluster({ name: 'prod-eu-west-1', address: 'https://prod.example' })
+    const again = await ids('prod-eu-west-1')
+    assert.ok(!mockMappings.some((m) => m.clusterId === prod || m.clusterId === again))
+  })
+
+  it('binds a mapping by name or ID; an unknown name is pending until bound', async () => {
+    const identity = createMockIdentity()
+    await identity.createMapping({ group: 'qa', source: '', role: 'viewer', cluster: 'staging' })
+    await identity.createMapping({ group: 'qa', source: '', role: 'viewer', cluster: 'later' })
+    let qa = (await identity.listMappings()).filter((m) => m.group === 'qa')
+    const staging = await ids('staging')
+    assert.deepEqual(qa.map((m) => [m.cluster, m.clusterId, m.pending]), [['staging', staging, false], ['later', null, true]])
+    const later = qa[1]
+    await (createMockInventory() as Editable).addCluster({ name: 'later', address: 'https://later.example' })
+    qa = (await identity.listMappings()).filter((m) => m.group === 'qa')
+    assert.equal(qa[1].pending, true)
+    assert.equal(qa[1].clusterExists, true)
+    await identity.updateMapping(later.id, { group: 'qa', source: '', role: 'viewer', cluster: 'later', clusterId: await ids('later') })
+    qa = (await identity.listMappings()).filter((m) => m.group === 'qa')
+    assert.equal(qa[1].pending, false)
+    await assert.rejects(identity.createMapping({ group: 'qa', source: '', role: 'operator', cluster: '', clusterId: 999 }),
+      (err: { status: number; reason: string }) => err.status === 400 && err.reason === 'mappings.no_such_cluster')
+    for (const m of qa) mockMappings.splice(mockMappings.findIndex((x) => x.id === m.id), 1)
   })
 })
 

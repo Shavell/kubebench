@@ -18,7 +18,9 @@
     "edit": "Düzenle",
     "delete": "Sil",
     "deleteNamed": "{{group}} eşlemesini sil",
-    "cancel": "İptal"
+    "cancel": "İptal",
+    "bind": "Bağla",
+    "bindNamed": "{{group}} eşlemesini {{cluster}} cluster'ına bağla"
   },
   "settings": {
     "title": "Kimlik doğrulama",
@@ -97,7 +99,7 @@
     "globalAdmin": "Yönetici (tüm cluster'lar)",
     "onCluster": "{{cluster}} üzerinde {{role}}",
     "unknownCluster": "bilinmeyen cluster",
-    "unknownClusterHint": "Bu adda kayıtlı bir cluster yok. Böyle bir cluster eklenene kadar eşleme hiçbir erişim vermez.",
+    "unknownClusterHint": "Bu adda kayıtlı bir cluster yok. Bu adda bir cluster eklenip eşleme ona bağlanana kadar eşleme hiçbir erişim vermez.",
     "deleted": "{{group}} eşlemesi silindi.",
     "deleteTitle": "{{group}} eşlemesi silinsin mi?",
     "deleteMessage": "Grubun üyeleri bu erişimi bir sonraki girişlerinde kaybeder. Mevcut oturumlar o zamana kadar erişimini korur.",
@@ -112,7 +114,12 @@
       "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS kayıtlı olmayan grup eşlemeleri içeriyor (eşlemeler {{date}} tarihinde ondan oluşturuldu; sonraki değişiklikler yok sayılır). Grup eşlemelerini burada yönetin.",
       "counts": "Yapılandırılan: {{configured}}, kayıtlı: {{stored}}.",
       "missing": "Yapılandırılmış ama kayıtlı değil: {{list}}"
-    }
+    },
+    "pending": "bekliyor",
+    "pendingHint": "Bu adda kayıtlı bir cluster var, ancak eşleme ona bağlı değil ve hiçbir erişim vermez. Erişimi vermek için eşlemeyi bağlayın.",
+    "bindTitle": "{{group}} eşlemesi {{cluster}} cluster'ına bağlansın mı?",
+    "bindMessage": "Grubun üyeleri bir sonraki girişlerinde {{cluster}} cluster'ında {{role}} erişimi alır. Eşleme, cluster yeniden adlandırılırsa onunla kalır ve cluster silinince onunla birlikte silinir.",
+    "bound": "{{group}} eşlemesi {{cluster}} cluster'ına bağlandı."
   },
   "dialog": {
     "createTitle": "Grup eşlemesi ekle",
@@ -126,7 +133,7 @@
     "roleHelp": "Yöneticiler KubeBench'i yönetir ve tüm cluster'lara tam erişime sahiptir. İzleyiciler bir cluster'ı okur; operatörler ayrıca değişiklik de yapabilir.",
     "cluster": "Cluster",
     "clusterHelp": "Cluster'ın KubeBench'teki adı.",
-    "unknownCluster": "Bu adda kayıtlı bir cluster henüz yok; böyle bir cluster eklenene kadar eşleme hiçbir erişim vermez.",
+    "unknownCluster": "Bu adda kayıtlı bir cluster yok; eşleme bekleyen olarak kaydedilir ve bir cluster'a bağlanana kadar hiçbir erişim vermez.",
     "submit": "Kaydet",
     "created": "{{group}} eşlemesi eklendi.",
     "updated": "{{group}} eşlemesi güncellendi.",
@@ -169,7 +176,8 @@
       "username": "Bir kullanıcı adı girin (harf, rakam, '.', '_', '@' veya '-').",
       "login": "Giriş adını girin."
     },
-    "loginHelp": "Kullanıcının yazdığı gibi: kullanıcı, ETKİ_ALANI\\kullanıcı veya kullanıcı@alanadı."
+    "loginHelp": "Kullanıcının yazdığı gibi: kullanıcı, ETKİ_ALANI\\kullanıcı veya kullanıcı@alanadı.",
+    "pendingHint": "Bekleyen bir eşleme: bir cluster'a bağlanana kadar hiçbir erişim vermez."
   },
   "failures": {
     "invalid_credentials": "Kullanıcı adı veya parola hatalı ya da dizinde böyle bir kullanıcı yok.",

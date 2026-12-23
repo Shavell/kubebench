@@ -212,23 +212,9 @@ type ClusterUpdate struct {
 // ErrImpersonationChanged reports a concurrent edit during a partial update.
 var ErrImpersonationChanged = errors.New("the impersonation settings changed")
 
-// UpdateCluster applies u to cluster id; see UpdateClusterAndMappings.
+// UpdateCluster applies u to cluster id. Group mappings hold the
+// cluster's ID, so a rename keeps them (§3.6).
 func (s *Store) UpdateCluster(id int64, u ClusterUpdate) error {
-	_, err := s.UpdateClusterAndMappings(id, u)
-	return err
-}
-
-// Reason of a rename that would merge group mappings.
-var reasonRenameMappingConflict = reason.Define("clusters.rename_mapping_conflict",
-	"group mappings for cluster \"{{name}}\" already exist for the groups {{groups}}: change or delete them before renaming the cluster to that name")
-
-// UpdateClusterAndMappings applies u to cluster id. Group mappings name
-// their cluster, so a rename moves the mappings of the old name to the new
-// one in the same transaction and reports how many moved: the groups keep
-// their access. Mappings defined ahead for the new name then apply to the
-// cluster; one that repeats a moved mapping's group and source is a
-// conflict (ErrConflict, naming the groups) and nothing changes.
-func (s *Store) UpdateClusterAndMappings(id int64, u ClusterUpdate) (int64, error) {
 	var sets []string
 	var args []any
 	if u.Name != nil {
@@ -249,33 +235,25 @@ func (s *Store) UpdateClusterAndMappings(id int64, u ClusterUpdate) (int64, erro
 	if u.Impersonation != nil {
 		stored, err := encodeImpersonation(*u.Impersonation)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		sets, args = append(sets, "impersonation = ?"), append(args, stored)
 	}
 	if len(sets) == 0 {
 		_, err := s.GetCluster(id)
-		return 0, err
+		return err
 	}
 	query := `UPDATE clusters SET ` + strings.Join(sets, ", ") + ` WHERE id = ?`
 	args = append(args, id)
 	if u.ExpectedImpersonation != nil {
 		expected, err := encodeImpersonation(*u.ExpectedImpersonation)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		query += ` AND impersonation = ?`
 		args = append(args, expected)
 	}
-	var moved int64
-	err := s.withTx(func(tx *sql.Tx) error {
-		var oldName string
-		if err := tx.QueryRow(`SELECT name FROM clusters WHERE id = ?`, id).Scan(&oldName); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrNotFound
-			}
-			return err
-		}
+	return s.withTx(func(tx *sql.Tx) error {
 		res, err := tx.Exec(query, args...)
 		if err != nil {
 			if u.Name != nil {
@@ -284,56 +262,17 @@ func (s *Store) UpdateClusterAndMappings(id int64, u ClusterUpdate) (int64, erro
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			if u.ExpectedImpersonation != nil {
+			var exists bool
+			if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM clusters WHERE id = ?)`, id).Scan(&exists); err != nil {
+				return err
+			}
+			if exists && u.ExpectedImpersonation != nil {
 				return ErrImpersonationChanged
 			}
 			return ErrNotFound
 		}
-		if u.Name == nil || *u.Name == oldName {
-			return nil
-		}
-		moved, err = moveMappings(tx, oldName, *u.Name)
-		return err
+		return nil
 	})
-	if err != nil {
-		return 0, err
-	}
-	return moved, nil
-}
-
-// moveMappings points the group mappings of cluster name from at to.
-func moveMappings(tx *sql.Tx, from, to string) (int64, error) {
-	rows, err := tx.Query(`
-SELECT DISTINCT o.group_name FROM auth_group_mappings o
-  JOIN auth_group_mappings n
-    ON n.cluster = ? AND n.source = o.source AND n.group_name = o.group_name COLLATE NOCASE
- WHERE o.cluster = ?
- ORDER BY o.group_name COLLATE NOCASE`, to, from)
-	if err != nil {
-		return 0, err
-	}
-	var clashes []string
-	for rows.Next() {
-		var group string
-		if err := rows.Scan(&group); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		clashes = append(clashes, group)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	if len(clashes) > 0 {
-		return 0, reason.Wrap(ErrConflict, reasonRenameMappingConflict,
-			reason.Params{"name": to, "groups": strings.Join(clashes, ", ")})
-	}
-	res, err := tx.Exec(`UPDATE auth_group_mappings SET cluster = ?, updated_at = ? WHERE cluster = ?`, to, now(), from)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }
 
 // DeleteCluster removes a cluster; see DeleteClusterAndMappings.
@@ -343,32 +282,20 @@ func (s *Store) DeleteCluster(id int64) error {
 }
 
 // DeleteClusterAndMappings removes a cluster, its assignments and the
-// group mappings that name it, clears it as anyone's active cluster and
-// reports how many mappings it deleted. Mappings name their cluster, so
-// leaving them would grant a cluster added later under the same name to
-// the deleted one's groups.
+// group mappings bound to it, clears it as anyone's active cluster and
+// reports how many mappings it deleted. Pending mappings that name it are
+// not bound to it and stay.
 func (s *Store) DeleteClusterAndMappings(id int64) (int64, error) {
 	var deleted int64
 	err := s.withTx(func(tx *sql.Tx) error {
-		var name string
-		if err := tx.QueryRow(`SELECT name FROM clusters WHERE id = ?`, id).Scan(&name); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrNotFound
-			}
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM auth_group_mappings WHERE cluster_id = ?`, id).Scan(&deleted); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE users SET active_cluster_id = NULL WHERE active_cluster_id = ?`, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM clusters WHERE id = ?`, id); err != nil {
-			return err
-		}
-		res, err := tx.Exec(`DELETE FROM auth_group_mappings WHERE cluster = ?`, name)
-		if err != nil {
-			return err
-		}
-		deleted, err = res.RowsAffected()
-		return err
+		// The mappings and assignments go with the cluster (ON DELETE CASCADE).
+		return affectedOne(tx.Exec(`DELETE FROM clusters WHERE id = ?`, id))
 	})
 	if err != nil {
 		return 0, err

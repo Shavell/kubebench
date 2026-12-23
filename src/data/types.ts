@@ -863,13 +863,22 @@ export interface GroupMappingInput {
   /** '' applies to every provider. */
   source: ExternalAuthSource | ''
   role: MappingRole
-  /** Cluster name; '' for admin. */
+  /**
+   * Cluster name; '' for admin. Without `clusterId` the server binds the
+   * cluster of this name, if any; else the mapping is pending.
+   */
   cluster: string
+  /** The cluster to bind; wins over `cluster`. */
+  clusterId?: number
 }
 
-export interface GroupMapping extends GroupMappingInput {
+export interface GroupMapping extends Omit<GroupMappingInput, 'clusterId'> {
   id: number
-  /** False when no cluster of that name is in the inventory (it grants nothing yet). */
+  /** The bound cluster (`cluster` is its current name); null for admin and pending mappings. */
+  clusterId: number | null
+  /** Names a cluster without being bound to one: it grants nothing until an admin binds it. */
+  pending: boolean
+  /** A cluster of the mapping's name is in the inventory (always for bound and admin mappings). */
   clusterExists: boolean
 }
 
@@ -892,7 +901,8 @@ export interface SignInPreview {
   groups: string[]
   groupsFrom: 'input' | 'directory' | 'lastSignIn' | 'none'
   admin: boolean
-  clusters: { cluster: string; role: AssignmentRole; exists: boolean }[]
+  /** Grants on clusters (`exists`), and pending mappings that matched (`pending`), which grant nothing. */
+  clusters: { cluster: string; clusterId: number | null; role: AssignmentRole; exists: boolean; pending: boolean }[]
   /** IDs of the mappings that applied. */
   matched: number[]
   allowed: boolean

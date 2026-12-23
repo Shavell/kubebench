@@ -1,10 +1,10 @@
-import type { ApiError } from '../apiClient'
+import { ApiError } from '../apiClient'
 import { reasonError } from '../reasonError'
 import type { IdentityProvider } from '../providers'
 import { USERNAME_PATTERN } from '../rules'
-import type { AssignmentRole, AuthSettings, GroupMappingInput, SignInPreview } from '../types'
+import type { AssignmentRole, AuthSettings, GroupMapping, GroupMappingInput, SignInPreview } from '../types'
 import { delay, delayReject } from './delay'
-import { mockMappings } from './mockGroupMappings'
+import { mockMappings, type MockMapping } from './mockGroupMappings'
 import { mockClusterNames } from './mockInventory'
 import { mockAccount } from './mockUsers'
 
@@ -79,56 +79,82 @@ function directoryAccount(login: string): string {
   return name.endsWith('@corp.example.com') ? name.slice(0, -'@corp.example.com'.length) : name
 }
 
-let nextId = 4
+let nextId = 5
 const mappings = mockMappings
 
 const notFound = () => reasonError(404, 'not_found', 'api.not_found')
 
-function clusterNameSet(): Set<string> {
-  return new Set(mockClusterNames().values())
+/** The mapping as stored: bound to `clusterId`, or to the cluster of its name, else pending (store.bindCluster). */
+function bind(input: GroupMappingInput): MockMapping | ApiError {
+  const group = input.group.trim()
+  const name = input.cluster.trim()
+  const base = { id: 0, group, source: input.source, role: input.role }
+  if (input.role === 'admin') return { ...base, clusterId: null, cluster: '' }
+  const names = mockClusterNames()
+  if (input.clusterId !== undefined) {
+    if (!names.has(input.clusterId)) return reasonError(400, 'bad_request', 'mappings.no_such_cluster', { id: input.clusterId })
+    return { ...base, clusterId: input.clusterId, cluster: '' }
+  }
+  const id = [...names].find(([, n]) => n === name)?.[0]
+  return id === undefined ? { ...base, clusterId: null, cluster: name } : { ...base, clusterId: id, cluster: '' }
 }
 
-/** The server's validation of a mapping (store.GroupMapping.Validate). */
-function validate(input: GroupMappingInput, exceptId?: number): ApiError | null {
+/** The server's validation of a mapping (store.GroupMapping.Validate) and its binding. */
+function validate(input: GroupMappingInput, exceptId?: number): MockMapping | ApiError {
   const group = input.group.trim()
   const cluster = input.cluster.trim()
   if (!group) return reasonError(400, 'bad_request', 'mappings.group_required')
-  if (input.role === 'admin' && cluster) return reasonError(400, 'bad_request', 'mappings.admin_cluster')
-  if (input.role !== 'admin' && !cluster) return reasonError(400, 'bad_request', 'mappings.cluster_required')
+  if (input.role === 'admin' && (cluster || input.clusterId !== undefined)) return reasonError(400, 'bad_request', 'mappings.admin_cluster')
+  if (input.role !== 'admin' && !cluster && input.clusterId === undefined) return reasonError(400, 'bad_request', 'mappings.cluster_required')
+  const bound = bind(input)
+  if (bound instanceof ApiError) return bound
   const duplicate = mappings.some(
     (m) =>
       m.id !== exceptId &&
       m.group.toLowerCase() === group.toLowerCase() &&
-      m.source === input.source &&
-      m.cluster === cluster,
+      m.source === bound.source &&
+      m.clusterId === bound.clusterId &&
+      m.cluster === bound.cluster,
   )
-  return duplicate ? reasonError(409, 'conflict', 'mappings.exists', { group }) : null
+  return duplicate ? reasonError(409, 'conflict', 'mappings.exists', { group }) : bound
 }
 
-function normalized(input: GroupMappingInput): GroupMappingInput {
-  return { ...input, group: input.group.trim(), cluster: input.cluster.trim() }
+/** A stored mapping as the server lists it. */
+function view(m: MockMapping, names: Map<number, string>): GroupMapping {
+  const pending = m.role !== 'admin' && m.clusterId === null
+  const cluster = m.clusterId !== null ? (names.get(m.clusterId) ?? '') : m.cluster
+  return {
+    id: m.id,
+    group: m.group,
+    source: m.source,
+    role: m.role,
+    cluster,
+    clusterId: m.clusterId,
+    pending,
+    clusterExists: !pending || [...names.values()].includes(cluster),
+  }
 }
 
 export function createMockIdentity(): IdentityProvider {
   return {
     settings: () => delay(structuredClone(settings)),
     listMappings: () => {
-      const known = clusterNameSet()
+      const names = mockClusterNames()
       const sorted = [...mappings].sort((a, b) => a.group.localeCompare(b.group))
-      return delay(sorted.map((m) => ({ ...m, clusterExists: m.cluster === '' || known.has(m.cluster) })))
+      return delay(sorted.map((m) => view(m, names)))
     },
     createMapping: (input) => {
-      const error = validate(input)
-      if (error) return delayReject(error)
-      mappings.push({ id: nextId++, ...normalized(input) })
+      const result = validate(input)
+      if (result instanceof ApiError) return delayReject(result)
+      mappings.push({ ...result, id: nextId++ })
       return delay(undefined)
     },
     updateMapping: (id, input) => {
       const mapping = mappings.find((m) => m.id === id)
       if (!mapping) return delayReject(notFound())
-      const error = validate(input, id)
-      if (error) return delayReject(error)
-      Object.assign(mapping, normalized(input))
+      const result = validate(input, id)
+      if (result instanceof ApiError) return delayReject(result)
+      Object.assign(mapping, { ...result, id })
       return delay(undefined)
     },
     deleteMapping: (id) => {
@@ -163,18 +189,24 @@ export function createMockIdentity(): IdentityProvider {
         if (entry.disabled) return delay({ ...result, allowed: false, reason: 'account_disabled' })
       }
       if (!USERNAME_PATTERN.test(username)) return delay({ ...result, allowed: false, reason: 'invalid_username' })
-      const clusterNames = clusterNameSet()
-      const roles = new Map<string, AssignmentRole>()
+      const names = mockClusterNames()
+      // Keyed by cluster ID, or by "?name" for pending mappings.
+      const roles = new Map<string, { cluster: string; clusterId: number | null; role: AssignmentRole }>()
       for (const m of mappings) {
         if (m.source && m.source !== source) continue
         if (!result.groups.some((g) => g.toLowerCase() === m.group.toLowerCase())) continue
         result.matched.push(m.id)
-        if (m.role === 'admin') result.admin = true
-        else if (roles.get(m.cluster) !== 'operator') roles.set(m.cluster, m.role)
+        if (m.role === 'admin') {
+          result.admin = true
+          continue
+        }
+        const v = view(m, names)
+        const key = v.pending ? `?${v.cluster}` : String(v.clusterId)
+        if (roles.get(key)?.role !== 'operator') roles.set(key, { cluster: v.cluster, clusterId: v.clusterId, role: m.role })
       }
-      result.clusters = [...roles]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([cluster, role]) => ({ cluster, role, exists: clusterNames.has(cluster) }))
+      result.clusters = [...roles.values()]
+        .map((g) => ({ ...g, exists: g.clusterId !== null, pending: g.clusterId === null }))
+        .sort((a, b) => a.cluster.localeCompare(b.cluster) || Number(a.pending) - Number(b.pending))
       if (known && known.source !== source) {
         result.allowed = false
         result.reason = 'username_conflict'
