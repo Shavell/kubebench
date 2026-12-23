@@ -110,6 +110,14 @@ allow egress to the provider or directory (`networkPolicy.extraEgressCIDRs`). Se
 [configuration](../../docs/configuration.md#external-identities) for
 every setting.
 
+KubeBench reads the client secret, bind password and CA bundles at start.
+A `helm upgrade` that changes `identity.oidc.clientSecret`,
+`identity.ldap.bindPassword` or a `caBundle` restarts the pod (with
+`Recreate`, a short interruption). A new value in an `existingSecret` is not
+seen by Helm: restart the pod after rotating it,
+`kubectl -n kubebench rollout restart deployment/kubebench` (the release's
+full name).
+
 ## RBAC presets
 
 KubeBench acts on this cluster with its ServiceAccount, so the binding

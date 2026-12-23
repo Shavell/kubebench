@@ -23,6 +23,9 @@ spec:
         # KubeBench probes once per pod what its ServiceAccount may do (Helm,
         # shells), so a new RBAC preset or rule set restarts the pod.
         checksum/rbac: {{ include (print $.Template.BasePath "/rbac.yaml") . | sha256sum }}
+        # The identity provider secrets and CA bundles are read at start, so a
+        # new client secret, bind password or CA bundle restarts the pod.
+        checksum/identity: {{ include (print $.Template.BasePath "/identity.yaml") . | sha256sum }}
         {{- if $openshift }}
         openshift.io/required-scc: {{ include "kubebench.requiredSCC" . }}
         {{- end }}

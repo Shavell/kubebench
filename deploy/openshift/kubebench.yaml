@@ -127,6 +127,9 @@ spec:
         # KubeBench probes once per pod what its ServiceAccount may do (Helm,
         # shells), so a new RBAC preset or rule set restarts the pod.
         checksum/rbac: c31c772680833f184adc141d2c91093efe919fd626a455064c2ea4ae34ffd905
+        # The identity provider secrets and CA bundles are read at start, so a
+        # new client secret, bind password or CA bundle restarts the pod.
+        checksum/identity: 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
         openshift.io/required-scc: restricted-v2
       labels:
         helm.sh/chart: kubebench-0.13.0
