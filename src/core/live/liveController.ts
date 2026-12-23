@@ -136,14 +136,17 @@ export function startLiveUpdates(live: LiveProvider): () => void {
           current = null
           missedChanges = true
           publish()
+        } else {
+          return // a stream this controller no longer uses
         }
         retry(ENDED_RECONNECT_MS)
       },
       onFailure: (error) => {
         if (conn === next) {
-          // The open stream goes on; try the new topics again later.
+          // The open stream goes on; try the new topics again later
+          // (never when the session is gone: the session guard signs out).
           next = null
-          retry(error.status === 0 ? RECONNECT_MIN_MS : REFUSED_RETRY_MS)
+          if (!FINAL_CODES.has(error.code)) retry(error.status === 0 ? RECONNECT_MIN_MS : REFUSED_RETRY_MS)
           return
         }
         if (conn !== current) return

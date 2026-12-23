@@ -16,6 +16,12 @@ those commits.
 
 ## [Unreleased]
 
+### Fixed
+
+- Live updates: A refused stream for newly opened views is no longer retried
+  once the session has ended, and the end of a stream that was already
+  replaced no longer delays subscribing new views.
+
 ## [0.12.0] - 2026-12-23
 
 ### Security
