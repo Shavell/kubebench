@@ -13,6 +13,7 @@ import { notify } from '@/shared/notify'
 import { targetOf } from './editing/dialogStore'
 import { editingMenuItems, yamlMenuItem } from './editing/menuItems'
 import { tw } from './i18n'
+import { quickScale } from './ops/actions'
 import { deploymentOpsItems, objectOpsItems, podOpsItems } from './ops/menuItems'
 
 const ICONS: Record<string, string> = {
@@ -126,7 +127,10 @@ export function deploymentMenu(e: React.MouseEvent, d: Deployment, providers: Da
         access: { permission: 'write', check: actionChecks.scale(ref) },
         label: tw('actions.scaleUpTo', { from: d.replicas, to: d.replicas + 1 }),
         icon: 'add',
-        onClick: () => mutate(() => providers.workloadOps.scaleWorkload('Deployment', d.namespace, d.name, d.replicas + 1)),
+        onClick: () => {
+          const request = quickScale(providers.workloadOps, d, d.replicas + 1)
+          if (request) void mutate(() => request)
+        },
       },
       ...deploymentOpsItems(d, providers),
       SEPARATOR,

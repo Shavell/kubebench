@@ -135,12 +135,16 @@ export function createMockWorkloadOps(): WorkloadOpsProvider {
         }
         refresh(pods.filter((p) => p.namespace === ns && p.controlledBy === `${kind}/${name}`))
       }),
-    scaleWorkload: (kind, ns, name, replicas, apiVersion) =>
+    scaleWorkload: (kind, ns, name, replicas, apiVersion, expectedReplicas) =>
       run(() => {
         if (replicas < 0) throw reasonError(400, 'bad_request', 'workload.replicas_negative')
+        const changed = () =>
+          reasonError(409, 'conflict', 'workload.scale_changed', { kind, name, expected: String(expectedReplicas) })
         if (apiVersion && apiVersion !== 'apps/v1') {
           // Custom resources: the kind must be served and have a scale subresource.
-          switch (scaleMockCustomResource(apiVersion, kind, ns, name, replicas)) {
+          switch (scaleMockCustomResource(apiVersion, kind, ns, name, replicas, expectedReplicas)) {
+            case 'changed':
+              throw changed()
             case 'not_served':
               throw new ApiError(404, 'not_found', `no matches for kind "${kind}" in version "${apiVersion}"`)
             case 'no_scale':
@@ -162,12 +166,14 @@ export function createMockWorkloadOps(): WorkloadOpsProvider {
         if (kind === 'Deployment') {
           const d = deployments.find((x) => x.namespace === ns && x.name === name)
           if (!d) throw notFound('deployments.apps', name)
+          if (expectedReplicas !== undefined && d.replicas !== expectedReplicas) throw changed()
           syncDeploymentPods(d, replicas)
           d.replicas = d.upToDate = replicas
           d.readyReplicas = d.available = Math.min(replicas, d.readyReplicas)
           return
         }
         const obj = findObject(kind, ns, name)
+        if (expectedReplicas !== undefined && (child(obj, 'spec').replicas ?? 0) !== expectedReplicas) throw changed()
         child(obj, 'spec').replicas = replicas
         Object.assign(child(obj, 'status'), { replicas, readyReplicas: replicas })
         if (kind === 'StatefulSet') syncStatefulSetPods(ns, name, replicas)

@@ -58,6 +58,14 @@ those commits.
 - Logs: The log view keeps at most about 32 MB of text besides its 10,000
   lines, so long lines no longer make an open log tab grow without bound;
   Clear also drops lines that had not been shown yet.
+### Changed
+
+- Workloads: The one-step scale actions (the Deployment row menu's "Scale
+  up" and the detail page's −/+) are refused when the replica count changed
+  since it was shown, e.g. by an autoscaler, instead of overwriting it; the
+  list refreshes. Scaling to 0, and any one-step change on a production
+  cluster, opens the Scale dialog first. `POST /api/workloads/scale` takes an
+  optional `expectedReplicas` for this.
 
 ## [0.12.0] - 2026-12-23
 

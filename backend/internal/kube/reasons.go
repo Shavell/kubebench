@@ -16,6 +16,7 @@ var (
 	reasonRestartKind             = reason.Define("workload.restart_kind", "only a Deployment, StatefulSet or DaemonSet can be restarted, not \"{{kind}}\"")
 	reasonScaleKind               = reason.Define("workload.scale_kind", "{{kind}} cannot be scaled: it has no scale subresource")
 	reasonReplicasNegative        = reason.Define("workload.replicas_negative", "replicas must be at least 0")
+	reasonScaleChanged            = reason.Define("workload.scale_changed", "{{kind}} {{name}} no longer has {{expected}} replicas: it changed since it was shown; check the current count and scale again")
 	reasonRolloutPaused           = reason.Define("rollout.paused", "Deployment {{name}} is paused; resume it before rolling back")
 	reasonRolloutNoRevision       = reason.Define("rollout.no_revision", "Deployment {{name}} has no revision {{revision}}")
 	reasonRolloutCurrent          = reason.Define("rollout.current_revision", "revision {{revision}} is the current revision of Deployment {{name}}")

@@ -40,9 +40,11 @@ The remaining scenarios run on the first cluster.
   user's role group. The original stream must end with the identity-change
   reason. Changes to external group membership require an identity provider
   and are outside this scenario.
-- 12 signs in as an operator who may only patch `deployments/scale`. Scaling
-  works from the row menu and the open list shows the result live; restart
-  and delete are disabled with the missing permission as the reason.
+- 12 signs in as an operator who may only get and patch `deployments/scale`.
+  Scaling works from the row menu and the open list shows the result live;
+  restart and delete are disabled with the missing permission as the reason.
+  A scale sent with a replica count that is no longer current is refused
+  (`409`, reason `workload.scale_changed`) and changes nothing.
 
 Start without `applications.argoproj.io`, `virtualmachines.kubevirt.io` or
 `virtualmachinesnapshotcontents.snapshot.kubevirt.io`. The suite creates

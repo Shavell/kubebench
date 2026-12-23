@@ -524,6 +524,7 @@
   "workload": {
     "replicas_negative": "replicas muss mindestens 0 sein",
     "restart_kind": "Nur ein Deployment, StatefulSet oder DaemonSet kann neu gestartet werden, nicht \"{{kind}}\"",
+    "scale_changed": "{{kind}} {{name}} hat nicht mehr {{expected}} Replicas: es wurde seit der Anzeige geändert; prüfen Sie die aktuelle Anzahl und skalieren Sie erneut",
     "scale_kind": "{{kind}} kann nicht skaliert werden: es hat keine scale-Subressource"
   }
 }

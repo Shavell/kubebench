@@ -108,7 +108,7 @@ it('uses the scale subresource for a Deployment without parent patch access', as
     </DataContext.Provider>)
   })
   await act(async () => { fireEvent.click(screen.getByTitle('Scale up')) })
-  expect(scale).toHaveBeenCalledWith('Deployment', 'shop', 'api', 2)
+  expect(scale).toHaveBeenCalledWith('Deployment', 'shop', 'api', 2, undefined, 1)
   expect(screen.getByText('Restart').closest('button')?.disabled).toBe(true)
 })
 

@@ -269,9 +269,19 @@ export interface WorkloadOpsProvider {
    * subresource, e.g. a custom resource (`bad_request` with reason
    * `workload.scale_kind` otherwise, `not_found` for a kind not served),
    * also a cluster-scoped one: namespace "" (a namespaced kind without one
-   * is `bad_request`, reason `resource.namespaced_kind`).
+   * is `bad_request`, reason `resource.namespaced_kind`). With
+   * `expectedReplicas` it is refused (`conflict`, reason
+   * `workload.scale_changed`) unless the object still has that many, so
+   * a change made from a stale view cannot undo another one.
    */
-  scaleWorkload(kind: string, namespace: string, name: string, replicas: number, apiVersion?: string): Promise<void>
+  scaleWorkload(
+    kind: string,
+    namespace: string,
+    name: string,
+    replicas: number,
+    apiVersion?: string,
+    expectedReplicas?: number,
+  ): Promise<void>
   /** Deletes at once (grace period 0), without waiting for the containers to stop. */
   forceDeletePod(namespace: string, name: string): Promise<void>
   /** Deletes 1 to MAX_BULK_DELETE Pods (else `bad_request`); one result per Pod, in order. */

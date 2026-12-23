@@ -43,7 +43,7 @@ async function scaleWithFakeTimers(
 }
 
 async function expectScaleError(
-  args: [kind: string, namespace: string, name: string, replicas: number, apiVersion?: string],
+  args: [kind: string, namespace: string, name: string, replicas: number, apiVersion?: string, expectedReplicas?: number],
   expected: { status: number; code: string; reason?: string; params?: Record<string, string> },
 ): Promise<void> {
   vi.useFakeTimers()
@@ -131,6 +131,31 @@ describe('mock workload scaling', () => {
         code: 'kubernetes',
         reason: undefined,
         params: undefined,
+      })
+      expect(state()).toEqual(before)
+    })
+  })
+
+  describe('an expected replica count', () => {
+    it('scales when the object still has it', async () => {
+      const current = deployments.find((d) => d.name === 'shop-frontend')!.replicas
+      vi.useFakeTimers()
+      const call = ops.scaleWorkload('Deployment', 'shop', 'shop-frontend', current + 1, undefined, current)
+      await vi.runAllTimersAsync()
+      await call
+      expect(deployments.find((d) => d.name === 'shop-frontend')?.replicas).toBe(current + 1)
+    })
+
+    it.each([
+      ['Deployment', 'shop', 'shop-frontend', undefined],
+      ['StatefulSet', 'shop', 'shop-postgres', 'apps/v1'],
+      ['Rollout', 'shop', 'shop-checkout', 'argoproj.io/v1alpha1'],
+    ])('refuses a %s whose count changed, without changing it', async (kind, namespace, name, apiVersion) => {
+      const before = state()
+      await expectScaleError([kind, namespace, name, 7, apiVersion, 42], {
+        status: 409,
+        code: 'conflict',
+        reason: 'workload.scale_changed',
       })
       expect(state()).toEqual(before)
     })

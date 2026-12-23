@@ -66,7 +66,9 @@ func (s *Server) handleRestartWorkload(w http.ResponseWriter, r *http.Request, c
 }
 
 // handleScaleWorkload: POST /api/workloads/scale?kind=Deployment|StatefulSet|ReplicaSet&ns=&name=&replicas=,
-// or with apiVersion= any kind with a scale subresource.
+// or with apiVersion= any kind with a scale subresource; with
+// expectedReplicas= it is refused (409) unless the object still has that
+// many.
 func (s *Server) handleScaleWorkload(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
 	ns, name, replicas, err := scaleParams(q)
@@ -74,7 +76,17 @@ func (s *Server) handleScaleWorkload(w http.ResponseWriter, r *http.Request, c *
 		writeErr(w, err)
 		return
 	}
-	respondOp(w, c.rt.ScaleWorkload(r.Context(), q.Get("apiVersion"), q.Get("kind"), ns, name, replicas))
+	var expected *int32
+	if v := q.Get("expectedReplicas"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil || n < 0 {
+			writeErr(w, badRequest(reason.FieldMin, reason.Params{"field": "expectedReplicas", "min": 0}))
+			return
+		}
+		e := int32(n)
+		expected = &e
+	}
+	respondOp(w, c.rt.ScaleWorkload(r.Context(), q.Get("apiVersion"), q.Get("kind"), ns, name, replicas, expected))
 }
 
 // scaleParams reads the object and replica count of a scale request.

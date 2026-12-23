@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
@@ -54,7 +56,14 @@ func (r *Runtime) RestartWorkload(ctx context.Context, kind, namespace, name str
 // cluster-scoped one, whose namespace is ignored; a namespaced kind needs
 // one. Only the scale subresource is patched, so update permission on
 // <resource>/scale is enough.
-func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace, name string, replicas int32) error {
+//
+// With expected (like kubectl scale --current-replicas) the scale
+// subresource is read first, which also needs get on <resource>/scale:
+// when its replicas are not expected, or the object changes between the
+// read and the patch (the patch carries the resource version read), the
+// scale is refused with an OpConflict, so a change made from a stale view
+// cannot undo another one, e.g. an autoscaler's.
+func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace, name string, replicas int32, expected *int32) error {
 	if replicas < 0 {
 		return opError(OpInvalid, reasonReplicasNegative, nil)
 	}
@@ -70,7 +79,24 @@ func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace
 		return opError(OpInvalid, reasonNamespacedKind, reason.Params{"kind": kind})
 	}
 	patch := []byte(fmt.Sprintf(`{"spec":{"replicas":%d}}`, replicas))
+	if expected != nil {
+		scale, err := client.Namespace(namespace).Get(ctx, name, metav1.GetOptions{}, "scale")
+		if err != nil {
+			return err
+		}
+		// The scale subresource leaves out a count of 0.
+		current, _, _ := unstructured.NestedInt64(scale.Object, "spec", "replicas")
+		if int32(current) != *expected {
+			return opError(OpConflict, reasonScaleChanged, reason.Params{"kind": kind, "name": name, "expected": *expected, "replicas": int32(current)})
+		}
+		if rv := scale.GetResourceVersion(); rv != "" {
+			patch = []byte(fmt.Sprintf(`{"metadata":{"resourceVersion":%q},"spec":{"replicas":%d}}`, rv, replicas))
+		}
+	}
 	_, err = client.Namespace(namespace).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{FieldManager: FieldManager}, "scale")
+	if expected != nil && apierrors.IsConflict(err) {
+		return opError(OpConflict, reasonScaleChanged, reason.Params{"kind": kind, "name": name, "expected": *expected})
+	}
 	return err
 }
 

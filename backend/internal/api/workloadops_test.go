@@ -247,6 +247,49 @@ func TestScaleRoute(t *testing.T) {
 			t.Fatalf("audit row = %+v, want %+v", row, want)
 		}
 	})
+	t.Run("200: the count the caller expected", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		dyn := e.dynamicFake()
+		if err := dyn.Tracker().Add(kubetest.Object("apps/v1", "StatefulSet", "default", "db", map[string]any{"spec": map[string]any{"replicas": int64(2)}})); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=3&expectedReplicas=2", "alice", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		obj, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}).Namespace("default").Get(context.Background(), "db", metav1.GetOptions{})
+		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 3 {
+			t.Fatalf("replicas = %d, %v", n, err)
+		}
+	})
+	t.Run("409: the count changed since the caller read it", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		dyn := e.dynamicFake()
+		if err := dyn.Tracker().Add(kubetest.Object("apps/v1", "StatefulSet", "default", "db", map[string]any{"spec": map[string]any{"replicas": int64(6)}})); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=3&expectedReplicas=2", "alice", nil)
+
+		expect(t, rec, http.StatusConflict, plugin.CodeConflict)
+		if body := decode[plugin.ErrorBody](t, rec); body.Reason != "workload.scale_changed" {
+			t.Fatalf("body = %+v", body)
+		}
+		obj, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "statefulsets"}).Namespace("default").Get(context.Background(), "db", metav1.GetOptions{})
+		if n, _, _ := unstructured.NestedInt64(obj.Object, "spec", "replicas"); err != nil || n != 6 {
+			t.Fatalf("replicas = %d, %v", n, err)
+		}
+	})
+	t.Run("400: an expected count that is not a number", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+
+		rec := e.do(http.MethodPost, "/api/workloads/scale?kind=StatefulSet&ns=default&name=db&replicas=3&expectedReplicas=x", "alice", nil)
+
+		expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+		if a := e.dynamicFake().Actions(); len(a) != 0 {
+			t.Fatalf("the cluster was asked: %v", a)
+		}
+	})
 	t.Run("400: no replicas", func(t *testing.T) {
 		e := newTestEnv(t, nil)
 
