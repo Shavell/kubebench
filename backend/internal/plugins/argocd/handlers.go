@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/util/retry"
 
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -104,22 +105,41 @@ func rollbackApplication(w http.ResponseWriter, r *http.Request, c *plugin.Conte
 // startOperation sets the Application's operation built by build, unless
 // one is already requested or running (409). The patch carries the
 // resourceVersion that was checked, so an operation the controller
-// started meanwhile makes it fail with a 409 instead of being overwritten.
+// started meanwhile makes it fail with a Conflict instead of being
+// overwritten. The controller also writes the Application while it
+// reconciles it, so a Conflict is tried again on the Application as it
+// now is: an operation started meanwhile is then refused as running, and
+// an Application deleted and created again under the same name is left
+// alone.
 func startOperation(ctx context.Context, c *plugin.Context, ns, name string,
 	build func(app map[string]any) (map[string]any, error)) (*unstructured.Unstructured, error) {
 	res := applications(c, ns)
-	app, err := res.Get(ctx, name, metav1.GetOptions{})
+	var uid types.UID
+	var updated *unstructured.Unstructured
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		app, err := res.Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if uid == "" {
+			uid = app.GetUID()
+		} else if app.GetUID() != uid {
+			return conflict(reasonApplicationReplaced, reason.Params{"namespace": ns, "name": name})
+		}
+		if operating(app.Object) {
+			return conflict(reasonOperationRunning, reason.Params{"namespace": ns, "name": name})
+		}
+		op, err := build(app.Object)
+		if err != nil {
+			return err
+		}
+		updated, err = patch(ctx, res, app, map[string]any{"operation": op}, nil)
+		return err // a Conflict is tried again
+	})
 	if err != nil {
 		return nil, err
 	}
-	if operating(app.Object) {
-		return nil, conflict(reasonOperationRunning, reason.Params{"namespace": ns, "name": name})
-	}
-	op, err := build(app.Object)
-	if err != nil {
-		return nil, err
-	}
-	return patch(ctx, res, app, map[string]any{"operation": op}, nil)
+	return updated, nil
 }
 
 // patch merge-patches app with body plus, under metadata, the given fields
@@ -161,15 +181,16 @@ func refreshApplication(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 	if hard {
 		level = "hard"
 	}
-	res := applications(c, r.PathValue("ns"))
-	app, err := res.Get(r.Context(), r.PathValue("name"), metav1.GetOptions{})
+	// Only the annotation, without a resourceVersion: whatever else the
+	// controller writes meanwhile, the refresh request stands.
+	data, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"annotations": map[string]any{refreshAnnotation: level},
+	}})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	updated, err := patch(r.Context(), res, app, map[string]any{}, map[string]any{
-		"annotations": map[string]any{refreshAnnotation: level},
-	})
+	updated, err := applications(c, r.PathValue("ns")).Patch(r.Context(), r.PathValue("name"), types.MergePatchType, data, metav1.PatchOptions{})
 	if err != nil {
 		writeError(w, err)
 		return

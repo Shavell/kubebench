@@ -32,6 +32,7 @@
     "namespace_ignored": "{{kind}} ist clusterweit: metadata.namespace \"{{namespace}}\" wurde ignoriert"
   },
   "argocd": {
+    "application_replaced": "Die Anwendung {{namespace}}/{{name}} wurde gelöscht und neu erstellt; laden Sie sie neu und versuchen Sie es erneut",
     "deleting_without_cascade": "Die Anwendung {{namespace}}/{{name}} wird bereits ohne Cascade gelöscht",
     "discovery_failed": "Argo CD kann nicht ermittelt werden: {{detail}}",
     "history_without_source": "Der Verlaufseintrag {{id}} enthält seine Quelle nicht (mit Argo CD 1.4 oder älter bereitgestellt)",

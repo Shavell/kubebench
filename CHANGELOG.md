@@ -127,6 +127,14 @@ those commits.
   upgrades, rollbacks and uninstalls and security scans keep their own
   limits; Helm chart, index and registry downloads give up after 2 minutes.
 
+### Fixed
+
+- Argo CD: Sync, rollback and refresh no longer fail with "the object has been
+  modified" when the Argo CD controller updates the application at the same
+  moment.
+- Argo CD: While an operation runs, the application page re-reads only Argo CD
+  applications every 3 seconds instead of every open view.
+
 ## [0.12.0] - 2026-12-23
 
 ### Security

@@ -32,6 +32,7 @@
     "namespace_ignored": "{{kind}} is cluster-scoped: metadata.namespace \"{{namespace}}\" was ignored"
   },
   "argocd": {
+    "application_replaced": "application {{namespace}}/{{name}} was deleted and created again; reload it and try again",
     "deleting_without_cascade": "application {{namespace}}/{{name}} is already being deleted without cascade",
     "discovery_failed": "cannot discover Argo CD: {{detail}}",
     "history_without_source": "history entry {{id}} does not record its source (deployed by Argo CD 1.4 or older)",

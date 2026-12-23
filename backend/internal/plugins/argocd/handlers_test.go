@@ -3,12 +3,14 @@ package argocd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -401,4 +403,127 @@ func TestProjectsAndApplicationSets(t *testing.T) {
 		len(sets[0].Applications) != 1 || sets[0].Applications[0].Health != "Healthy" {
 		t.Fatalf("applicationsets = %+v", sets)
 	}
+}
+
+// conflictOnce makes the first patch of an Application fail with a
+// Conflict after change (if any) edited the stored object, as if the
+// controller wrote it between KubeBench's Get and Patch. It returns the
+// number of patches that reached the cluster.
+func (e *testEnv) conflictOnce(change func(app *unstructured.Unstructured)) *int {
+	e.t.Helper()
+	patches := 0
+	e.dyn.PrependReactor("patch", "applications", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		patches++
+		if patches > 1 {
+			return false, nil, nil
+		}
+		if change != nil {
+			// The tracker, not the client: the fake client is locked
+			// while its reactors run.
+			obj, err := e.dyn.Tracker().Get(applicationsGVR, "argocd", "web")
+			if err != nil {
+				e.t.Fatal(err)
+			}
+			app := obj.(*unstructured.Unstructured).DeepCopy()
+			change(app)
+			if err := e.dyn.Tracker().Update(applicationsGVR, app, "argocd"); err != nil {
+				e.t.Fatal(err)
+			}
+		}
+		return true, nil, apierrors.NewConflict(applicationsGVR.GroupResource(), "web", errors.New("the object has been modified"))
+	})
+	return &patches
+}
+
+// An operation whose patch loses the race with the controller is tried
+// again on the Application as it now is.
+func TestOperationRetriesOnConflict(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start func(e *testEnv) *httptest.ResponseRecorder
+	}{
+		{"sync", func(e *testEnv) *httptest.ResponseRecorder {
+			return e.do(syncApplication, http.MethodPost, "/applications/argocd/web/sync", nil, "ns", "argocd", "name", "web")
+		}},
+		{"rollback", func(e *testEnv) *httptest.ResponseRecorder {
+			return e.do(rollbackApplication, http.MethodPost, "/applications/argocd/web/rollback", map[string]any{"historyId": 0},
+				"ns", "argocd", "name", "web")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, application("web", nil))
+			patches := e.conflictOnce(func(app *unstructured.Unstructured) {
+				app.SetLabels(map[string]string{"reconciled": "yes"})
+			})
+			expectStatus(t, tc.start(e), http.StatusOK, "")
+			if *patches != 2 {
+				t.Fatalf("patches = %d, want 2", *patches)
+			}
+			if _, set := e.app("web").Object["operation"]; !set {
+				t.Fatal("the retried operation was not set")
+			}
+			if len(e.audits) != 1 {
+				t.Fatalf("audit = %+v", e.audits)
+			}
+		})
+	}
+}
+
+// A retry that finds an operation started meanwhile reports it, and one
+// that finds the Application replaced by another of the same name stops.
+func TestOperationRetryStops(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason string
+		change       func(app *unstructured.Unstructured)
+	}{
+		{"operation started", "argocd.operation_running", func(app *unstructured.Unstructured) {
+			setPath(app.Object, "Running", "status", "operationState", "phase")
+		}},
+		{"application replaced", "argocd.application_replaced", func(app *unstructured.Unstructured) {
+			app.SetUID("uid-other")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, application("web", nil))
+			patches := e.conflictOnce(tc.change)
+			rec := e.do(syncApplication, http.MethodPost, "/applications/argocd/web/sync", nil, "ns", "argocd", "name", "web")
+			expectStatus(t, rec, http.StatusConflict, plugin.CodeConflict)
+			if got := decodeJSON[plugin.ErrorBody](t, rec).Reason; got != tc.reason {
+				t.Fatalf("reason = %q, want %q", got, tc.reason)
+			}
+			if *patches != 1 {
+				t.Fatalf("patches = %d, want 1", *patches)
+			}
+			if len(e.audits) != 0 {
+				t.Fatalf("a refused sync was audited: %+v", e.audits)
+			}
+		})
+	}
+}
+
+// A refresh only sets the annotation: no Get, no resourceVersion, so the
+// controller's writes cannot make it fail.
+func TestRefreshPatchesOnlyTheAnnotation(t *testing.T) {
+	e := newEnv(t, application("web", nil))
+	var body map[string]any
+	e.dyn.PrependReactor("patch", "applications", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if err := json.Unmarshal(a.(k8stesting.PatchAction).GetPatch(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return false, nil, nil
+	})
+	rec := e.do(refreshApplication, http.MethodPost, "/applications/argocd/web/refresh?hard=true", nil, "ns", "argocd", "name", "web")
+	expectStatus(t, rec, http.StatusOK, "")
+	want := map[string]any{"metadata": map[string]any{"annotations": map[string]any{refreshAnnotation: "hard"}}}
+	if !reflect.DeepEqual(body, want) {
+		t.Fatalf("patch = %v, want %v", body, want)
+	}
+	for _, a := range e.dyn.Actions() {
+		if a.GetVerb() == "get" {
+			t.Fatal("refresh read the Application before patching it")
+		}
+	}
+
+	rec = e.do(refreshApplication, http.MethodPost, "/applications/argocd/gone/refresh", nil, "ns", "argocd", "name", "gone")
+	expectStatus(t, rec, http.StatusNotFound, plugin.CodeKubernetes)
 }

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { useLayoutStore } from '@/core/store/layoutStore'
-import { refreshData } from '@/data/DataContext'
+import { refreshData, refreshTopics } from '@/data/DataContext'
 import { usePluginQuery } from '@/data/pluginData'
 import { Button } from '@/shared/Button'
 import { ConfirmDialog } from '@/shared/ConfirmDialog'
@@ -30,6 +30,8 @@ type OpenDialog = { type: 'sync' } | { type: 'delete' } | { type: 'rollback'; en
 
 /** How often an application with a running operation is re-read. */
 const OPERATION_POLL_MS = 3000
+/** The watch topic of Argo CD Applications. */
+const APPLICATIONS_TOPIC = 'applications.argoproj.io'
 
 export function ApplicationDetailPage({ tab }: { tab: TabDescriptor }) {
   const { t } = useTranslation(NS)
@@ -45,18 +47,19 @@ export function ApplicationDetailPage({ tab }: { tab: TabDescriptor }) {
   const [cascade, setCascade] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const query = usePluginQuery(() => argoCd().getApplication(namespace, name), [namespace, name], {
-    topics: ['applications.argoproj.io'],
+    topics: [APPLICATIONS_TOPIC],
     namespace,
   })
   const app = query.data
   const operating = app?.operating ?? false
 
-  // Follow a running operation until the controller reports its end.
+  // Follow a running operation until the controller reports its end,
+  // re-reading the Applications of this namespace only (not every view).
   useEffect(() => {
     if (!operating) return
-    const timer = setInterval(refreshData, OPERATION_POLL_MS)
+    const timer = setInterval(() => refreshTopics([{ topic: APPLICATIONS_TOPIC, namespace }]), OPERATION_POLL_MS)
     return () => clearInterval(timer)
-  }, [operating])
+  }, [operating, namespace])
 
   if (!app) {
     if (query.error) {

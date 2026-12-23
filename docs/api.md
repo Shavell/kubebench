@@ -621,6 +621,12 @@ Works through the CRDs; no Argo CD API token.
 | GET | `/projects` | read | — | AppProjects |
 | GET | `/applicationsets` | read | — | ApplicationSets |
 
+Sync and rollback try again when the controller wrote the Application
+between KubeBench's read and its change; they answer `409` when an
+operation started meanwhile or the Application was deleted and created
+again (`argocd.application_replaced`). Refresh only sets the refresh
+annotation.
+
 ### Storage — `/api/plugins/storage` (§7.6)
 
 Always available.

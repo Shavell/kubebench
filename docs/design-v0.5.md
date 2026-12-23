@@ -1571,7 +1571,12 @@ automated sync is on); `DELETE …?cascade=` (adds
   `revision` is refused with `400`). Rollback (`{historyId, prune?}`)
   copies the history entry's revision and source(s) and uses the apply
   strategy (no hooks). `409 conflict` also while `.operation` is still
-  pending; the patch carries the checked `resourceVersion`.
+  pending; the patch carries the checked `resourceVersion`. When the
+  controller wrote the Application in between (a Kubernetes Conflict),
+  the Get, the check and the patch are tried again (client-go's default
+  retry, 5 attempts); `409 argocd.application_replaced` when the
+  Application was deleted and created again meanwhile (another UID).
+  Refresh merge-patches only the annotation, without a `resourceVersion`.
 - `DELETE …?cascade=` defaults to `true` (as in Argo CD); `false` removes
   the resources finalizer, so the managed resources stay.
 - Every mutation is `write` (not DryRunnable: an Argo CD dry-run sync
