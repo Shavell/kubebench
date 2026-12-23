@@ -37,7 +37,7 @@ it('pins SDK calls and blocks a stale page until reload or switch back', async (
   act(() => setDataMode(dataModeFromInfo('live', initial)))
   expect(screen.getByRole('alertdialog').textContent).toContain('another window to B')
   await act(async () => {
-    await expect(refreshSession(createApiSession())).rejects.toMatchObject({ reason: 'cluster.changed' })
+    await expect(refreshSession({ session: createApiSession() })).rejects.toMatchObject({ reason: 'cluster.changed' })
   })
   expect(screen.getByRole('alertdialog').textContent).toContain('another window to C')
   expect(screen.getByRole('button', { name: 'original' })).toBeTruthy()

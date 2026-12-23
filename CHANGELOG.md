@@ -73,6 +73,9 @@ those commits.
   Clusters page, removing the active cluster) asks about unsaved editor
   changes before the server switches; keeping them leaves the active
   cluster unchanged, and a failed switch keeps them.
+- Clusters: After editing the active cluster (e.g. a new credential), the
+  terminal and custom resource pages follow its new capabilities at once
+  instead of after a reload.
 
 ## [0.12.0] - 2026-12-23
 
