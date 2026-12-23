@@ -145,3 +145,42 @@ true
 {{- end -}}
 {{- include "kubebench.validateOpenShift" . -}}
 {{- end -}}
+
+{{/*
+Kubernetes API server destinations of the NetworkPolicy as JSON
+{"cidrs": [...], "ports": [...]}. Explicit networkPolicy.apiServer.cidrs win;
+otherwise the `kubernetes` Service address and its endpoints are looked up
+(empty under `helm template`). Most CNIs evaluate egress after Service DNAT,
+so the endpoint address and port (often 6443) matter as much as the Service
+VIP on 443. Looked-up addresses are fixed until the next upgrade.
+*/}}
+{{- define "kubebench.apiServerEgress" -}}
+{{- $np := .Values.networkPolicy -}}
+{{- $ports := list -}}
+{{- range $np.apiServer.ports -}}
+{{- $ports = append $ports (int .) -}}
+{{- end -}}
+{{- $cidrs := list -}}
+{{- if $np.apiServer.cidrs -}}
+{{- $cidrs = $np.apiServer.cidrs -}}
+{{- else -}}
+{{- $service := lookup "v1" "Service" "default" "kubernetes" | default dict -}}
+{{- range (dig "spec" "clusterIPs" list $service) -}}
+{{- $cidrs = append $cidrs (printf "%s/%s" . (contains ":" . | ternary "128" "32")) -}}
+{{- end -}}
+{{- $slices := lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "" | default dict -}}
+{{- range (dig "items" list $slices) -}}
+{{- if eq (dig "metadata" "labels" "kubernetes.io/service-name" "" .) "kubernetes" -}}
+{{- range (dig "endpoints" list .) -}}
+{{- range (dig "addresses" list .) -}}
+{{- $cidrs = append $cidrs (printf "%s/%s" . (contains ":" . | ternary "128" "32")) -}}
+{{- end -}}
+{{- end -}}
+{{- range (dig "ports" list .) -}}
+{{- $ports = append $ports (int .port) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- dict "cidrs" (uniq $cidrs) "ports" (uniq $ports) | toJson -}}
+{{- end -}}

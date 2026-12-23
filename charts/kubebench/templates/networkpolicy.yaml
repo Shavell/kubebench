@@ -3,40 +3,16 @@
 {{- /* OpenShift's cluster DNS runs in openshift-dns and listens on 5353. */}}
 {{- $dns := eq (include "kubebench.openshift" .) "true" | ternary .Values.openshift.dns $np.dns }}
 {{- /*
-API server destinations. Explicit CIDRs win; otherwise the `kubernetes`
-Service address and its endpoints are looked up (empty under `helm template`).
-Most CNIs evaluate egress after Service DNAT, so the endpoint address and
-port (often 6443) matter as much as the Service VIP on 443. When neither
-gives an address the render fails: an egress rule without `to` would allow
-every destination on those ports.
+API server destinations (kubebench.apiServerEgress). When neither the
+values nor the lookup give an address the render fails: an egress rule
+without `to` would allow every destination on those ports.
 */}}
+{{- $apiServer := include "kubebench.apiServerEgress" . | fromJson }}
+{{- $cidrs := $apiServer.cidrs }}
 {{- $ports := list }}
-{{- range $np.apiServer.ports }}
+{{- range $apiServer.ports }}
 {{- $ports = append $ports (int .) }}
 {{- end }}
-{{- $cidrs := list }}
-{{- if $np.apiServer.cidrs }}
-{{- $cidrs = $np.apiServer.cidrs }}
-{{- else }}
-{{- $service := lookup "v1" "Service" "default" "kubernetes" | default dict }}
-{{- range (dig "spec" "clusterIPs" list $service) }}
-{{- $cidrs = append $cidrs (printf "%s/%s" . (contains ":" . | ternary "128" "32")) }}
-{{- end }}
-{{- $slices := lookup "discovery.k8s.io/v1" "EndpointSlice" "default" "" | default dict }}
-{{- range (dig "items" list $slices) }}
-{{- if eq (dig "metadata" "labels" "kubernetes.io/service-name" "" .) "kubernetes" }}
-{{- range (dig "endpoints" list .) }}
-{{- range (dig "addresses" list .) }}
-{{- $cidrs = append $cidrs (printf "%s/%s" . (contains ":" . | ternary "128" "32")) }}
-{{- end }}
-{{- end }}
-{{- range (dig "ports" list .) }}
-{{- $ports = append $ports (int .port) }}
-{{- end }}
-{{- end }}
-{{- end }}
-{{- end }}
-{{- $cidrs = uniq $cidrs }}
 {{- if not $cidrs }}
 {{- fail "networkPolicy.enabled: the Kubernetes API server's addresses could not be looked up (helm template, GitOps or a client-side dry run). Set networkPolicy.apiServer.cidrs to the kubernetes Service and endpoint addresses: kubectl get service kubernetes -n default; kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes" }}
 {{- end }}
