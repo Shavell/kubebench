@@ -1,8 +1,12 @@
 // Prints per-test status and duration from e2e/results.json and exits non-zero
-// when a mandatory scenario did not run. Only the two-tab scenario may skip.
+// when a mandatory scenario did not run. The two-tab scenario may skip only in
+// a run declared single-cluster (E2E_SINGLE_CLUSTER=1), with a warning.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
-const optional = 'two tabs: a scale made in a tab that shows cluster A must not change cluster B'
+const twoTabs = 'two tabs: a scale made in a tab that shows cluster A must not change cluster B'
+const singleCluster = process.env.E2E_SINGLE_CLUSTER === '1'
+/** Scenarios this run may skip. */
+const optional = new Set(singleCluster ? [twoTabs] : [])
 const expected = new Set([
   'sign-in: a real user reaches the workbench as their own Kubernetes identity',
   'sign-in: a wrong password does not reach the workbench',
@@ -11,7 +15,7 @@ const expected = new Set([
   'isolation: bob cannot see the namespace of alice',
   'admission: a policy whose bindings the user may not list shows Unknown, never Unbound',
   'demo: ?demo opens the sample workbench and leaves the real cluster alone',
-  optional,
+  twoTabs,
   'argo-cd: selective sync requires a current selection and writes exactly that resource',
   'helm: malformed dry runs create nothing and install preserves the preview',
   'helm: an operator install that Kubernetes RBAC does not allow is refused by the cluster',
@@ -42,9 +46,12 @@ for (const s of results.suites) walk(s)
 
 let bad = 0
 for (const t of tests) {
-  const ok = expected.delete(t.title) && (t.status === 'expected' || (t.status === 'skipped' && t.title === optional))
+  const ok = expected.delete(t.title) && (t.status === 'expected' || (t.status === 'skipped' && optional.has(t.title)))
   if (!ok) bad++
   console.log(scrub(`${ok ? 'ok  ' : 'FAIL'} ${t.status.padEnd(10)} ${String(t.ms).padStart(6)} ms  ${t.title}`))
 }
 for (const title of expected) console.log(scrub(`FAIL missing: ${title}`))
+if (singleCluster && tests.some(t => t.title === twoTabs && t.status === 'skipped')) {
+  console.log('WARNING: E2E_SINGLE_CLUSTER=1: the two-tab scenario did not run; this run does not count as a full e2e pass')
+}
 process.exit(bad || expected.size ? 1 : 0)

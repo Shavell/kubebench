@@ -33,7 +33,7 @@ FRONTEND_SRC  := index.html vite.config.ts package.json CHANGELOG.md $(wildcard 
                  $(shell find src public -type f 2>/dev/null)
 SHELL_SCRIPTS := install.sh $(wildcard scripts/*.sh packaging/scripts/*.sh)
 
-.PHONY: help version deps frontend embed build run test e2e lint chart-lint manifests \
+.PHONY: help version deps frontend embed build run test e2e e2e-k3d lint chart-lint manifests \
         image snapshot deb offline-bundle release-check clean
 
 ##@ General
@@ -86,8 +86,11 @@ test: node_modules/.package-lock.json ## Run Go tests, the frontend checks (tsc,
 	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
 	go -C backend test ./...
 
-e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)
+e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBECONFIG2, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)
 	scripts/e2e.sh
+
+e2e-k3d: build ## End-to-end tests on two disposable k3d clusters it creates and removes (scripts/e2e-k3d.sh)
+	scripts/e2e-k3d.sh
 
 lint: node_modules/.package-lock.json ## Static analysis: gofmt, go vet, oxlint, shellcheck, actionlint
 	@unformatted="$$(gofmt -l backend)"; \

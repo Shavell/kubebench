@@ -171,9 +171,10 @@ binary).
 `renderWithApp` from `src/test/render.tsx` (fake providers with deferred
 answers, a role, English, stores reset between tests; Monaco is stubbed).
 
-The end-to-end suite runs against a build of your change on a disposable cluster: `make e2e` (`scripts/e2e.sh`) never creates or
-deletes a cluster; setup and variables are in [e2e/README.md](e2e/README.md). If you cannot run it, say so in the pull request and a
-maintainer does.
+The end-to-end suite runs against a build of your change on two disposable clusters: `make e2e-k3d` creates two k3d clusters,
+runs it and removes them; `make e2e` (`scripts/e2e.sh`) runs it against a KubeBench and clusters you set up and never creates or
+deletes a cluster. Setup and variables are in [e2e/README.md](e2e/README.md). CI runs it on pushes to `main` and nightly; if you
+cannot run it, say so in the pull request and a maintainer does.
 
 The backend has Go fuzz tests (`func FuzzXxx` in `fuzz_test.go` next to
 the code that parses untrusted input: manifests, Secret redaction, the

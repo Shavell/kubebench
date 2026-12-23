@@ -162,6 +162,9 @@ Only this workflow writes to `ghcr.io/shavell/kubebench` and
 
 - **Container image**: build an image for any ref, tag and platforms.
 - **Helm chart**: lint and package the chart (kept as a workflow artifact).
+- **End-to-end**: the real-cluster suite on two k3d clusters with the
+  image built from the ref (`scripts/e2e-k3d.sh`); also on pushes to
+  `main`, nightly, and callable from other workflows.
 
 ### 3. Or release from a workstation
 

@@ -1,0 +1,101 @@
+name: End-to-end
+
+# The real-cluster end-to-end suite (e2e/) as scripts/e2e-k3d.sh runs it
+# locally: two disposable k3d clusters on the runner, the candidate image
+# on a fresh data directory (host network), and every scenario mandatory,
+# the two-tab one included (a run that skips it fails). Runs on pushes to
+# main, every night, by hand, and from other workflows (workflow_call, e.g.
+# a release gate). It is not a pull-request check: it takes a while and
+# needs the runner's Docker. The report (passwords scrubbed by
+# e2e/summary.mjs), the screenshots and the server log are kept as an
+# artifact.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  NODE_VERSION: "24"
+  K3D_VERSION: v5.9.0
+  K3S_IMAGE: rancher/k3s:v1.37.4-k3s1
+
+jobs:
+  e2e:
+    name: e2e (k3d)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scripts/version.sh describes the commit from the tags
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      # Built from the tagged module: the Go checksum database verifies it.
+      - name: Install k3d
+        run: |
+          go install "github.com/k3d-io/k3d/v5@${K3D_VERSION}"
+          echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+      - run: npm ci --no-audit --no-fund
+      - name: Install the Playwright Chromium
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Build metadata
+        id: build
+        run: |
+          {
+            echo "version=$(scripts/version.sh)"
+            echo "commit=$(git rev-parse --short HEAD)"
+            echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+          } >>"$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the candidate image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: kubebench:e2e
+          build-args: |
+            VERSION=${{ steps.build.outputs.version }}
+            COMMIT=${{ steps.build.outputs.commit }}
+            DATE=${{ steps.build.outputs.date }}
+          cache-from: type=gha
+          provenance: false
+
+      - name: End-to-end suite on two k3d clusters
+        env:
+          E2E_OUTPUT: ${{ runner.temp }}/e2e-logs
+        run: scripts/e2e-k3d.sh --image kubebench:e2e
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            e2e/results.json
+            e2e/screenshots/
+            ${{ runner.temp }}/e2e-logs/
+          if-no-files-found: ignore
+          retention-days: 14

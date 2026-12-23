@@ -8,7 +8,9 @@ import { openWorkload, selectNamespace, session, shot } from './lib/ui.ts'
 const clusterItem = (page: Page, name: string) => page.locator('button[aria-haspopup="menu"]').filter({ hasText: name })
 
 test('two tabs: a scale made in a tab that shows cluster A must not change cluster B', async ({ browser }) => {
-  test.skip(!kubeconfig2(), 'KUBECONFIG2 (a second disposable cluster) is not set')
+  // Only a run declared single-cluster may skip it; scripts/e2e.sh and summary.mjs fail any other.
+  test.skip(!kubeconfig2() && process.env.E2E_SINGLE_CLUSTER === '1', 'E2E_SINGLE_CLUSTER=1: no second cluster (KUBECONFIG2), this run is not a full pass')
+  if (!kubeconfig2()) throw new Error('KUBECONFIG2 (a second disposable cluster) is required; set E2E_SINGLE_CLUSTER=1 to skip this scenario')
   const s = loadState()
   const second = s.second!
   const a = new Kubectl(kubeconfig())

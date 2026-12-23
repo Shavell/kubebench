@@ -15,7 +15,7 @@ export const kubeconfig = (): string => need('KUBECONFIG')
 export const baseURL = (): string => need('KUBEBENCH_URL').replace(/\/+$/, '')
 export const adminPassword = (): string => need('KUBEBENCH_ADMIN_PASSWORD')
 export const image = (): string => process.env.E2E_IMAGE || 'busybox:1.37'
-/** Kubeconfig of a second disposable cluster; the two-tab scenario skips without it. */
+/** Kubeconfig of a second disposable cluster; required for the two-tab scenario unless E2E_SINGLE_CLUSTER=1. */
 export const kubeconfig2 = (): string | undefined => process.env.KUBECONFIG2 || undefined
 
 /** A refusal to work on the target; its message is safe to show as it is. */
