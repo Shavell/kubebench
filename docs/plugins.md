@@ -69,7 +69,10 @@ Rules:
 - **Data** through `src/data/providers.ts` (`useProviderQuery`) or your own
   plugin data (below). Declare live-update topics on queries
   (`{ topics: ['pods'], namespace }`) and call `refreshData()` after a
-  mutation.
+  mutation. A topic is a resource in lower case (`pods`,
+  `applications.argoproj.io`) or `kubebench:<name>`; any other is left out
+  of the live-update stream, refreshed on a timer and reported once in the
+  browser console.
 - **Permissions**: gate mutation UI with `usePermission('write')` /
   `<Can perm="write">` (shell, debug and Secret reveal: `exec`; the service
   browser: `browse`, which a read-only cluster does not take away); show it

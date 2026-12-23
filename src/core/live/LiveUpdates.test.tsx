@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { useSettingsStore } from '@/core/store/settingsStore'
 import { ApiError } from '@/data/apiClient'
 import type { WatchHandlers } from '@/data/streams'
@@ -8,6 +8,9 @@ import { clusterPin } from '@/data/clusterPin'
 import { registerQuery } from '@/data/invalidation'
 import { fakeProviders } from '@/test/render'
 import { LiveUpdates } from './LiveUpdates'
+
+// The cluster pin is a module singleton: a test that switches clusters must not leak into the next one.
+afterEach(() => clusterPin.restored())
 
 it('stops automatic refreshes when the cluster changes', () => {
   vi.useFakeTimers()
@@ -27,6 +30,27 @@ it('stops automatic refreshes when the cluster changes', () => {
     expect(refresh).toHaveBeenCalledOnce()
   } finally {
     query.unregister()
+    vi.useRealTimers()
+  }
+})
+
+it('refreshes polled topics on a timer, whatever characters they hold', () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const pods = vi.fn()
+  const odd = vi.fn()
+  const queries = [registerQuery({ topics: ['pods'] }, pods), registerQuery({ topics: ['a,b'] }, odd)]
+  try {
+    useSettingsStore.setState({ liveUpdates: true, autoRefreshSeconds: 0 })
+    const watch = vi.fn((_topics: readonly string[], _handlers: WatchHandlers) => ({ close: vi.fn() }))
+    render(<DataContext value={{ ...fakeProviders(), live: { watch } }}><LiveUpdates /></DataContext>)
+    expect(watch.mock.calls[0][0]).toEqual(['pods'])
+    act(() => watch.mock.calls[0][1].onStatus({ topic: 'pods', mode: 'live' }))
+    act(() => vi.advanceTimersByTime(30000))
+    expect(odd).toHaveBeenCalledOnce()
+    expect(pods).not.toHaveBeenCalled()
+  } finally {
+    queries.forEach((q) => q.unregister())
     vi.useRealTimers()
   }
 })

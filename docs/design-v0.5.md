@@ -1822,7 +1822,9 @@ start lazily and stop when unused. Frontend: scoped invalidation
   refreshes of polled topics are paced like live ones. The stream subscribes to the union of
   the mounted queries' topics (`live.watch` provider; the mock reports all
   topics live), opens a replacement before closing the old stream when
-  topics are added, refreshes a topic once its informer synced and every
+  topics are added, leaves out topics the server would refuse (they are
+  polled with the reason `watch.invalid_topic` and reported once in the
+  console; the mock refuses them like the server), refreshes a topic once its informer synced and every
   view after a reconnect. Status bar: Live / Polling / Offline (red;
   reconnects with backoff) / Connecting / Live updates off; its menu lists
   polled topics with the reason and toggles the setting. Settings → Data →

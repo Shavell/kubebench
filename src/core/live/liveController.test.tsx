@@ -347,3 +347,53 @@ describe('limits and shutdown', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+describe('invalid topics', () => {
+  it('leaves topics the server would refuse out of the stream and reports them as polled', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    view(['Pods', 'pods'])
+    view(['Pods'])
+    start()
+    expect(last().topics).toEqual(['pods'])
+    last().open()
+    const { state, polled, watched } = useLiveStore.getState()
+    expect(state).toBe('live')
+    expect(watched).toEqual(['pods'])
+    expect(polled).toHaveLength(1)
+    expect(polled[0]).toMatchObject({ topic: 'Pods', overflow: false })
+    expect(polled[0].reason).toContain('Pods')
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('opens no stream when every topic is invalid', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    view(['Pods', 'a,b'])
+    start()
+    expect(streams).toHaveLength(0)
+    const { state, polled } = useLiveStore.getState()
+    expect(state).toBe('polling')
+    expect(polled.map((p) => p.topic)).toEqual(['Pods', 'a,b'])
+  })
+
+  it('still subscribes the other new topics when an invalid one is added to an open stream', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    view(['pods'])
+    start()
+    last().open()
+    view(['services', 'Bad Topic'])
+    settle()
+    expect(streams).toHaveLength(2)
+    expect(last().topics).toEqual(['pods', 'services'])
+    last().open()
+    expect(useLiveStore.getState()).toMatchObject({ state: 'live', watched: ['pods', 'services'] })
+    expect(useLiveStore.getState().polled.map((p) => p.topic)).toEqual(['Bad Topic'])
+  })
+
+  it('does not count invalid topics against the per-stream limit', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const topics = Array.from({ length: MAX_STREAM_TOPICS }, (_, i) => `r${String(i).padStart(2, '0')}`)
+    view(['BAD', ...topics])
+    start()
+    expect(last().topics).toEqual(topics)
+  })
+})

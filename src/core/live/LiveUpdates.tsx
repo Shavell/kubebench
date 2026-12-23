@@ -55,7 +55,8 @@ function ActiveUpdates() {
   const enabled = useSettingsStore((s) => s.liveUpdates)
   const autoRefreshSeconds = useSettingsStore((s) => s.autoRefreshSeconds)
   const state = useLiveStore((s) => s.state)
-  const polledKey = useLiveStore((s) => s.polled.map((p) => p.topic).join(','))
+  // One string per topic list (a topic may hold any character, e.g. a plugin's invalid one).
+  const polledKey = useLiveStore((s) => JSON.stringify(s.polled.map((p) => p.topic)))
 
   useEffect(() => {
     if (enabled) return startLiveUpdates(live)
@@ -68,7 +69,7 @@ function ActiveUpdates() {
   }, [enabled, autoRefreshSeconds])
 
   useEffect(() => {
-    const plan = pollPlan(state, new Set(polledKey ? polledKey.split(',') : []), autoRefreshSeconds)
+    const plan = pollPlan(state, new Set(JSON.parse(polledKey) as string[]), autoRefreshSeconds)
     if (!plan) return
     const timer = setInterval(plan.run, plan.seconds * 1000)
     return () => clearInterval(timer)

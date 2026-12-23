@@ -6,6 +6,7 @@ import type { LiveProvider } from '@/data/providers'
 import type { WatchStream } from '@/data/streams'
 import type { WatchTopicStatus } from '@/data/types'
 import { setLiveStatus, type PolledTopic } from './liveStore'
+import { isWatchableTopic } from './topics'
 
 /** The server's limit of topics per stream (backend maxWatchTopics). */
 export const MAX_STREAM_TOPICS = 32
@@ -22,6 +23,38 @@ const REFUSED_RETRY_MS = 60_000
 /** Refusals that retrying cannot fix: the session is gone (the session guard signs out). */
 const FINAL_CODES = new Set(['unauthenticated', 'session_expired', 'password_change_required'])
 
+/** How the topics of the mounted views are covered. */
+interface TopicPlan {
+  /** What the stream subscribes to: the first MAX_STREAM_TOPICS valid topics. */
+  stream: readonly string[]
+  /** Valid topics beyond the limit. */
+  overflow: readonly string[]
+  /** Topics the server would refuse the whole stream for (a plugin's typo, say). */
+  invalid: readonly string[]
+}
+
+function topicPlan(): TopicPlan {
+  const wanted = getWatchedTopics()
+  const valid = wanted.filter(isWatchableTopic)
+  return {
+    stream: valid.slice(0, MAX_STREAM_TOPICS),
+    overflow: valid.slice(MAX_STREAM_TOPICS),
+    invalid: wanted.filter((t) => !isWatchableTopic(t)),
+  }
+}
+
+/** Topics that are refreshed on a timer whatever the stream does: invalid ones, and those beyond the limit. */
+function unstreamed(plan: TopicPlan): PolledTopic[] {
+  return [
+    ...plan.invalid.map((topic) => ({
+      topic,
+      reason: reasonText('watch.invalid_topic', { topic }, `invalid topic "${topic}"`),
+      overflow: false,
+    })),
+    ...plan.overflow.map((topic) => ({ topic, reason: '', overflow: true })),
+  ]
+}
+
 interface Connection {
   topics: readonly string[]
   stream: WatchStream | null
@@ -36,6 +69,8 @@ interface Connection {
  * - when views need topics the stream lacks, a new stream opens and
  *   replaces the old one once it is open (no gap without a stream);
  *   unneeded topics are dropped at the next replacement;
+ * - topics the server would refuse the whole stream for stay out of it and
+ *   are polled (and reported once in the console);
  * - a topic whose informer just synced, and every view after a reconnect,
  *   refresh once: changes may have been missed meanwhile;
  * - an unreachable server is retried with backoff (`offline`), a refused
@@ -52,16 +87,17 @@ export function startLiveUpdates(live: LiveProvider): () => void {
   let failure: ApiError | null = null
   /** Views may be stale: refresh them all once a stream is open again. */
   let missedChanges = false
+  /** Invalid topics already reported in the console. */
+  const warned = new Set<string>()
 
   const publish = () => {
     if (stopped) return
-    const wanted = getWatchedTopics()
-    const overflow: PolledTopic[] = wanted
-      .slice(MAX_STREAM_TOPICS)
-      .map((topic) => ({ topic, reason: '', overflow: true }))
+    const plan = topicPlan()
+    const extra = unstreamed(plan)
     if (!current?.opened) {
-      const state = failure ? (failure.status === 0 ? 'offline' : 'polling') : wanted.length ? 'connecting' : 'live'
-      setLiveStatus({ state, reason: failure ? errorMessage(failure) : null, polled: overflow, watched: [] })
+      const idle = plan.invalid.length ? 'polling' : 'live'
+      const state = failure ? (failure.status === 0 ? 'offline' : 'polling') : plan.stream.length ? 'connecting' : idle
+      setLiveStatus({ state, reason: failure ? errorMessage(failure) : null, polled: extra, watched: [] })
       return
     }
     const polled: PolledTopic[] = []
@@ -76,7 +112,7 @@ export function startLiveUpdates(live: LiveProvider): () => void {
     setLiveStatus({
       state: watched.length ? 'live' : 'polling',
       reason: null,
-      polled: [...polled, ...overflow],
+      polled: [...polled, ...extra],
       watched,
     })
   }
@@ -167,7 +203,12 @@ export function startLiveUpdates(live: LiveProvider): () => void {
   /** Opens a stream when the mounted views need topics the stream lacks. */
   const sync = () => {
     if (stopped || retryTimer) return // the pending retry syncs
-    const topics = getWatchedTopics().slice(0, MAX_STREAM_TOPICS)
+    const { stream: topics, invalid } = topicPlan()
+    for (const topic of invalid) {
+      if (warned.has(topic)) continue
+      warned.add(topic)
+      console.warn(`KubeBench: "${topic}" is not a valid live-update topic (give a resource like pods or applications.argoproj.io); its views are refreshed on a timer`)
+    }
     const target = next ?? current
     if (topics.length === 0) {
       close(next)

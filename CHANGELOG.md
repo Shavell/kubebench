@@ -18,6 +18,9 @@ those commits.
 
 ### Fixed
 
+- Live updates: A view that names an invalid live-update topic (for example
+  an external plugin's `Pods`) is refreshed on a timer instead of stopping
+  live updates for every view.
 - Live updates: A refused stream for newly opened views is no longer retried
   once the session has ended, and the end of a stream that was already
   replaced no longer delays subscribing new views.
