@@ -114,12 +114,16 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request, c *call) {
 	plugin.WriteJSON(w, info)
 }
 
-// probedCaps returns rt's capabilities once its probe finished, waiting at
-// most probeWait; a probe still unfinished after that reports none.
+// probedCaps returns rt's capabilities once its first probe finished,
+// waiting at most probeWait; a probe still unfinished after that reports
+// none. A result that left capabilities unchecked (probeIncomplete) and
+// is no longer fresh has the probe run again in the background (see
+// kube.Runtime.Reprobe); the next call reports its result.
 func probedCaps(ctx context.Context, rt *kube.Runtime) kube.Capabilities {
 	ctx, cancel := context.WithTimeout(ctx, probeWait)
 	defer cancel()
 	_ = rt.WaitProbed(ctx)
+	rt.Reprobe()
 	return rt.Caps()
 }
 

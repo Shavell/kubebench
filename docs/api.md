@@ -235,6 +235,12 @@ cluster-wide), e.g. for a ServiceAccount bound to `edit` in `team-a`:
 `{"exec": true, "execNamespaces": ["team-a"], "helm": true, "helmNamespaces": ["team-a"],
 "listNamespaces": false, "namespaces": ["team-a"], "defaultNamespace": "team-a"}`.
 
+`capabilities.probeIncomplete` (present only when true) says that the
+capability probe could not check some capabilities because the cluster
+did not answer or failed (not because it refused): those are `false` for
+now, the probe is retried in the background, and a later `/api/info`
+reports its result (design §7.16).
+
 On OpenShift (§7.15) `capabilities.optionalResources` lists the OpenShift
 catalog keys the cluster serves (`routes`, `projects`,
 `securitycontextconstraints`, `deploymentconfigs`, `buildconfigs`, `builds`,

@@ -1,6 +1,8 @@
 package kube
 
 import (
+	"context"
+
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 )
@@ -16,12 +18,12 @@ var OptionalResources = []string{
 
 // servedOptional returns the optional catalog keys whose group and version
 // the cluster serves, from one discovery request (the group list, not
-// every group's resources). A discovery failure reports none.
-func servedOptional(d discovery.DiscoveryInterface) []string {
+// every group's resources), or the request's error.
+func servedOptional(ctx context.Context, d discovery.DiscoveryInterface) ([]string, error) {
 	served := []string{}
-	groups, err := d.ServerGroups()
+	groups, err := discovery.ToDiscoveryInterfaceWithContext(d).ServerGroupsWithContext(ctx)
 	if err != nil {
-		return served
+		return served, err
 	}
 	versions := map[schema.GroupVersion]bool{}
 	for _, g := range groups.Groups {
@@ -34,5 +36,5 @@ func servedOptional(d discovery.DiscoveryInterface) []string {
 			served = append(served, key)
 		}
 	}
-	return served
+	return served, nil
 }

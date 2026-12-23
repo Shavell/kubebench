@@ -2650,9 +2650,20 @@ namespace, and `exec` is true when it is allowed in any of them, listed
 in `execNamespaces` (empty = cluster-wide). Helm likewise: listing the
 release Secrets in all namespaces, else `list secrets` per namespace
 (`helmNamespaces`); the Helm plugin's Detect accepts a credential with
-`helmNamespaces`. CRDs stay a cluster-wide capability. The probe is
-bounded (one namespace list, at most 2 × 21 reviews) and runs once per
-runtime.
+`helmNamespaces`. CRDs stay a cluster-wide capability. One run of the
+probe is bounded (one namespace list, at most 2 × 21 reviews, 20 s).
+Only an answer is a refusal: a `403`, or a review that says no (a
+cluster that does not serve CRDs has none). A check that fails otherwise
+(the network, a `5xx`, a timeout, a `401`) leaves its capability
+unchecked and false for now, and `capabilities.probeIncomplete` true; the
+runtime (or the user's view, §7.20) then probes again in the background,
+after 15 s doubling up to 5 min (less up to a fifth at random), keeping
+for a capability a retry still cannot check what an earlier run found,
+until a run checks everything or the runtime or view is closed.
+`/api/info` reports the current result and, when it is incomplete and
+older than 15 s, has the probe run again at once, so a reload shows a
+recovered cluster's capabilities. A view reads the optional resources
+(§7.15) from the runtime's current result.
 
 **Allowed namespaces** (`clusters.allowed_namespaces`, schema v8): an
 admin setting per cluster (`allowedNamespaces` of `POST`/`PATCH

@@ -5,14 +5,11 @@ package kube
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"net/url"
 	"sync"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
@@ -51,6 +48,11 @@ type Capabilities struct {
 	DefaultNamespace string   `json:"defaultNamespace"`
 	ExecNamespaces   []string `json:"execNamespaces,omitempty"`
 	HelmNamespaces   []string `json:"helmNamespaces,omitempty"`
+
+	// ProbeIncomplete: the probe could not check some capabilities (the
+	// cluster did not answer, or failed): they are false for now, and the
+	// probe is retried (see probeLoop).
+	ProbeIncomplete bool `json:"probeIncomplete,omitempty"`
 }
 
 // Runtime is the connection to one cluster. Its exported fields are set at
@@ -78,9 +80,14 @@ type Runtime struct {
 	identity *Identity          // the impersonated user of a view; nil with the stored credential
 	access   *accessCache       // a view's cached access reviews
 
-	capsMu sync.RWMutex
-	caps   Capabilities
-	probed chan struct{} // closed once the capability probe finished
+	capsMu        sync.RWMutex
+	caps          Capabilities
+	probed        chan struct{} // closed once the first capability probe finished
+	incomplete    []string      // what the last probe could not check (probeKey); guarded by capsMu
+	probedAt      time.Time     // when the last probe finished; guarded by capsMu
+	probeWake     chan struct{} // asks a waiting probe retry to run now (see Reprobe)
+	probeStop     chan struct{} // closed by Close; ends probe retries
+	probeStopOnce sync.Once     // closes probeStop
 
 	rawOnce   sync.Once // builds rawClient for RawGet on first use
 	rawClient *http.Client
@@ -109,6 +116,13 @@ type shared struct {
 	// findProm (one goroutine) uses it.
 	promLogged string
 	closeOnce  sync.Once
+
+	// disc is the discovery client behind the cached one (see
+	// discoveryFor); the probe asks it for the served groups.
+	disc discovery.DiscoveryInterface
+	// probeDelay is the pause before a probe retry after attempt (the
+	// first is 0) left capabilities unchecked; a variable for tests.
+	probeDelay func(attempt int) time.Duration
 
 	// views are the users' impersonating views (§7.20); newClients builds
 	// their clients (a variable for tests).
@@ -154,7 +168,7 @@ func newRuntime(cluster store.Cluster, opts Options) (*Runtime, error) {
 	rt.Sampler.start()
 	go rt.watchProm(rt.stop)
 	go rt.watchCRDs(rt.stop, c.meta)
-	go rt.probeCapabilities()
+	go rt.probeLoop()
 	go rt.detectCloudOnce()
 	return rt, nil
 }
@@ -255,7 +269,9 @@ func (r *Runtime) ProbeForTest() (finish func(Capabilities)) {
 	r.probed = make(chan struct{})
 	return func(caps Capabilities) {
 		r.setCaps(caps)
-		close(r.probed)
+		r.capsMu.Lock()
+		r.markProbedLocked()
+		r.capsMu.Unlock()
 	}
 }
 
@@ -283,20 +299,24 @@ func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interfac
 	dyn dynamic.Interface, meta metadata.Interface, metrics metricsv.Interface) *Runtime {
 	cached := memory.NewMemCacheClient(disc)
 	rt := &Runtime{
-		Cluster: cluster,
-		Config:  config,
-		CS:      cs,
-		Dyn:     dyn,
-		meta:    meta,
-		Metrics: metrics,
-		probed:  make(chan struct{}),
+		Cluster:   cluster,
+		Config:    config,
+		CS:        cs,
+		Dyn:       dyn,
+		meta:      meta,
+		Metrics:   metrics,
+		probed:    make(chan struct{}),
+		probeWake: make(chan struct{}, 1),
+		probeStop: make(chan struct{}),
 		shared: &shared{
-			discovery: cached,
-			mapper:    restmapper.NewDeferredDiscoveryRESTMapper(cached),
-			promDone:  make(chan struct{}),
-			stop:      make(chan struct{}),
-			platform:  cloudState{done: make(chan struct{})},
-			views:     newViewCache(),
+			disc:       disc,
+			probeDelay: probeRetryDelay,
+			discovery:  cached,
+			mapper:     restmapper.NewDeferredDiscoveryRESTMapper(cached),
+			promDone:   make(chan struct{}),
+			stop:       make(chan struct{}),
+			platform:   cloudState{done: make(chan struct{})},
+			views:      newViewCache(),
 		},
 	}
 	rt.owner = rt
@@ -308,8 +328,12 @@ func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interfac
 // Close stops the runtime's background work and ends its live-update
 // subscriptions. It is safe to call more than once; the clients keep
 // working for requests still holding the runtime. Closing a user's view
-// does nothing: the background work belongs to the runtime.
+// only ends its capability probe retries: the other background work
+// belongs to the runtime.
 func (r *Runtime) Close() {
+	if r.probeStop != nil {
+		r.probeStopOnce.Do(func() { close(r.probeStop) })
+	}
 	if r.identity != nil {
 		return
 	}
@@ -337,11 +361,19 @@ func (r *Runtime) PromProblem() error {
 	return r.promErr
 }
 
-// Caps returns the probed capabilities; all false until WaitProbed returns.
+// Caps returns the probed capabilities; all false until WaitProbed
+// returns. A user's view (§7.20) reports the optional resources the
+// runtime currently finds served.
 func (r *Runtime) Caps() Capabilities {
 	r.capsMu.RLock()
-	defer r.capsMu.RUnlock()
-	return r.caps
+	caps := r.caps
+	r.capsMu.RUnlock()
+	if r.identity != nil && r.owner != nil && r.owner != r {
+		owner := r.owner.Caps()
+		caps.OptionalResources = owner.OptionalResources
+		caps.ProbeIncomplete = caps.ProbeIncomplete || owner.ProbeIncomplete
+	}
+	return caps
 }
 
 func (r *Runtime) setCaps(caps Capabilities) {
@@ -350,8 +382,8 @@ func (r *Runtime) setCaps(caps Capabilities) {
 	r.capsMu.Unlock()
 }
 
-// WaitProbed blocks until the capability probe finished, or returns ctx's
-// error when ctx ends first.
+// WaitProbed blocks until the first capability probe finished, or returns
+// ctx's error when ctx ends first.
 func (r *Runtime) WaitProbed(ctx context.Context) error { return wait(ctx, r.probed) }
 
 // WaitPromDiscovered blocks until Prometheus discovery finished, so that
@@ -418,43 +450,4 @@ func cloudAuth(apiConfig *clientcmdapi.Config, contextName, storedCredentials st
 		user = apiConfig.AuthInfos[ctx.AuthInfo]
 	}
 	return cloudauth.Default.Apply(user, creds)
-}
-
-func (r *Runtime) probeCapabilities() {
-	defer close(r.probed)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	caps := Capabilities{}
-
-	crdGVR := schema.GroupVersionResource{
-		Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions",
-	}
-	if _, err := r.Dyn.Resource(crdGVR).List(ctx, metav1.ListOptions{Limit: 1}); err == nil {
-		caps.CRDs = true
-	}
-
-	// Helm needs the release secrets; probing a list in all namespaces
-	// covers both the SDK availability and RBAC. Without it, and for exec,
-	// probeNamespaces checks the cluster's namespaces one by one (§7.16).
-	_, helmErr := r.CS.CoreV1().Secrets("").List(ctx, metav1.ListOptions{
-		LabelSelector: "owner=helm", Limit: 1,
-	})
-	probeNamespaces(ctx, r.CS, &r.Cluster, helmErr == nil, &caps)
-	if r.identity != nil {
-		// A view reports what its user may do; what the cluster serves
-		// is the runtime's finding.
-		log.Printf("[capabilities] cluster=%s user=%s crds=%v helm=%v%v exec=%v%v namespaces=%v",
-			r.Cluster.Name, r.identity.User, caps.CRDs, caps.Helm, caps.HelmNamespaces, caps.Exec, caps.ExecNamespaces,
-			caps.ListNamespaces)
-		if wait(ctx, r.owner.probed) == nil {
-			caps.OptionalResources = r.owner.Caps().OptionalResources
-		}
-		r.setCaps(caps)
-		return
-	}
-	caps.OptionalResources = servedOptional(r.CS.Discovery())
-	r.setCaps(caps)
-	log.Printf("[capabilities] cluster=%s crds=%v helm=%v%v exec=%v%v namespaces=%v optional=%v",
-		r.Cluster.Name, caps.CRDs, caps.Helm, caps.HelmNamespaces, caps.Exec, caps.ExecNamespaces,
-		caps.ListNamespaces, caps.OptionalResources)
 }

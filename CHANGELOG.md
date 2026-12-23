@@ -93,6 +93,12 @@ those commits.
   renewed, no longer stops live updates of a resource type or the tracking of
   CustomResourceDefinitions until the cluster connection is rebuilt; they
   are polled meanwhile and retried with backoff.
+- Clusters: A capability check that fails because the cluster does not answer
+  (network, server error, timeout) no longer turns off the terminal, custom
+  resources, Helm or OpenShift resources until the cluster connection is
+  rebuilt. The check is retried in the background, `/api/info` reports
+  `capabilities.probeIncomplete` meanwhile, and a reload shows the recovered
+  capabilities.
 
 ## [0.12.0] - 2026-12-23
 
