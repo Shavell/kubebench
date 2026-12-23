@@ -974,6 +974,16 @@ interface SettingsSectionContribution { id: string; title: string; component: Co
     area; tabs there stay mounted while inactive.
   - External plugins register only under the id of an enabled external
     plugin whose script is loading, and never as `core`.
+  - Every rendered contribution (sidebar view, tab renderer, panel tab,
+    status bar item, settings section, resource action badge) is wrapped
+    in `PluginBoundary` (`core/plugin/PluginBoundary.tsx`): a render error
+    shows a localized fallback with Retry in that area only (a new tab or
+    view id resets it) and is recorded in `pluginStatusStore.renderErrors`,
+    which Extensions shows as a warning without making the plugin
+    unavailable. `registry.tabRenderer(kind)` returns the renderer with
+    its plugin id. The workbench itself sits in `WorkbenchBoundary`, whose
+    error screen opens Extensions or, for admins, turns off every enabled
+    external plugin (`PUT /api/plugins/{id}`).
   - `CommandContribution.keybinding` (e.g. `"Ctrl+,"`, `"Alt+N"`, `"?"`;
     Ctrl is Cmd on macOS) binds a global shortcut, shown in the palette and
     in the shortcuts list (`?`, Settings); never inside terminals, plain
@@ -1444,7 +1454,11 @@ wizard (search → version → values → dry-run → install; or upload `.tgz`)
 repositories (add/remove/update), uninstall (keep-history option). Tab
 kinds: `helm-releases`, `helm-release-detail` and `helm-upgrade` (props
 `{namespace,name}`; tab ids `helm-release:<ns>/<name>`,
-`helm-upgrade:<ns>/<name>`), `helm-install`, `helm-repos`.
+`helm-upgrade:<ns>/<name>`), `helm-install`, `helm-repos`. Install and
+upgrade tabs are dirty (closing asks) while their inputs differ from what
+they started with: the chart defaults (install), the release's values as
+first loaded, the current chart and no reuse (upgrade); a successful
+install or upgrade closes the tab without asking.
 
 ### 7.5 Argo CD plugin (backend plugin `argocd`, new)
 
@@ -1484,7 +1498,11 @@ UI: applications (grouped by project, sync/health badges), detail
 history + rollback, operation state), sync dialog (prune, dry-run,
 revision, selective resources), refresh/hard refresh, delete (cascade,
 type-to-confirm), projects, ApplicationSets; unavailable state when Argo
-CD is not installed.
+CD is not installed. A real (not dry-run) sync that can delete resources,
+with prune or with `Replace=true` (chosen in the dialog or taken from the
+application's `spec.syncPolicy.syncOptions`), asks through `ConfirmDialog`
+with what it may delete (`<namespace>/<name>` typed on production
+clusters) before it is sent; a plain or dry-run sync is sent at once.
 
 ### 7.6 Storage plugin (backend plugin `storage`, new) — PV/PVC creator
 
@@ -2155,7 +2173,9 @@ the newer version, one with edits keeps them (saving then meets `409`).
   language) with Edit / Preview / Split views, the preview rendered by the
   shared safe renderer (`src/shared/markdown`, moved from
   `core/updates`: no HTML, `http(s)` links only). Unsaved changes mark
-  the tab dirty (closing asks). A save that gets `409` offers "Reload"
+  the tab dirty (closing asks). The inputs are locked while a save runs;
+  text that still changed meanwhile stays unsaved on top of the saved
+  version. A save that gets `409` offers "Reload"
   (discard mine) or "Overwrite". Shared notes show "Visible to every
   user of cluster X". Delete asks through `ConfirmDialog`.
 - Resource action "Notes" on every kind (`kinds: ['*']`) with a count

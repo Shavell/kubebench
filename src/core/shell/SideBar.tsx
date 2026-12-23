@@ -1,3 +1,4 @@
+import { PluginBoundary } from '@/core/plugin/PluginBoundary'
 import { registry } from '@/core/plugin/registry'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
 import { useLayoutStore } from '@/core/store/layoutStore'
@@ -20,7 +21,9 @@ export function SideBar() {
       {/* Uppercased in CSS, which follows <html lang> (Turkish i → İ). */}
       <div className="sidebar__header">{manifestText(activePluginId, view.title)}</div>
       <div className="sidebar__content">
-        <View />
+        <PluginBoundary pluginId={activePluginId} kind="sidebar" contributionId={view.id} resetKey={activePluginId}>
+          <View />
+        </PluginBoundary>
       </div>
       <ResizeHandle
         orientation="vertical"

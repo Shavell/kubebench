@@ -215,6 +215,15 @@ loads each enabled plugin's `entry` (5 s timeout); the script must call
 plugins that failed to load. An external plugin whose id belongs to a
 built-in plugin is never loaded.
 
+Every contribution that renders a component (side bar view, editor tab,
+panel tab, status bar item, settings section) runs inside its own error
+boundary: if it throws while rendering, only its area shows the error with
+Retry (a status bar item becomes a warning marker), the rest of the
+workbench keeps working, and Extensions marks the plugin with "Render
+error" so an admin can turn it off. If the workbench as a whole fails to
+render, a full-page error offers to open Extensions and, for admins, to
+turn off every external plugin.
+
 ### SDK reference
 
 `window.KubeBench` is installed before any plugin script runs. Its types are

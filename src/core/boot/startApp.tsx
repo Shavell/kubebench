@@ -11,6 +11,7 @@ import { takeSignInFailure } from '@/core/session/signInFailure'
 import { ChangePasswordScreen } from '@/core/shell/ChangePasswordScreen'
 import { LoginScreen } from '@/core/shell/LoginScreen'
 import { Shell } from '@/core/shell/Shell'
+import { WorkbenchBoundary } from '@/core/shell/WorkbenchBoundary'
 import { createWorkbenchPlugin } from '@/core/shell/workbenchPlugin'
 import { initNamespace } from '@/core/store/namespaceStart'
 import { createUpdatesPlugin } from '@/core/updates/updatesPlugin'
@@ -74,7 +75,9 @@ export async function startApp(root: Root, options: StartOptions, attempt = 0): 
     await loadExternalPlugins(Object.values(usePluginStatusStore.getState().serverPlugins))
     render(
       <DataContext.Provider value={providers}>
-        <Shell />
+        <WorkbenchBoundary>
+          <Shell />
+        </WorkbenchBoundary>
       </DataContext.Provider>,
     )
   } catch (error) {

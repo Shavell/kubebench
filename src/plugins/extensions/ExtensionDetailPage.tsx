@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePermission } from '@/core/permissions'
-import { describeLoadError, usePluginStatusStore } from '@/core/plugin/pluginStatusStore'
+import { describeContribution, describeLoadError, usePluginStatusStore } from '@/core/plugin/pluginStatusStore'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { Badge } from '@/shared/Badge'
 import { Button } from '@/shared/Button'
@@ -79,7 +79,7 @@ function StatusFacts({ extension }: { extension: Extension }) {
   const { t } = useTranslation(EXTENSIONS_NS)
   const backendId = extension.manifest?.backendPlugin
   const backend = usePluginStatusStore((s) => (backendId ? s.serverPlugins[backendId] : undefined))
-  const { status, server, loadError } = extension
+  const { status, server, loadError, renderError } = extension
 
   return (
     <dl className="ext-detail__facts">
@@ -102,6 +102,17 @@ function StatusFacts({ extension }: { extension: Extension }) {
           </>
         )}
       </dd>
+      {renderError && (
+        <>
+          <dt>{t('detail.renderError')}</dt>
+          <dd className="ext-detail__reason">
+            {t('detail.renderErrorHint', {
+              contribution: describeContribution(renderError.contribution),
+              message: renderError.message,
+            })}
+          </dd>
+        </>
+      )}
       {extension.conflict && (
         <>
           <dt>{t('detail.conflict')}</dt>

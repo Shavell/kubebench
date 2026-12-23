@@ -28,6 +28,10 @@ those commits.
 
 ### Fixed
 
+- Plugins: A plugin view, tab, panel, status bar item or settings section that
+  fails while rendering shows the error in its own area with Retry instead of
+  blanking the whole workbench; Extensions marks the plugin so an
+  administrator can turn it off.
 - Clusters: Removing or switching to a cluster selects it by its ID, so a list
   opened before another administrator renamed clusters can no longer act on a
   different cluster.
@@ -35,6 +39,11 @@ those commits.
   service CA, a renewal timer) are served without a restart; the files are
   checked every 30 seconds, and the log warns from seven days before the
   certificate's expiry.
+- Helm: Closing an install or upgrade tab with edited values asks first.
+- Argo CD: A sync with Prune or `Replace=true` asks for confirmation first, and
+  on production clusters for the application's name.
+- Notes: The editor is locked while a note is saved, and text typed during a
+  save is no longer lost.
 
 ## [0.11.0] - 2026-12-22
 

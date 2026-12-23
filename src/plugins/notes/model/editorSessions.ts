@@ -52,6 +52,11 @@ export function useEditorSession(tabId: string): [EditorSession | undefined, (pa
   return [session, update]
 }
 
+/** The session of tab `tabId` as stored right now, for callbacks that outlive a render. */
+export function currentEditorSession(tabId: string): EditorSession | undefined {
+  return useSessions.getState().sessions[tabId]
+}
+
 export function sameText(a: EditorText, b: EditorText): boolean {
   return a.title === b.title && a.body === b.body && a.tags === b.tags
 }

@@ -155,7 +155,13 @@
     "selectiveHelp": "Varsayılan olarak uygulamanın tüm kaynakları senkronize edilir.",
     "noneSelected": "En az bir kaynak seçin.",
     "started": "{{name}} senkronizasyonu başlatıldı.",
-    "startedDryRun": "{{name}} için deneme senkronizasyonu başlatıldı."
+    "startedDryRun": "{{name}} için deneme senkronizasyonu başlatıldı.",
+    "confirm": {
+      "title": "{{name}} silme işlemleriyle eşitlensin mi?",
+      "message": "Bu eşitleme kümeden kaynak silebilir:",
+      "prune": "{{label}}: kaynakta artık bulunmayan kaynaklar silinir.",
+      "replace": "{{option}}: kaynaklar uygulanmak yerine değiştirilir; silinip yeniden oluşturulabilirler."
+    }
   },
   "refresh": {
     "hint": "Uygulamayı kaynağıyla yeniden karşılaştır",

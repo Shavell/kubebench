@@ -122,3 +122,9 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+/* What a sync with prune or Replace=true can do, in its confirmation. */
+.argocd-confirm-effects {
+  margin: 0;
+  padding-left: 18px;
+}

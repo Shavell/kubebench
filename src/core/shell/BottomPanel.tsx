@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
+import { PluginBoundary } from '@/core/plugin/PluginBoundary'
 import { registry } from '@/core/plugin/registry'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
 import { useLayoutStore } from '@/core/store/layoutStore'
@@ -60,7 +61,13 @@ export function BottomPanel() {
           </button>
         </div>
       </div>
-      <div className="bottom-panel__content">{ActiveComponent && <ActiveComponent />}</div>
+      <div className="bottom-panel__content">
+        {active && ActiveComponent && (
+          <PluginBoundary pluginId={active.pluginId} kind="panel" contributionId={active.id} resetKey={active.id}>
+            <ActiveComponent />
+          </PluginBoundary>
+        )}
+      </div>
     </div>
   )
 }

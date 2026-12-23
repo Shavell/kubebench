@@ -171,3 +171,9 @@
     var(--vscode-statusBarItem-hoverBackground)
   );
 }
+
+/* A plugin item that threw while rendering (PluginBoundary). */
+.status-bar__item--failed {
+  color: var(--vscode-statusBarItem-stagingForeground);
+  background: var(--vscode-statusBarItem-stagingBackground);
+}

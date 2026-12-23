@@ -20,7 +20,8 @@
     "unavailable": "Kullanılamıyor",
     "loadFailed": "Yüklenemedi",
     "core": "Çekirdek",
-    "conflict": "Kimlik çakışması"
+    "conflict": "Kimlik çakışması",
+    "renderFailed": "Çizim hatası"
   },
   "toggle": {
     "enabled": "{{name}} herkes için etkinleştirildi.",
@@ -50,6 +51,8 @@
     "loadedYes": "Evet",
     "loadedNo": "Hayır",
     "loadError": "Yükleme hatası",
+    "renderError": "Çizim hatası",
+    "renderErrorHint": "{{contribution}} bu pencerede bir hatayla durdu: {{message}}. Eklenti etkin kalır; bu tekrarlanırsa kapatın.",
     "conflict": "Çakışma",
     "conflictHint": "Eklenti dizinindeki bir harici eklenti bu kimliği kullanıyor ({{entry}}). Bu eklenti hiçbir zaman yüklenmez: manifestinde ve dizin adında ona kendi kimliğini verin."
   },

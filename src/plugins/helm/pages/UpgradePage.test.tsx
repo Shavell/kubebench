@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { deferred, flush, renderWithApp } from '@/test/render'
@@ -85,5 +85,48 @@ describe('Helm upgrade page', () => {
     await user.click(screen.getByRole('button', { name: 'Dry Run' }))
 
     await vi.waitFor(() => expect(diffTab().getAttribute('aria-selected')).toBe('true'))
+  })
+
+  describe('unsaved changes', () => {
+    const tabState = () => useLayoutStore.getState().tabs.find((t) => t.id === tab.id)
+    const close = () => act(() => useLayoutStore.getState().closeTab(tab.id))
+
+    it('asks before closing a tab whose values were edited', async () => {
+      await atUpgradePage()
+      expect(tabState()?.dirty).toBeFalsy()
+      editValues('replicas: 3\n')
+      expect(tabState()?.dirty).toBe(true)
+      close()
+      expect(useLayoutStore.getState().pendingClose?.tabIds).toEqual([tab.id])
+      expect(tabState()).toBeTruthy()
+    })
+
+    it('counts other inputs as changes and is clean again once everything is undone', async () => {
+      const { user } = await atUpgradePage()
+      await user.click(screen.getByRole('checkbox', { name: /Reuse/ }))
+      expect(tabState()?.dirty).toBe(true)
+      await user.click(screen.getByRole('checkbox', { name: /Reuse/ }))
+      editValues('replicas: 3\n')
+      editValues('replicas: 1\n')
+      expect(tabState()?.dirty).toBe(false)
+      close()
+      expect(useLayoutStore.getState().pendingClose).toBeNull()
+      expect(tabState()).toBeUndefined()
+    })
+
+    it('keeps the changes after a failed upgrade and closes without asking after a successful one', async () => {
+      const { user, upgrade } = await atUpgradePage()
+      editValues('replicas: 3\n')
+      upgrade.mockRejectedValueOnce(new Error('timed out'))
+      await user.click(screen.getByRole('button', { name: 'Upgrade' }))
+      await screen.findByText(/timed out/)
+      expect(tabState()?.dirty).toBe(true)
+
+      upgrade.mockResolvedValueOnce(upgradeResult('done'))
+      await user.click(screen.getByRole('button', { name: 'Upgrade' }))
+      await flush()
+      expect(useLayoutStore.getState().pendingClose).toBeNull()
+      expect(tabState()).toBeUndefined()
+    })
   })
 })

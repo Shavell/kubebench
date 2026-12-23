@@ -155,7 +155,13 @@
     "selectiveHelp": "By default every resource of the application is synced.",
     "noneSelected": "Select at least one resource.",
     "started": "Sync of {{name}} started.",
-    "startedDryRun": "Dry-run sync of {{name}} started."
+    "startedDryRun": "Dry-run sync of {{name}} started.",
+    "confirm": {
+      "title": "Sync {{name}} with deletions?",
+      "message": "This sync can remove resources from the cluster:",
+      "prune": "{{label}}: resources that are no longer in the source are deleted.",
+      "replace": "{{option}}: resources are replaced instead of applied, and may be deleted and created again."
+    }
   },
   "refresh": {
     "hint": "Compare the application with its source again",
