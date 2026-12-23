@@ -108,7 +108,10 @@ function resolve(
   }
   const sources: Source[] = []
   const failures: { id: string; message: string }[] = []
-  for (const pod of matching.slice(0, MAX_PODS)) {
+  // A live stream follows a container once it runs, without a failing log
+  // before that (the mock's never do).
+  const followed = matching.filter((p) => request.previous || !waiting(p))
+  for (const pod of followed.slice(0, MAX_PODS)) {
     const container = request.container || pod.containers[0].name
     const problem = unavailable(pod, container, request.previous)
     if (problem) failures.push({ id: `${pod.name}/${container}`, message: problem })
@@ -117,9 +120,12 @@ function resolve(
   return { sources, failures, matched: matching.length }
 }
 
+/** Whether a pod's containers have not run yet. */
+const waiting = (pod: Pod) => pod.status === 'Pending' || pod.status === 'ContainerCreating'
+
 /** Why the container's log cannot be followed, worded like the Kubernetes API, or null. */
 function unavailable(pod: Pod, container: string, previous?: boolean): string | null {
-  if (pod.status === 'Pending' || pod.status === 'ContainerCreating') {
+  if (waiting(pod)) {
     return `container "${container}" in pod "${pod.name}" is waiting to start: ContainerCreating`
   }
   if (previous && !pod.restarts) {

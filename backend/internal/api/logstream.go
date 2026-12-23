@@ -248,8 +248,11 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 		cancel context.CancelFunc
 	}
 	active := map[string]running{} // followed now, by feedKey
-	seen := map[string]bool{}      // ever followed: a log that ended is not reopened
-	var order []string             // active keys in announcement order
+	// Followed while it matched: a log that ended is not reopened. A
+	// container counts once it ran (see resync); a pod that no longer
+	// matches is forgotten.
+	seen := map[string]bool{}
+	var order []string // active keys in announcement order
 	start := func(f logFeed) {
 		key := f.key()
 		fctx, fcancel := context.WithCancel(ctx)
@@ -279,6 +282,12 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 		return sse.event("pods", string(data)) == nil && sse.flush() == nil
 	}
 	for _, f := range feeds {
+		// A live selector stream leaves a container that has not run yet
+		// to resync, which starts it once it runs: opened now, its log
+		// would fail and never be retried.
+		if follow != nil && !f.source.Started {
+			continue
+		}
 		if len(active) < maxStreamPods {
 			start(f)
 		}
@@ -308,6 +317,11 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 			if _, ok := now[key]; !ok {
 				drop(key)
 				changed = true
+			}
+		}
+		for key := range seen {
+			if _, ok := now[key]; !ok {
+				delete(seen, key)
 			}
 		}
 		for _, f := range found {

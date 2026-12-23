@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { ApiError } from '@/data/apiClient'
 import { useProviders } from '@/data/DataContext'
 import type { LogStream, LogStreamRequest } from '@/data/streams'
+import { appendEntries, EMPTY_LOG_BUFFER, emptyPending, pushPending, takePending } from './logBuffer'
 import { parseLine, timestampKey, timestampMillis, type LogEntry } from './logLine'
 
-/** Lines a view keeps; older ones are dropped (ring buffer). */
-export const MAX_LOG_LINES = 10_000
 /** Waits before the 1st, 2nd, … reconnect after a broken stream. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000]
 /** Extra seconds asked for when resuming, against clock skew; the overlap is dropped. */
@@ -40,19 +39,22 @@ export interface LogStreamState {
 const retryable = (error: ApiError) => error.status === 0 || error.status >= 500
 
 /**
- * Follows a log stream into a ring buffer of MAX_LOG_LINES entries. Lines
- * are batched per animation frame. A broken stream reconnects with
+ * Follows a log stream into a buffer of at most LOG_LIMITS (lines and
+ * characters; the oldest entries are dropped). Lines are batched per
+ * animation frame. A broken stream reconnects with
  * backoff and resumes after its last line: the stream always carries
  * timestamps, so the resumed request asks for the seconds since then and
  * drops the lines it had already shown.
  */
 export function useLogStream(params: LogStreamParams): LogStreamState {
   const providers = useProviders()
-  const [entries, setEntries] = useState<LogEntry[]>([])
+  const [buffer, setBuffer] = useState(EMPTY_LOG_BUFFER)
   const [status, setStatus] = useState<LogStreamStatus>({ state: 'connecting' })
   const [sources, setSources] = useState<{ containers: string[]; matched: number }>({ containers: [], matched: 0 })
   const [generation, setGeneration] = useState(0)
   const seq = useRef(0)
+  // Empties the lines of the open stream that wait for the next frame.
+  const dropPending = useRef<() => void>(() => {})
   const key = JSON.stringify(params)
 
   // A new stream (other params, a reconnect or other providers) starts from
@@ -60,7 +62,7 @@ export function useLogStream(params: LogStreamParams): LogStreamState {
   const [streamOf, setStreamOf] = useState({ providers, key, generation })
   if (streamOf.providers !== providers || streamOf.key !== key || streamOf.generation !== generation) {
     setStreamOf({ providers, key, generation })
-    setEntries([])
+    setBuffer(EMPTY_LOG_BUFFER)
     setSources({ containers: [], matched: 0 })
     setStatus({ state: 'connecting' })
   }
@@ -76,22 +78,18 @@ export function useLogStream(params: LogStreamParams): LogStreamState {
     let stream: LogStream | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
     let attempt = 0
-    let pending: LogEntry[] = []
+    // Hidden tabs get no animation frames: the backlog keeps to the limits too.
+    const pending = emptyPending()
+    dropPending.current = () => void takePending(pending)
     let frame = 0
 
     const flush = () => {
       frame = 0
-      const batch = pending
-      pending = []
-      setEntries((current) => {
-        const next = current.concat(batch)
-        return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next
-      })
+      const batch = takePending(pending)
+      setBuffer((current) => appendEntries(current, batch))
     }
     const push = (entry: Omit<LogEntry, 'seq'>) => {
-      pending.push({ ...entry, seq: ++seq.current })
-      // Hidden tabs get no animation frames: keep the backlog bounded too.
-      if (pending.length > MAX_LOG_LINES) pending = pending.slice(pending.length - MAX_LOG_LINES)
+      pushPending(pending, { ...entry, seq: ++seq.current })
       frame ||= requestAnimationFrame(flush)
     }
 
@@ -157,11 +155,14 @@ export function useLogStream(params: LogStreamParams): LogStreamState {
   }, [providers, key, generation])
 
   return {
-    entries,
+    entries: buffer.entries,
     status,
     containers: sources.containers,
     matched: sources.matched,
-    clear: () => setEntries([]),
+    clear: () => {
+      dropPending.current()
+      setBuffer(EMPTY_LOG_BUFFER)
+    },
     reconnect: () => setGeneration((n) => n + 1),
   }
 }
