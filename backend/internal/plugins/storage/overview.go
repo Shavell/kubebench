@@ -149,7 +149,7 @@ func overview(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	snapshots, err := snapshotsServed(rt)
+	snapshots, err := snapshotsServed(ctx, rt)
 	if err != nil {
 		plugin.WriteK8sError(w, err)
 		return
@@ -395,8 +395,8 @@ func modeNames(modes []corev1.PersistentVolumeAccessMode) []string {
 }
 
 // snapshotsServed reports whether the cluster serves VolumeSnapshots.
-func snapshotsServed(rt *kube.Runtime) (bool, error) {
-	_, _, err := rt.ResolveResource(snapshotGroup, "volumesnapshots")
+func snapshotsServed(ctx context.Context, rt *kube.Runtime) (bool, error) {
+	_, _, err := rt.ResolveResource(ctx, snapshotGroup, "volumesnapshots")
 	if meta.IsNoMatchError(err) {
 		return false, nil
 	}

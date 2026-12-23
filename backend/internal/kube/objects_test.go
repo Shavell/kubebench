@@ -14,16 +14,16 @@ import (
 
 func TestResolveObject(t *testing.T) {
 	rt, _ := editingRuntime(t)
-	obj, err := rt.ResolveObject("apps/v1", "Deployment", "shop", "web")
+	obj, err := rt.ResolveObject(context.Background(), "apps/v1", "Deployment", "shop", "web")
 	if err != nil || obj.Resource.Resource != "deployments" || !obj.Namespaced || obj.Target() != "deployment/shop/web" {
 		t.Fatalf("Deployment: %+v %v", obj, err)
 	}
-	obj, err = rt.ResolveObject("rbac.authorization.k8s.io/v1", "ClusterRole", "shop", "view")
+	obj, err = rt.ResolveObject(context.Background(), "rbac.authorization.k8s.io/v1", "ClusterRole", "shop", "view")
 	if err != nil || obj.Namespace != "" || obj.Target() != "clusterrole/view" {
 		t.Fatalf("a cluster-scoped kind ignores the namespace: %+v %v", obj, err)
 	}
 	var re *RequestError
-	if _, err := rt.ResolveObject("v1", "ConfigMap", "", "app"); !errors.As(err, &re) {
+	if _, err := rt.ResolveObject(context.Background(), "v1", "ConfigMap", "", "app"); !errors.As(err, &re) {
 		t.Fatalf("a namespaced kind without a namespace: %v", err)
 	}
 }

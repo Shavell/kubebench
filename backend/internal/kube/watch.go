@@ -1,6 +1,8 @@
 package kube
 
 import (
+	"context"
+
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -22,9 +24,9 @@ func (r *Runtime) SetWatchForTest(h *watch.Hub) {
 
 // resolveTopic maps a live-update topic ("pods", "deployments.apps") to
 // the resource at the cluster's preferred version.
-func (r *Runtime) resolveTopic(topic string) (schema.GroupVersionResource, error) {
+func (r *Runtime) resolveTopic(ctx context.Context, topic string) (schema.GroupVersionResource, error) {
 	resource, group := watch.SplitTopic(topic)
-	gvr, _, err := r.ResolveResource(group, resource)
+	gvr, _, err := r.ResolveResource(ctx, group, resource)
 	if meta.IsNoMatchError(err) {
 		return gvr, &watch.NotServedError{Topic: topic}
 	}

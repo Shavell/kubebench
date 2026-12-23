@@ -1,7 +1,10 @@
 package kube
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"testing"
@@ -13,6 +16,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	metafake "k8s.io/client-go/metadata/fake"
 	k8stesting "k8s.io/client-go/testing"
+
+	"kubebench/internal/store"
 )
 
 func fakeCRDMeta(objects ...runtime.Object) *metafake.FakeMetadataClient {
@@ -40,14 +45,14 @@ func TestCRDChangeInvalidatesDiscovery(t *testing.T) {
 		}
 	}
 	disc.Resources = append(disc.Resources, widgets("v2"), widgets("v1"))
-	if gvr, _, err := rt.ResolveResource("example.com", "widgets"); err != nil || gvr.Version != "v2" {
+	if gvr, _, err := rt.ResolveResource(context.Background(), "example.com", "widgets"); err != nil || gvr.Version != "v2" {
 		t.Fatalf("before: %v, %v", gvr, err)
 	}
 	// v2 is removed; the cached discovery still has it.
 	disc.Resources = slices.DeleteFunc(disc.Resources, func(l *metav1.APIResourceList) bool {
 		return l.GroupVersion == "example.com/v2"
 	})
-	if gvr, _, _ := rt.ResolveResource("example.com", "widgets"); gvr.Version != "v2" {
+	if gvr, _, _ := rt.ResolveResource(context.Background(), "example.com", "widgets"); gvr.Version != "v2" {
 		t.Fatalf("discovery was refreshed without a CRD change: %v", gvr)
 	}
 
@@ -71,7 +76,7 @@ func TestCRDChangeInvalidatesDiscovery(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(20 * time.Millisecond)
-		if gvr, _, err := rt.ResolveResource("example.com", "widgets"); err == nil && gvr.Version == "v1" {
+		if gvr, _, err := rt.ResolveResource(context.Background(), "example.com", "widgets"); err == nil && gvr.Version == "v1" {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -97,5 +102,59 @@ func TestCRDWatchDeniedStops(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the denied CRD watch kept running")
+	}
+}
+
+// An API server (or a proxy before it) that never answers discovery holds
+// up resource lookups for a bounded time only, concurrent ones included,
+// and not the watch hub's resolution of a topic either.
+func TestDiscoveryHangIsBounded(t *testing.T) {
+	defer func(d time.Duration) { discoveryTimeout = d }(discoveryTimeout)
+	discoveryTimeout = 50 * time.Millisecond
+	release := make(chan struct{})
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kind":"APIVersions","versions":["v1"],"serverAddressByClientCIDRs":[]}`))
+		case "/apis":
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+	defer close(release)
+	kubeconfig := "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: " + api.URL +
+		"\ncontexts:\n- name: c\n  context:\n    cluster: c\n    user: u\ncurrent-context: c\nusers:\n- name: u\n  user:\n    token: t\n"
+	rt, err := newRuntime(store.Cluster{ID: 1, Name: "hung", Source: store.SourceKubeconfig, Kubeconfig: kubeconfig}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+
+	errs := make(chan error, 3)
+	for range 2 {
+		go func() {
+			_, _, err := rt.ResolveResource(context.Background(), "apps", "deployments")
+			errs <- err
+		}()
+	}
+	go func() {
+		_, err := rt.resolveTopic(context.Background(), "deployments.apps")
+		errs <- err
+	}()
+	for range 3 {
+		select {
+		case err := <-errs:
+			if err == nil {
+				t.Fatal("a lookup succeeded without discovery")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a lookup waited for discovery without bound")
+		}
 	}
 }

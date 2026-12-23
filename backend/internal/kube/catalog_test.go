@@ -114,7 +114,7 @@ func TestCatalogResource(t *testing.T) {
 	})
 	t.Run("a version served after discovery was cached", func(t *testing.T) {
 		rt, cs, _ := servingRuntime(kubetest.Kinds)
-		if _, _, err := rt.ResolveKind("v1", "ConfigMap"); err != nil { // caches discovery
+		if _, _, err := rt.ResolveKind(context.Background(), "v1", "ConfigMap"); err != nil { // caches discovery
 			t.Fatal(err)
 		}
 		cs.Fake.Resources = kubetest.Resources(append(slices.Clone(kubetest.Kinds), claimsAt("v1beta2")))

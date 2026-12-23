@@ -86,6 +86,9 @@ those commits.
 - Plugins: An external plugin whose script takes longer than 5 seconds to
   load (e.g. over a slow connection) may still register until 60 seconds
   have passed, instead of being refused and reported as timed out.
+- Clusters: An API server or proxy that does not answer discovery no longer
+  holds up that cluster's requests, live updates and counts indefinitely;
+  discovery requests time out after 30 seconds.
 
 ## [0.12.0] - 2026-12-23
 

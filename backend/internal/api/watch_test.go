@@ -41,7 +41,7 @@ func watchEnv(t *testing.T) (*testEnv, *metafake.FakeMetadataClient, *httptest.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt.SetWatchForTest(watch.NewHub(meta, nil, func(topic string) (schema.GroupVersionResource, error) {
+	rt.SetWatchForTest(watch.NewHub(meta, nil, func(_ context.Context, topic string) (schema.GroupVersionResource, error) {
 		if topic == "pods" {
 			return watchPodsGVR, nil
 		}

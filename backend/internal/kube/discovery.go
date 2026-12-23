@@ -27,8 +27,10 @@ func (r *Runtime) Discovery() discovery.CachedDiscoveryInterface { return r.disc
 func (r *Runtime) Mapper() meta.ResettableRESTMapper { return r.mapper }
 
 // ResolveKind maps an apiVersion ("apps/v1", or "" for the core group's
-// preferred version) and kind to its resource and scope.
-func (r *Runtime) ResolveKind(apiVersion, kind string) (schema.GroupVersionResource, bool, error) {
+// preferred version) and kind to its resource and scope. Discovery, when
+// the mapper needs it, ends with ctx; waiting for another caller's
+// discovery does not, but that is bounded by discoveryTimeout.
+func (r *Runtime) ResolveKind(ctx context.Context, apiVersion, kind string) (schema.GroupVersionResource, bool, error) {
 	gv, err := schema.ParseGroupVersion(apiVersion)
 	if err != nil {
 		return schema.GroupVersionResource{}, false, apierrors.NewBadRequest(err.Error())
@@ -39,7 +41,7 @@ func (r *Runtime) ResolveKind(apiVersion, kind string) (schema.GroupVersionResou
 	}
 	var mapping *meta.RESTMapping
 	err = r.retryOnNoMatch(func() (err error) {
-		mapping, err = r.mapper.RESTMapping(gv.WithKind(kind).GroupKind(), versions...)
+		mapping, err = r.mapper.RESTMappingWithContext(ctx, gv.WithKind(kind).GroupKind(), versions...)
 		return err
 	})
 	if err != nil {
@@ -49,21 +51,21 @@ func (r *Runtime) ResolveKind(apiVersion, kind string) (schema.GroupVersionResou
 }
 
 // ResolveResource maps a group and resource ("apps", "deployments") to the
-// preferred version and the resource's scope.
-func (r *Runtime) ResolveResource(group, resource string) (schema.GroupVersionResource, bool, error) {
+// preferred version and the resource's scope, as ResolveKind does.
+func (r *Runtime) ResolveResource(ctx context.Context, group, resource string) (schema.GroupVersionResource, bool, error) {
 	var gvr schema.GroupVersionResource
 	var mapping *meta.RESTMapping
 	err := r.retryOnNoMatch(func() error {
 		var err error
-		gvr, err = r.mapper.ResourceFor(schema.GroupVersionResource{Group: group, Resource: resource})
+		gvr, err = r.mapper.ResourceForWithContext(ctx, schema.GroupVersionResource{Group: group, Resource: resource})
 		if err != nil {
 			return err
 		}
-		gvk, err := r.mapper.KindFor(gvr)
+		gvk, err := r.mapper.KindForWithContext(ctx, gvr)
 		if err != nil {
 			return err
 		}
-		mapping, err = r.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+		mapping, err = r.mapper.RESTMappingWithContext(ctx, gvk.GroupKind(), gvk.Version)
 		return err
 	})
 	if err != nil {

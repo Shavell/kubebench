@@ -41,8 +41,8 @@ type Snapshot struct {
 }
 
 // snapshotResource resolves the VolumeSnapshot resource, or errNoSnapshots.
-func snapshotResource(rt *kube.Runtime) (schema.GroupVersionResource, error) {
-	gvr, _, err := rt.ResolveResource(snapshotGroup, "volumesnapshots")
+func snapshotResource(ctx context.Context, rt *kube.Runtime) (schema.GroupVersionResource, error) {
+	gvr, _, err := rt.ResolveResource(ctx, snapshotGroup, "volumesnapshots")
 	if meta.IsNoMatchError(err) {
 		return gvr, errNoSnapshots
 	}
@@ -59,7 +59,7 @@ func listSnapshots(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 			return
 		}
 	}
-	gvr, err := snapshotResource(c.Runtime)
+	gvr, err := snapshotResource(r.Context(), c.Runtime)
 	if errors.Is(err, errNoSnapshots) {
 		plugin.WriteError(w, http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable, err)
 		return
@@ -89,7 +89,7 @@ func listSnapshots(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 // getSnapshot reads one snapshot a claim is to be restored from; a missing
 // CRD or snapshot is the request's fault.
 func getSnapshot(ctx context.Context, rt *kube.Runtime, ns, name string) (Snapshot, error) {
-	gvr, err := snapshotResource(rt)
+	gvr, err := snapshotResource(ctx, rt)
 	if errors.Is(err, errNoSnapshots) {
 		return Snapshot{}, invalidField("dataSource.kind", reasonNoSnapshots, nil)
 	}

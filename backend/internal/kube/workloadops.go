@@ -67,7 +67,7 @@ func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace
 	if replicas < 0 {
 		return opError(OpInvalid, reasonReplicasNegative, nil)
 	}
-	resource, namespaced, err := r.scaleResource(apiVersion, kind)
+	resource, namespaced, err := r.scaleResource(ctx, apiVersion, kind)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (r *Runtime) ScaleWorkload(ctx context.Context, apiVersion, kind, namespace
 
 // scaleResource is the resource ScaleWorkload scales kind through, and
 // whether it is namespaced.
-func (r *Runtime) scaleResource(apiVersion, kind string) (schema.GroupVersionResource, bool, error) {
+func (r *Runtime) scaleResource(ctx context.Context, apiVersion, kind string) (schema.GroupVersionResource, bool, error) {
 	if apiVersion == "" {
 		resource, ok := scalableKinds[kind]
 		if !ok {
@@ -110,7 +110,7 @@ func (r *Runtime) scaleResource(apiVersion, kind string) (schema.GroupVersionRes
 		}
 		return resource, true, nil
 	}
-	resource, namespaced, err := r.ResolveKind(apiVersion, kind)
+	resource, namespaced, err := r.ResolveKind(ctx, apiVersion, kind)
 	if err != nil {
 		return resource, false, err
 	}

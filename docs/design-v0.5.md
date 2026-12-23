@@ -866,8 +866,8 @@ func WriteK8sError(w http.ResponseWriter, err error) // maps apierrors → statu
   per-cluster data should prefix keys with `cluster/<clusterID>/`.
 - `kube.Runtime` exposes (foundation): `CS`, `Dyn`, `Metrics`, `Config`,
   `Discovery()`, `Mapper()` (cached deferred discovery RESTMapper),
-  `ResolveKind(apiVersion, kind) (gvr, namespaced, error)`,
-  `ResolveResource(group, resource)`, `Cluster` (store.Cluster incl. ID),
+  `ResolveKind(ctx, apiVersion, kind) (gvr, namespaced, error)`,
+  `ResolveResource(ctx, group, resource)`, `Cluster` (store.Cluster incl. ID),
   `Caps()` and `WaitProbed(ctx)` (the capability probe), `RawGet` (the
   §4.5 passthrough). The runtime watches CustomResourceDefinitions
   (metadata only) and resets the mapper on every add, change or delete
@@ -875,7 +875,11 @@ func WriteK8sError(w http.ResponseWriter, err error) // maps apierrors → statu
   version is not served from the cache. `ResolveKind`/`ResolveResource`
   also reset the mapper and retry once on a no-match error (e.g. a CRD
   installed while the runtime could not watch CRDs), at most once per 10 s
-  per runtime, so plugins should prefer them over `Mapper()`.
+  per runtime, so plugins should prefer them over `Mapper()`. Discovery
+  has its own HTTP client whose requests time out after 30 s (the other
+  clients carry watches and streams and have none), so an API server or
+  proxy that never answers discovery holds up the mapper's lookups for a
+  bounded time; a lookup's own discovery also ends with its `ctx`.
   `kube.NewRuntimeForTest(cluster, cs, dyn)` builds one around fake clients
   without background work.
 - `WriteK8sError` reports a Kubernetes `401` as `502` (§3.3); a no-match

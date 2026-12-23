@@ -28,7 +28,7 @@ func TestDeleteObjectPropagation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rt, dyn := editingRuntime(t, kubetest.Object("apps/v1", "Deployment", "shop", "web", nil))
-			obj, err := rt.ResolveObject("apps/v1", "Deployment", "shop", "web")
+			obj, err := rt.ResolveObject(context.Background(), "apps/v1", "Deployment", "shop", "web")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -59,7 +59,7 @@ func TestPatchMetadata(t *testing.T) {
 	existing.SetLabels(map[string]string{"app": "shop", "tier": "web"})
 	existing.SetAnnotations(map[string]string{"note": "old", "owner": "team-a"})
 	rt, dyn := editingRuntime(t, existing)
-	obj, err := rt.ResolveObject("v1", "ConfigMap", "shop", "app")
+	obj, err := rt.ResolveObject(context.Background(), "v1", "ConfigMap", "shop", "app")
 	if err != nil {
 		t.Fatal(err)
 	}

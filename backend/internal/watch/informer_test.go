@@ -24,7 +24,7 @@ func TestInformersWatchMetadataOnly(t *testing.T) {
 		t.Errorf("whole objects requested: %s %s", a.GetVerb(), a.GetResource().Resource)
 		return false, nil, nil
 	})
-	resolve := func(topic string) (schema.GroupVersionResource, error) {
+	resolve := func(_ context.Context, topic string) (schema.GroupVersionResource, error) {
 		if topic == "secrets" {
 			return secretsGVR, nil
 		}

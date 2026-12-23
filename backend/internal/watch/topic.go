@@ -9,6 +9,7 @@
 package watch
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"strings"
@@ -76,7 +77,8 @@ var (
 // cluster prefers. Its error is shown to users as the reason the topic is
 // polled, so it should read as one. A *NotServedError is final; the hub
 // resolves the topic again after any other error (e.g. discovery failed).
-type Resolver func(topic string) (schema.GroupVersionResource, error)
+// It gives up when ctx ends.
+type Resolver func(ctx context.Context, topic string) (schema.GroupVersionResource, error)
 
 // NotServedError is the Resolver error for a topic whose resource the
 // cluster does not serve.

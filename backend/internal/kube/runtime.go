@@ -144,7 +144,11 @@ func newRuntime(cluster store.Cluster, opts Options) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	rt := assemble(cluster, config, c.cs, c.dyn, c.meta, c.metrics)
+	disc, err := discoveryFor(config)
+	if err != nil {
+		return nil, err
+	}
+	rt := assemble(cluster, config, c.cs, disc, c.dyn, c.meta, c.metrics)
 	rt.opts = opts
 	rt.newClients = clientsFor
 	rt.Sampler.start()
@@ -186,6 +190,26 @@ func clientsFor(config *rest.Config) (*clients, error) {
 	return c, nil
 }
 
+// discoveryTimeout bounds each discovery request. The RESTMapper holds
+// its lock while it discovers, so an API server (or a proxy in front of
+// it) that never answers would otherwise hold up every lookup of the
+// cluster: requests, watch topics and counts alike. A variable for tests.
+var discoveryTimeout = 30 * time.Second
+
+// discoveryFor builds the discovery client behind the RESTMapper: unlike
+// the other clients, which serve long-running requests (watches, log
+// streams), its requests time out after discoveryTimeout. It has its own
+// HTTP client, which does not follow redirects either (see httpClientFor).
+func discoveryFor(config *rest.Config) (discovery.DiscoveryInterface, error) {
+	timed := rest.CopyConfig(config)
+	timed.Timeout = discoveryTimeout
+	httpClient, err := httpClientFor(timed)
+	if err != nil {
+		return nil, err
+	}
+	return discovery.NewDiscoveryClientForConfigAndClient(timed, httpClient)
+}
+
 // NewRuntimeForTest builds a Runtime around injected (usually fake)
 // clients. It starts no background work: the capability probe counts as
 // finished with no capabilities, Prometheus discovery as finished without
@@ -196,7 +220,7 @@ func clientsFor(config *rest.Config) (*clients, error) {
 // Config before using the runtime.
 func NewRuntimeForTest(cluster store.Cluster, cs kubernetes.Interface, dyn dynamic.Interface) *Runtime {
 	config := &rest.Config{Host: "https://kubebench.invalid"}
-	rt := assemble(cluster, config, cs, dyn, metadata.NewForConfigOrDie(config), nil)
+	rt := assemble(cluster, config, cs, cs.Discovery(), dyn, metadata.NewForConfigOrDie(config), nil)
 	close(rt.probed)
 	rt.promOnce.Do(func() { close(rt.promDone) })
 	rt.Sampler.status = reason.New(reasonMetricsMissing, nil)
@@ -255,9 +279,9 @@ func (r *Runtime) SampleForTest(ctx context.Context, now time.Time) {
 	r.Sampler.record(sm, err)
 }
 
-func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interface,
+func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interface, disc discovery.DiscoveryInterface,
 	dyn dynamic.Interface, meta metadata.Interface, metrics metricsv.Interface) *Runtime {
-	cached := memory.NewMemCacheClient(cs.Discovery())
+	cached := memory.NewMemCacheClient(disc)
 	rt := &Runtime{
 		Cluster: cluster,
 		Config:  config,

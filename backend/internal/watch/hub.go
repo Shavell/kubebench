@@ -2,6 +2,7 @@ package watch
 
 import (
 	"cmp"
+	"context"
 	"log"
 	"slices"
 	"strings"
@@ -116,10 +117,10 @@ func NewHub(meta metadata.Interface, dyn dynamic.Interface, resolve Resolver, op
 // resolved, or that would exceed MaxInformers or MaxOwnerTypes, is polled
 // with the reason. A topic whose resolution failed for another reason
 // than NotServedError is resolved again every Options.Retry until it
-// succeeds, and then gets a new status.
-func (h *Hub) Subscribe(owner int64, topics []string) (*Subscription, error) {
+// succeeds, and then gets a new status. Resolving ends with ctx.
+func (h *Hub) Subscribe(ctx context.Context, owner int64, topics []string) (*Subscription, error) {
 	// Resolving may ask the cluster (discovery), so not under h.mu.
-	resolved, failed := h.resolveAll(topics)
+	resolved, failed := h.resolveAll(ctx, topics)
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -151,11 +152,11 @@ func (h *Hub) Subscribe(owner int64, topics []string) (*Subscription, error) {
 }
 
 // resolveAll resolves topics; h.mu is not held.
-func (h *Hub) resolveAll(topics []string) (map[string]schema.GroupVersionResource, map[string]error) {
+func (h *Hub) resolveAll(ctx context.Context, topics []string) (map[string]schema.GroupVersionResource, map[string]error) {
 	resolved := make(map[string]schema.GroupVersionResource, len(topics))
 	failed := map[string]error{}
 	for _, t := range topics {
-		if gvr, err := h.resolve(t); err != nil {
+		if gvr, err := h.resolve(ctx, t); err != nil {
 			failed[t] = err
 		} else {
 			resolved[t] = gvr
@@ -168,6 +169,16 @@ func (h *Hub) resolveAll(topics []string) (map[string]schema.GroupVersionResourc
 // Options.Retry until they resolve, fail for good or sub ends. reasons
 // holds each topic's last reported reason.
 func (h *Hub) retryResolve(sub *Subscription, topics []string, reasons map[string]string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-h.done:
+		case <-sub.gone:
+		case <-ctx.Done():
+		}
+		cancel()
+	}()
 	for len(topics) > 0 {
 		select {
 		case <-h.done:
@@ -176,7 +187,7 @@ func (h *Hub) retryResolve(sub *Subscription, topics []string, reasons map[strin
 			return
 		case <-time.After(h.opts.Retry):
 		}
-		resolved, failed := h.resolveAll(topics)
+		resolved, failed := h.resolveAll(ctx, topics)
 		h.mu.Lock()
 		if _, ok := h.subs[sub]; !ok {
 			h.mu.Unlock()
@@ -327,9 +338,10 @@ func (h *Hub) Stats() (informers []InformerStats, subscribers int) {
 // Count counts the objects of topic's resource in namespace ("" = all;
 // ignored for cluster-scoped resources) from the cache of its informer, when one runs live; ok is false
 // otherwise (no subscriber watches the resource, its informer is starting
-// or polling, or the topic does not resolve), and callers list instead.
-func (h *Hub) Count(topic, namespace string) (n int, ok bool) {
-	gvr, err := h.resolve(topic)
+// or polling, or the topic does not resolve before ctx ends), and callers
+// list instead.
+func (h *Hub) Count(ctx context.Context, topic, namespace string) (n int, ok bool) {
+	gvr, err := h.resolve(ctx, topic)
 	if err != nil {
 		return 0, false
 	}

@@ -64,7 +64,7 @@ func (r *Runtime) Apply(ctx context.Context, objects []*unstructured.Unstructure
 
 func (r *Runtime) applyObject(ctx context.Context, obj *unstructured.Unstructured, opts ApplyOptions) ApplyResult {
 	res := ApplyResult{APIVersion: obj.GetAPIVersion(), Kind: obj.GetKind(), Namespace: obj.GetNamespace(), Name: obj.GetName()}
-	gvr, namespaced, err := r.ResolveKind(res.APIVersion, res.Kind)
+	gvr, namespaced, err := r.ResolveKind(ctx, res.APIVersion, res.Kind)
 	if err != nil {
 		res.Err = err
 		return res

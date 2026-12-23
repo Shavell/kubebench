@@ -207,7 +207,7 @@ func TestScaleWorkload(t *testing.T) {
 	})
 	t.Run("a scale subresource enabled after discovery was cached", func(t *testing.T) {
 		rt, cs, dyn := scaleCluster()
-		if _, _, err := rt.ResolveKind("argoproj.io/v1alpha1", "Widget"); err != nil { // caches discovery
+		if _, _, err := rt.ResolveKind(context.Background(), "argoproj.io/v1alpha1", "Widget"); err != nil { // caches discovery
 			t.Fatal(err)
 		}
 		// New discovery documents: the cached ones are the fake's own.

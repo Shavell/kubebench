@@ -243,7 +243,7 @@ func TestEditVirtualMachineKeepsCloudInit(t *testing.T) {
 	rt := kubeVirtRuntime(t)
 	ctx := context.Background()
 	ref := ObjectRef{APIVersion: "kubevirt.io/v1", Kind: "VirtualMachine", Namespace: "vms", Name: "fedora"}
-	vm, err := rt.ResolveObject(ref.APIVersion, ref.Kind, ref.Namespace, ref.Name)
+	vm, err := rt.ResolveObject(context.Background(), ref.APIVersion, ref.Kind, ref.Namespace, ref.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
