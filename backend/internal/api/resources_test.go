@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8stesting "k8s.io/client-go/testing"
@@ -162,6 +163,55 @@ func TestPodList(t *testing.T) {
 		expect(t, rec, http.StatusOK, "")
 		if got, want := rec.Body.String(), `[{"name":"agent","namespace":"default","status":"","readyContainers":0,"totalContainers":0,"restarts":0,"age":"—","node":"worker-1","podIP":"","labels":{},"containers":[]}]`+"\n"; got != want {
 			t.Fatalf("body = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("200: the pods a label selector matches", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		e.add(
+			&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "coredns-1", Namespace: "kube-system", Labels: map[string]string{"k8s-app": "kube-dns"}}},
+			&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "proxy-1", Namespace: "kube-system", Labels: map[string]string{"k8s-app": "kube-proxy"}}},
+		)
+
+		rec := e.do(http.MethodGet, "/api/pods?ns=kube-system&labelSelector=k8s-app%3Dkube-dns", "bob", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		pods := decode[[]map[string]any](t, rec)
+		if len(pods) != 1 || pods[0]["name"] != "coredns-1" {
+			t.Fatalf("pods = %v, want coredns-1 only", pods)
+		}
+	})
+}
+
+func TestListFilterParameters(t *testing.T) {
+	for _, path := range []string{"/api/pods", "/api/deployments", "/api/services", "/api/nodes"} {
+		t.Run("400: an invalid labelSelector on "+path, func(t *testing.T) {
+			e := newTestEnv(t, nil)
+
+			rec := e.do(http.MethodGet, path+"?labelSelector=app%20in%20(", "bob", nil)
+
+			expect(t, rec, http.StatusBadRequest, plugin.CodeBadRequest)
+			if body := decode[plugin.ErrorBody](t, rec); body.Reason != reason.FieldInvalid.String() || body.Params["field"] != "labelSelector" {
+				t.Fatalf("body = %+v", body)
+			}
+			if a := e.cs.Actions(); len(a) != 0 {
+				t.Fatalf("the cluster was asked: %v", a)
+			}
+		})
+	}
+
+	t.Run("200: a Deployment carries its selector", func(t *testing.T) {
+		e := newTestEnv(t, nil)
+		e.add(&appsv1.Deployment{
+			ObjectMeta: metav1.ObjectMeta{Name: "coredns", Namespace: "kube-system"},
+			Spec:       appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}}},
+		})
+
+		rec := e.do(http.MethodGet, "/api/deployments?ns=kube-system&name=coredns", "bob", nil)
+
+		expect(t, rec, http.StatusOK, "")
+		if got := decode[[]map[string]any](t, rec); len(got) != 1 || got[0]["selector"] != "k8s-app=kube-dns" {
+			t.Fatalf("deployments = %v", got)
 		}
 	})
 }

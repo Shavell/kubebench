@@ -691,8 +691,19 @@ is gone or the page started without one. Neither action replays a mutation.
   metadata-only list (which stops after the first page when the cluster
   reports `remainingItemCount`). The explorer's badges use it
   (`cluster.countResource`) instead of listing every Pod, Deployment,
-  Service, Node and Namespace of the cluster, and a detail page reads only
-  the list of its object's kind, in its namespace.
+  Service, Node and Namespace of the cluster.
+- **One object, matching objects**. `/api/pods`, `/api/deployments`,
+  `/api/services` and `/api/nodes` take `name` (a `metadata.name` field
+  selector) and `labelSelector` (validated with the Kubernetes parser,
+  `400 field.invalid`), sent with every page of the watch-cache list; list
+  RBAC applies as for the whole list, and a name that does not exist lists
+  as empty. A detail page (Pod, Deployment, Service, Node) reads only its
+  object, by name in its namespace (`FilteredListOptions.name`), and keeps
+  the live-update topic of its kind in that namespace; so do the container
+  pickers and a Deployment's "Logs (all pods)". The Deployment list item
+  carries `selector`, `spec.selector` in the string syntax; the Deployment
+  detail lists its Pods by it (`labelSelector`), and shows none when it is
+  empty.
 - **Pods of a node**. `GET /api/pods?node=` lists only the Pods scheduled
   to that node (a `spec.nodeName` field selector on every page, answered
   by the watch cache's index), bounded by `limit` like the other lists.

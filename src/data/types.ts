@@ -393,7 +393,13 @@ export interface Deployment {
   upToDate: number
   available: number
   age: string
+  /** spec.selector.matchLabels; the object's own labels when that is empty. */
   labels: Record<string, string>
+  /**
+   * spec.selector (matchLabels and matchExpressions) in the label selector
+   * string syntax: its Pods are the ones this matches. Empty when it has none.
+   */
+  selector: string
   /** Rollouts are paused (kubectl rollout pause); absent = not paused. */
   paused?: boolean
 }
@@ -882,8 +888,16 @@ export interface ListOptions {
   limit?: number
 }
 
+/** The options of the lists of Pods, Deployments, Services and Nodes. */
+export interface FilteredListOptions extends ListOptions {
+  /** Only the object of this name; absent = every name. */
+  name?: string
+  /** Only the objects this label selector (`app=web,tier in (a,b)`) matches; absent = all. */
+  labelSelector?: string
+}
+
 /** The options of a Pod list. */
-export interface PodListOptions extends ListOptions {
+export interface PodListOptions extends FilteredListOptions {
   /** Only the Pods scheduled to this node (`spec.nodeName`); absent = every node. */
   node?: string
 }

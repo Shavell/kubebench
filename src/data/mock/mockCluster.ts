@@ -1,3 +1,4 @@
+import { parseSelector, selectorString } from '../labelSelector'
 import type { ContainerSpec, Deployment, K8sNode, Namespace, Pod, Service } from '../types'
 
 function nodeMeta(name: string, role: string): Pick<K8sNode, 'labels' | 'annotations' | 'taints'> {
@@ -89,6 +90,22 @@ interface PodSeed {
   ip: string
   app: string
   image: string
+  /** The Pod's labels; absent = `app: <app>`. */
+  labels?: Record<string, string>
+}
+
+// Workloads whose selectors are not an `app` label, as CoreDNS's and many
+// Helm charts' are.
+const DNS_LABELS = { 'k8s-app': 'kube-dns' }
+const PROMETHEUS_SERVER_LABELS = {
+  'app.kubernetes.io/name': 'prometheus',
+  'app.kubernetes.io/instance': 'prometheus',
+  'app.kubernetes.io/component': 'server',
+}
+const NODE_EXPORTER_LABELS = {
+  app: 'node-exporter',
+  'app.kubernetes.io/name': 'prometheus-node-exporter',
+  'app.kubernetes.io/instance': 'prometheus',
 }
 
 const podSeeds: PodSeed[] = [
@@ -97,8 +114,8 @@ const podSeeds: PodSeed[] = [
   { name: 'kube-apiserver-kb-control-plane', namespace: 'kube-system', age: '92d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'kube-apiserver', image: 'registry.k8s.io/kube-apiserver:v1.30.2' },
   { name: 'kube-controller-manager-kb-control-plane', namespace: 'kube-system', age: '92d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'kube-controller-manager', image: 'registry.k8s.io/kube-controller-manager:v1.30.2' },
   { name: 'kube-scheduler-kb-control-plane', namespace: 'kube-system', age: '92d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'kube-scheduler', image: 'registry.k8s.io/kube-scheduler:v1.30.2' },
-  { name: 'coredns-7db6d8ff4d-9x2mp', namespace: 'kube-system', age: '92d', node: 'kb-worker-1', ip: '10.244.1.2', app: 'coredns', image: 'registry.k8s.io/coredns/coredns:v1.11.1' },
-  { name: 'coredns-7db6d8ff4d-tk8wz', namespace: 'kube-system', age: '92d', node: 'kb-worker-2', ip: '10.244.2.2', app: 'coredns', image: 'registry.k8s.io/coredns/coredns:v1.11.1' },
+  { name: 'coredns-7db6d8ff4d-9x2mp', namespace: 'kube-system', age: '92d', node: 'kb-worker-1', ip: '10.244.1.2', app: 'coredns', image: 'registry.k8s.io/coredns/coredns:v1.11.1', labels: DNS_LABELS },
+  { name: 'coredns-7db6d8ff4d-tk8wz', namespace: 'kube-system', age: '92d', node: 'kb-worker-2', ip: '10.244.2.2', app: 'coredns', image: 'registry.k8s.io/coredns/coredns:v1.11.1', labels: DNS_LABELS },
   { name: 'kube-proxy-b4mch', namespace: 'kube-system', age: '92d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'kube-proxy', image: 'registry.k8s.io/kube-proxy:v1.30.2' },
   { name: 'kube-proxy-hw9kd', namespace: 'kube-system', age: '92d', node: 'kb-worker-1', ip: '172.18.0.3', app: 'kube-proxy', image: 'registry.k8s.io/kube-proxy:v1.30.2' },
   { name: 'kube-proxy-s2n7f', namespace: 'kube-system', age: '61d', node: 'kb-worker-2', ip: '172.18.0.4', app: 'kube-proxy', image: 'registry.k8s.io/kube-proxy:v1.30.2' },
@@ -107,10 +124,10 @@ const podSeeds: PodSeed[] = [
   { name: 'cert-manager-cainjector-7d4868cf69-mlq2b', namespace: 'cert-manager', age: '77d', node: 'kb-worker-2', ip: '10.244.2.8', app: 'cainjector', image: 'quay.io/jetstack/cert-manager-cainjector:v1.14.5' },
   { name: 'cert-manager-webhook-7f9f8648b9-fjp5c', namespace: 'cert-manager', age: '77d', node: 'kb-worker-1', ip: '10.244.1.8', app: 'webhook', image: 'quay.io/jetstack/cert-manager-webhook:v1.14.5' },
   // monitoring
-  { name: 'prometheus-server-6bcb7d6b8f-lv4dk', namespace: 'monitoring', ready: [2, 2], age: '61d', node: 'kb-worker-2', ip: '10.244.2.11', app: 'prometheus', image: 'quay.io/prometheus/prometheus:v2.51.2' },
-  { name: 'prometheus-node-exporter-c8gtq', namespace: 'monitoring', age: '61d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0' },
-  { name: 'prometheus-node-exporter-kkr2t', namespace: 'monitoring', age: '61d', node: 'kb-worker-1', ip: '172.18.0.3', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0' },
-  { name: 'prometheus-node-exporter-vx4tn', namespace: 'monitoring', age: '61d', node: 'kb-worker-2', ip: '172.18.0.4', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0' },
+  { name: 'prometheus-server-6bcb7d6b8f-lv4dk', namespace: 'monitoring', ready: [2, 2], age: '61d', node: 'kb-worker-2', ip: '10.244.2.11', app: 'prometheus', image: 'quay.io/prometheus/prometheus:v2.51.2', labels: { app: 'prometheus', ...PROMETHEUS_SERVER_LABELS } },
+  { name: 'prometheus-node-exporter-c8gtq', namespace: 'monitoring', age: '61d', node: 'kb-control-plane', ip: '172.18.0.2', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0', labels: NODE_EXPORTER_LABELS },
+  { name: 'prometheus-node-exporter-kkr2t', namespace: 'monitoring', age: '61d', node: 'kb-worker-1', ip: '172.18.0.3', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0', labels: NODE_EXPORTER_LABELS },
+  { name: 'prometheus-node-exporter-vx4tn', namespace: 'monitoring', age: '61d', node: 'kb-worker-2', ip: '172.18.0.4', app: 'node-exporter', image: 'quay.io/prometheus/node-exporter:v1.7.0', labels: NODE_EXPORTER_LABELS },
   { name: 'metrics-server-557ff575fb-jq2dn', namespace: 'monitoring', age: '61d', node: 'kb-worker-1', ip: '10.244.1.12', app: 'metrics-server', image: 'registry.k8s.io/metrics-server/metrics-server:v0.7.1' },
   // shop
   { name: 'shop-frontend-745bd7c77b-2fkxx', namespace: 'shop', age: '3d', node: 'kb-worker-1', ip: '10.244.1.21', app: 'shop-frontend', image: 'ghcr.io/acme/shop-frontend:2.4.1' },
@@ -230,7 +247,7 @@ function buildPod(seed: PodSeed): Pod {
     node: seed.node,
     podIP: seed.ip,
     controlledBy: CONTROLLERS[seed.app],
-    labels: { app: seed.app },
+    labels: { ...(seed.labels ?? { app: seed.app }) },
     containers: [containerFor(seed.app, seed.image)],
   }
 }
@@ -239,10 +256,22 @@ export const pods: Pod[] = podSeeds.map(buildPod)
 
 let scaleCounter = 0
 
+/** The Pods of a mock Deployment: those of its namespace its selector matches (none without one). */
+export function deploymentPods(deployment: Deployment): Pod[] {
+  const matches = deployment.selector ? parseSelector(deployment.selector) : null
+  return matches ? pods.filter((p) => p.namespace === deployment.namespace && matches(p.labels)) : []
+}
+
+/** The labels a selector requires to equal a value: what a new Pod of it carries. */
+function selectorLabels(selector: string): Record<string, string> {
+  const pairs = selector.split(',').map((part) => /^([\w./-]+)==?([\w./-]*)$/.exec(part.trim()))
+  return Object.fromEntries(pairs.filter((m) => m !== null).map((m) => [m[1], m[2]]))
+}
+
 /** Visual-only mutation: add or remove pods to match a deployment's scale. */
 export function syncDeploymentPods(deployment: Deployment, replicas: number): void {
-  const app = deployment.labels.app ?? deployment.labels['k8s-app'] ?? deployment.name
-  const owned = pods.filter((p) => p.namespace === deployment.namespace && p.labels.app === app)
+  const app = deployment.labels.app ?? deployment.name
+  const owned = deploymentPods(deployment)
   const template = owned[0]
   for (let i = owned.length; i < replicas; i++) {
     const suffix = ((scaleCounter++ * 2654435761 + 0x9e3779b9) >>> 8).toString(36).slice(0, 5)
@@ -255,6 +284,7 @@ export function syncDeploymentPods(deployment: Deployment, replicas: number): vo
         ip: '10.244.1.99',
         app,
         image: `registry.example.com/${app}:latest`,
+        labels: selectorLabels(deployment.selector),
       })),
       name: `${deployment.name}-${suffix}`,
       status: 'Running',
@@ -271,17 +301,24 @@ export function syncDeploymentPods(deployment: Deployment, replicas: number): vo
   }
 }
 
+/** A mock Deployment whose selector is its matchLabels (`labels`). */
+const deployment = (d: Omit<Deployment, 'selector'>): Deployment => ({
+  ...d,
+  labels: { ...d.labels },
+  selector: selectorString({ matchLabels: d.labels }) ?? '',
+})
+
 export const deployments: Deployment[] = [
-  { name: 'coredns', namespace: 'kube-system', readyReplicas: 2, replicas: 2, upToDate: 2, available: 2, age: '92d', labels: { 'k8s-app': 'kube-dns' } },
-  { name: 'cert-manager', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'cert-manager' } },
-  { name: 'prometheus-server', namespace: 'monitoring', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '61d', labels: { app: 'prometheus' } },
-  { name: 'metrics-server', namespace: 'monitoring', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '61d', labels: { app: 'metrics-server' } },
-  { name: 'shop-frontend', namespace: 'shop', readyReplicas: 2, replicas: 3, upToDate: 3, available: 2, age: '45d', labels: { app: 'shop-frontend' } },
-  { name: 'shop-payments', namespace: 'shop', readyReplicas: 0, replicas: 1, upToDate: 1, available: 0, age: '45d', labels: { app: 'shop-payments' } },
+  deployment({ name: 'coredns', namespace: 'kube-system', readyReplicas: 2, replicas: 2, upToDate: 2, available: 2, age: '92d', labels: DNS_LABELS }),
+  deployment({ name: 'cert-manager', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'cert-manager' } }),
+  deployment({ name: 'prometheus-server', namespace: 'monitoring', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '61d', labels: PROMETHEUS_SERVER_LABELS }),
+  deployment({ name: 'metrics-server', namespace: 'monitoring', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '61d', labels: { app: 'metrics-server' } }),
+  deployment({ name: 'shop-frontend', namespace: 'shop', readyReplicas: 2, replicas: 3, upToDate: 3, available: 2, age: '45d', labels: { app: 'shop-frontend' } }),
+  deployment({ name: 'shop-payments', namespace: 'shop', readyReplicas: 0, replicas: 1, upToDate: 1, available: 0, age: '45d', labels: { app: 'shop-payments' } }),
   // The controllers of the remaining Deployment-owned Pods above.
-  { name: 'shop-cart', namespace: 'shop', readyReplicas: 2, replicas: 2, upToDate: 2, available: 2, age: '45d', labels: { app: 'shop-cart' } },
-  { name: 'cert-manager-cainjector', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'cainjector' } },
-  { name: 'cert-manager-webhook', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'webhook' } },
+  deployment({ name: 'shop-cart', namespace: 'shop', readyReplicas: 2, replicas: 2, upToDate: 2, available: 2, age: '45d', labels: { app: 'shop-cart' } }),
+  deployment({ name: 'cert-manager-cainjector', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'cainjector' } }),
+  deployment({ name: 'cert-manager-webhook', namespace: 'cert-manager', readyReplicas: 1, replicas: 1, upToDate: 1, available: 1, age: '77d', labels: { app: 'webhook' } }),
 ]
 
 export const services: Service[] = [

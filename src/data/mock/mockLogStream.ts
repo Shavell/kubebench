@@ -1,4 +1,5 @@
 import { ApiError } from '../apiClient'
+import { parseSelector } from '../labelSelector'
 import type { LogStream, LogStreamHandlers, LogStreamRequest } from '../streams'
 import type { Pod } from '../types'
 import { pods } from './mockCluster'
@@ -187,51 +188,4 @@ function hash(text: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
   return h >>> 0
-}
-
-/**
- * A matcher for a label selector in the Kubernetes string syntax
- * (`a=b`, `a==b`, `a!=b`, `a in (x,y)`, `a notin (x)`, `a`, `!a`), or null
- * when it does not parse.
- */
-function parseSelector(selector: string): ((labels: Record<string, string>) => boolean) | null {
-  const tests: ((labels: Record<string, string>) => boolean)[] = []
-  for (const raw of splitRequirements(selector)) {
-    const req = raw.trim()
-    let m: RegExpExecArray | null
-    if ((m = /^([\w./-]+)\s*(==|=|!=)\s*([\w./-]*)$/.exec(req))) {
-      const [, key, op, value] = m
-      tests.push(op === '!=' ? (l) => l[key] !== value : (l) => l[key] === value)
-    } else if ((m = /^([\w./-]+)\s+(in|notin)\s*\(([^)]*)\)$/.exec(req))) {
-      const [, key, op, list] = m
-      const values = list.split(',').map((v) => v.trim())
-      tests.push(op === 'in' ? (l) => values.includes(l[key]) : (l) => !values.includes(l[key]))
-    } else if ((m = /^!([\w./-]+)$/.exec(req))) {
-      const key = m[1]
-      tests.push((l) => !(key in l))
-    } else if ((m = /^([\w./-]+)$/.exec(req))) {
-      const key = m[1]
-      tests.push((l) => key in l)
-    } else {
-      return null
-    }
-  }
-  return tests.length ? (labels) => tests.every((test) => test(labels)) : null
-}
-
-/** Splits at the commas between requirements, not those inside `( … )`. */
-function splitRequirements(selector: string): string[] {
-  const parts: string[] = []
-  let depth = 0
-  let start = 0
-  for (let i = 0; i < selector.length; i++) {
-    if (selector[i] === '(') depth++
-    else if (selector[i] === ')') depth--
-    else if (selector[i] === ',' && depth === 0) {
-      parts.push(selector.slice(start, i))
-      start = i + 1
-    }
-  }
-  parts.push(selector.slice(start))
-  return parts.filter((p) => p.trim() !== '')
 }

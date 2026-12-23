@@ -29,6 +29,7 @@ import type {
   Deployment,
   K8sNode,
   KubeObject,
+  FilteredListOptions,
   ListOptions,
   ListResult,
   LiveCapabilities,
@@ -76,11 +77,11 @@ import type {
 export interface ClusterProvider {
   // The lists take `options.limit` (design §4.4, "Lists"): at most that many
   // objects, with `truncated` on the result when more exist.
-  listNodes(options?: ListOptions): Promise<ListResult<K8sNode>>
+  listNodes(options?: FilteredListOptions): Promise<ListResult<K8sNode>>
   listNamespaces(options?: ListOptions): Promise<ListResult<Namespace>>
   listPods(namespace?: string, options?: PodListOptions): Promise<ListResult<Pod>>
-  listDeployments(namespace?: string, options?: ListOptions): Promise<ListResult<Deployment>>
-  listServices(namespace?: string, options?: ListOptions): Promise<ListResult<Service>>
+  listDeployments(namespace?: string, options?: FilteredListOptions): Promise<ListResult<Deployment>>
+  listServices(namespace?: string, options?: FilteredListOptions): Promise<ListResult<Service>>
   /**
    * How many objects of a resource exist, without listing them (GET
    * /api/count): `topic` names it as live updates do (`pods`,

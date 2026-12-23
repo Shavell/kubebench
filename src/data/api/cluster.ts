@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiGetList, apiPost, type QueryParams } from '../apiClient'
 import type { ClusterProvider } from '../providers'
-import type { AccessReview, LiveCapabilities } from '../types'
+import type { AccessReview, FilteredListOptions, LiveCapabilities } from '../types'
 import { apiEditing } from './editing'
 import { streamLogs } from './logStream'
 import { openTerminal, refusedTerminal } from './terminal'
@@ -18,13 +18,20 @@ function k8sGet<T>(path: string, params?: QueryParams): Promise<T> {
   return apiGet<T>(`/k8s${bare.startsWith('/') ? bare : `/${bare}`}`, { ...inline, ...params })
 }
 
+/** The query parameters of FilteredListOptions (design §4.4, "Lists"). */
+const filtered = (options?: FilteredListOptions): QueryParams => ({
+  limit: options?.limit,
+  name: options?.name,
+  labelSelector: options?.labelSelector,
+})
+
 export function createApiCluster(capabilities: LiveCapabilities): ClusterProvider {
   return {
-    listNodes: (options) => apiGetList('/nodes', { limit: options?.limit }),
+    listNodes: (options) => apiGetList('/nodes', filtered(options)),
     listNamespaces: (options) => apiGetList('/namespaces', { limit: options?.limit }),
-    listPods: (ns, options) => apiGetList('/pods', { ns, node: options?.node, limit: options?.limit }),
-    listDeployments: (ns, options) => apiGetList('/deployments', { ns, limit: options?.limit }),
-    listServices: (ns, options) => apiGetList('/services', { ns, limit: options?.limit }),
+    listPods: (ns, options) => apiGetList('/pods', { ns, node: options?.node, ...filtered(options) }),
+    listDeployments: (ns, options) => apiGetList('/deployments', { ns, ...filtered(options) }),
+    listServices: (ns, options) => apiGetList('/services', { ns, ...filtered(options) }),
     countResource: async (topic, ns) => (await apiGet<{ count: number }>('/count', { topic, ns })).count,
     reviewAccess: async (checks) => {
       const review = await apiPost<AccessReview>('/access/review', { checks })

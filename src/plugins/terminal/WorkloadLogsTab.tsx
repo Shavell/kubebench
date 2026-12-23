@@ -2,13 +2,14 @@ import { useTranslation } from 'react-i18next'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { ApiError } from '@/data/apiClient'
 import { useProviderQuery } from '@/data/DataContext'
+import { selectorString } from '@/data/labelSelector'
 import type { DataProviders } from '@/data/providers'
 import { i18n } from '@/i18n'
 import { Unavailable } from '@/shared/Unavailable'
 import { NS } from './i18n'
 import { LogsView } from './logview/LogsView'
 import { TabPage } from './TabPage'
-import { selectorString, workloadKey, type WorkloadRef } from './workloadLogs'
+import { workloadKey, type WorkloadRef } from './workloadLogs'
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
@@ -57,12 +58,14 @@ async function workloadSelector(providers: DataProviders, namespace: string, wor
     throw new ApiError(400, 'bad_request', t('workloadLogs.unsupportedKind', { kind: workload.kind }))
   }
   if (key === null) {
-    // Deployments are a rich kind: the list maps spec.selector.matchLabels to `labels`.
-    const deployment = (await providers.cluster.listDeployments(namespace)).find((d) => d.name === workload.name)
+    // Deployments are a rich kind: the list carries spec.selector as `selector`.
+    const deployment = (await providers.cluster.listDeployments(namespace, { name: workload.name })).find(
+      (d) => d.name === workload.name,
+    )
     if (!deployment) {
       throw new ApiError(404, 'not_found', t('workloadLogs.notFound', { kind: workload.kind, name: workload.name }))
     }
-    return selectorString({ matchLabels: deployment.labels })
+    return deployment.selector || null
   }
   const object = await providers.cluster.getResource(key, namespace, workload.name)
   const spec = object.spec as { selector?: Parameters<typeof selectorString>[0] } | undefined

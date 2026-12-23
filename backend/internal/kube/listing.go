@@ -6,6 +6,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/metadata"
 
@@ -22,6 +23,30 @@ type Truncated struct {
 	// Remaining is how many objects were left out, or -1 when the cluster
 	// did not say (it reports no count for some lists).
 	Remaining int64
+}
+
+// ListFilter narrows the list of a view (design §4.4, "Lists") to the
+// object of one name (a metadata.name field selector) and to the objects
+// a label selector matches; both are sent with every page, so the watch
+// cache answers with the matches only. The zero value filters nothing.
+type ListFilter struct {
+	Name          string
+	LabelSelector string
+}
+
+// apply sets f's selectors on opts, with the field selector field ("" =
+// none) as a further requirement.
+func (f ListFilter) apply(opts *metav1.ListOptions, field string) {
+	if f.Name != "" {
+		name := fields.OneTermEqualSelector("metadata.name", f.Name).String()
+		if field == "" {
+			field = name
+		} else {
+			field += "," + name
+		}
+	}
+	opts.FieldSelector = field
+	opts.LabelSelector = f.LabelSelector
 }
 
 // listPage lists one page of a resource with opts.

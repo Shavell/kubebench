@@ -22,9 +22,10 @@ import (
 	"k8s.io/kubectl/pkg/scheme"
 )
 
-// ListNodes lists the nodes for a view: at most limit (0 = all), see pagedList.
-func (r *Runtime) ListNodes(ctx context.Context, limit int) ([]NodeInfo, *Truncated, error) {
-	items, cut, err := r.nodeItems(ctx, limit)
+// ListNodes lists the nodes for a view that filter selects: at most limit
+// (0 = all), see pagedList.
+func (r *Runtime) ListNodes(ctx context.Context, filter ListFilter, limit int) ([]NodeInfo, *Truncated, error) {
+	items, cut, err := r.selectedNodes(ctx, filter, limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -48,12 +49,12 @@ func (r *Runtime) ListNamespaces(ctx context.Context, limit int) ([]NamespaceInf
 	return out, cut, nil
 }
 
-// ListPods lists the pods of namespace ("" = all) for a view, only those
-// scheduled to node unless it is "" (a spec.nodeName field selector, which
-// the API server's watch cache answers from its index): at most limit
-// (0 = all).
-func (r *Runtime) ListPods(ctx context.Context, namespace, node string, limit int) ([]PodInfo, *Truncated, error) {
-	items, cut, err := r.selectedPods(ctx, namespace, nodeFieldSelector(node), limit)
+// ListPods lists the pods of namespace ("" = all) that filter selects for
+// a view, only those scheduled to node unless it is "" (a spec.nodeName
+// field selector, which the API server's watch cache answers from its
+// index): at most limit (0 = all).
+func (r *Runtime) ListPods(ctx context.Context, namespace, node string, filter ListFilter, limit int) ([]PodInfo, *Truncated, error) {
+	items, cut, err := r.selectedPods(ctx, namespace, nodeFieldSelector(node), filter, limit)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -74,10 +75,11 @@ func nodeFieldSelector(node string) string {
 	return selector
 }
 
-// ListDeployments lists the Deployments of namespace ("" = all) for a
-// view: at most limit (0 = all).
-func (r *Runtime) ListDeployments(ctx context.Context, namespace string, limit int) ([]DeploymentInfo, *Truncated, error) {
+// ListDeployments lists the Deployments of namespace ("" = all) that
+// filter selects for a view: at most limit (0 = all).
+func (r *Runtime) ListDeployments(ctx context.Context, namespace string, filter ListFilter, limit int) ([]DeploymentInfo, *Truncated, error) {
 	items, cut, err := pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]appsv1.Deployment, metav1.ListMeta, error) {
+		filter.apply(&opts, "")
 		l, err := r.CS.AppsV1().Deployments(namespace).List(ctx, opts)
 		if err != nil {
 			return nil, metav1.ListMeta{}, err
@@ -94,10 +96,11 @@ func (r *Runtime) ListDeployments(ctx context.Context, namespace string, limit i
 	return out, cut, nil
 }
 
-// ListServices lists the Services of namespace ("" = all) for a view: at
-// most limit (0 = all).
-func (r *Runtime) ListServices(ctx context.Context, namespace string, limit int) ([]ServiceInfo, *Truncated, error) {
+// ListServices lists the Services of namespace ("" = all) that filter
+// selects for a view: at most limit (0 = all).
+func (r *Runtime) ListServices(ctx context.Context, namespace string, filter ListFilter, limit int) ([]ServiceInfo, *Truncated, error) {
 	items, cut, err := pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]corev1.Service, metav1.ListMeta, error) {
+		filter.apply(&opts, "")
 		l, err := r.CS.CoreV1().Services(namespace).List(ctx, opts)
 		if err != nil {
 			return nil, metav1.ListMeta{}, err
@@ -306,7 +309,13 @@ func runOneShot(ctx context.Context, executor remotecommand.Executor) ([]string,
 
 // nodeItems lists Nodes for pagedList's callers: at most limit (0 = all).
 func (r *Runtime) nodeItems(ctx context.Context, limit int) ([]corev1.Node, *Truncated, error) {
+	return r.selectedNodes(ctx, ListFilter{}, limit)
+}
+
+// selectedNodes is nodeItems for the Nodes filter selects.
+func (r *Runtime) selectedNodes(ctx context.Context, filter ListFilter, limit int) ([]corev1.Node, *Truncated, error) {
 	return pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]corev1.Node, metav1.ListMeta, error) {
+		filter.apply(&opts, "")
 		l, err := r.CS.CoreV1().Nodes().List(ctx, opts)
 		if err != nil {
 			return nil, metav1.ListMeta{}, err
@@ -328,14 +337,14 @@ func (r *Runtime) namespaceItems(ctx context.Context, limit int) ([]corev1.Names
 
 // podItems lists Pods for pagedList's callers: at most limit (0 = all).
 func (r *Runtime) podItems(ctx context.Context, namespace string, limit int) ([]corev1.Pod, *Truncated, error) {
-	return r.selectedPods(ctx, namespace, "", limit)
+	return r.selectedPods(ctx, namespace, "", ListFilter{}, limit)
 }
 
 // selectedPods is podItems for the Pods matching a field selector ("" =
-// all), sent with every page.
-func (r *Runtime) selectedPods(ctx context.Context, namespace, fieldSelector string, limit int) ([]corev1.Pod, *Truncated, error) {
+// all) and filter, sent with every page.
+func (r *Runtime) selectedPods(ctx context.Context, namespace, fieldSelector string, filter ListFilter, limit int) ([]corev1.Pod, *Truncated, error) {
 	return pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]corev1.Pod, metav1.ListMeta, error) {
-		opts.FieldSelector = fieldSelector
+		filter.apply(&opts, fieldSelector)
 		l, err := r.CS.CoreV1().Pods(namespace).List(ctx, opts)
 		if err != nil {
 			return nil, metav1.ListMeta{}, err

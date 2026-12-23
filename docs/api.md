@@ -332,14 +332,20 @@ A list cut at its limit answers the same JSON array with the header
 `limit` the whole list is returned, as before. `limit` is accepted by
 `/api/nodes`, `/api/namespaces`, `/api/pods`, `/api/deployments`,
 `/api/services`, `/api/resource` and `/api/crds/instances`.
+`/api/nodes`, `/api/pods`, `/api/deployments` and `/api/services` also
+take `name` (only the object of that name: a `metadata.name` field
+selector; none = an empty list) and `labelSelector` (only the objects a
+label selector in the Kubernetes string syntax matches, `400` with the
+reason `field.invalid` when it does not parse); both are sent with every
+page, so the watch cache answers with the matches only.
 
 | Method | Path | Parameters | Answer |
 |---|---|---|---|
-| GET | `/api/nodes` | `?limit=` | `K8sNode[]` (with `unschedulable` and `taints` when set) |
+| GET | `/api/nodes` | `?name=&labelSelector=&limit=` | `K8sNode[]` (with `unschedulable` and `taints` when set) |
 | GET | `/api/namespaces` | `?limit=` | `Namespace[]` |
-| GET | `/api/pods` | `?ns=` (empty = all) `&node=` (only the pods scheduled to that node: a `spec.nodeName` field selector) `&limit=` | `Pod[]` |
-| GET | `/api/deployments` | `?ns=&limit=` | `Deployment[]` (with `paused` when set) |
-| GET | `/api/services` | `?ns=&limit=` | `Service[]` |
+| GET | `/api/pods` | `?ns=` (empty = all) `&node=` (only the pods scheduled to that node: a `spec.nodeName` field selector) `&name=&labelSelector=&limit=` | `Pod[]` |
+| GET | `/api/deployments` | `?ns=&name=&labelSelector=&limit=` | `Deployment[]` (with `paused` when set); `selector` is `spec.selector` (`matchLabels` and `matchExpressions`) in the label selector string syntax, the Deployment's Pods being those it matches (empty when it has none); `labels` is `spec.selector.matchLabels`, or the object's labels when that is empty |
+| GET | `/api/services` | `?ns=&name=&labelSelector=&limit=` | `Service[]` |
 | GET | `/api/count` | `?topic=<resource>[.<group>]&ns=` | `{"count": n}`: how many objects of the resource exist (in `ns`, ignored for cluster-scoped resources). `topic` names the resource as live-update topics do (`pods`, `deployments.apps`, §7.10; `400` when invalid). Counted from the live-update informer's cache when one watches the resource (with impersonation, §7.20, only where the user may list it), else from a metadata-only list; a resource the cluster does not serve counts 0 |
 | POST | `/api/access/review` | `{"checks":[{"verb","group"?,"resource","subresource"?,"namespace"?,"name"?}]}` (1–64) | `{"enforced","user"?,"results":[{"allowed"}]}`: whether the impersonated user may do each (SelfSubjectAccessReview as them, cached 60 s; §7.20). Without impersonation `enforced` is false and every answer is allowed |
 | GET | `/api/resource` | `?key=<catalog key>&ns=&limit=` | generic list of a built-in kind (`configmaps`, `secrets`, `statefulsets`, `ingresses`, `persistentvolumeclaims`, `clusterroles`, …; see `backend/internal/kube/catalog.go`); OpenShift's `routes`, `projects`, `securitycontextconstraints`, `deploymentconfigs`, `buildconfigs`, `builds`, `imagestreams`, `imagestreamtags` (§7.15) list as empty on clusters that do not serve them. The kinds whose API version depends on the Kubernetes release are read at the newest version the cluster serves — `deviceclasses`, `resourceclaims`, `resourceclaimtemplates`, `resourceslices` (`resource.k8s.io` `v1`, `v1beta2`, `v1beta1`), `volumeattributesclasses` (`storage.k8s.io` `v1`, `v1beta1`, `v1alpha1`), `mutatingadmissionpolicies`, `mutatingadmissionpolicybindings` (`admissionregistration.k8s.io` `v1`, `v1beta1`, `v1alpha1`) — and a cluster that serves none of these versions answers `503 capability_unavailable` (reason `resource.not_served`) |

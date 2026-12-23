@@ -37,6 +37,23 @@ those commits.
 - Live updates: A refused stream for newly opened views is no longer retried
   once the session has ended, and the end of a stream that was already
   replaced no longer delays subscribing new views.
+### Added
+
+- API: `/api/pods`, `/api/deployments`, `/api/services` and `/api/nodes` take
+  `name` and `labelSelector`, and Deployments carry their `selector`.
+
+### Changed
+
+- Workloads: The detail pages of Pods, Deployments, Services and Nodes, and
+  the container pickers, read only their object instead of every object of
+  the namespace (or every node).
+
+### Fixed
+
+- Workloads: A Deployment's detail page lists the Pods its selector matches,
+  also when they have no `app` label (such as CoreDNS's), and no longer shows
+  other workloads' Pods with the same `app` label; its "Logs (all pods)"
+  honours `matchExpressions` too.
 
 ## [0.12.0] - 2026-12-23
 

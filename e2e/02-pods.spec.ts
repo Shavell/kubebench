@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { kubeconfig } from './lib/env.ts'
-import { loadState } from './lib/fixtures.ts'
+import { loadState, WORKLOAD_LABEL } from './lib/fixtures.ts'
 import { Kubectl } from './lib/kubectl.ts'
 import { openWorkload, selectNamespace, session, shot } from './lib/ui.ts'
 
@@ -22,6 +22,19 @@ test('pod list: the names and namespaces on screen are the ones kubectl lists fo
     expect(names).toEqual(expected)
     expect(namespaces).toEqual([s.nsA])
     await shot(page, '02-pods')
+
+    // The Deployment's detail lists the Pods its selector matches, which
+    // carry no `app` label.
+    const own = k.json<{ items: { metadata: { name: string; labels?: Record<string, string> } }[] }>(
+      ['get', 'pods', '-n', s.nsA, '-l', `${WORKLOAD_LABEL}=${s.deployment}`],
+      { as: s.alice.k8sUser },
+    ).items
+    expect(own.length).toBeGreaterThan(0)
+    expect(own.every((p) => p.metadata.labels?.app === undefined)).toBe(true)
+    await openWorkload(page, 'Deployments')
+    await page.getByRole('row', { name: new RegExp(s.deployment) }).click()
+    await expect(page.getByText(`Pods (${own.length})`, { exact: true })).toBeVisible()
+    for (const p of own) await expect(page.getByRole('cell', { name: p.metadata.name, exact: true }).filter({ visible: true })).toBeVisible()
   } finally {
     await context.close()
   }
