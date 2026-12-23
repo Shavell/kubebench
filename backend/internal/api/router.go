@@ -100,6 +100,17 @@ func (c *call) setAuditItems(fields map[string]any, key string, items []string) 
 	c.setAuditParts(auditParts(fields, key, items))
 }
 
+// routeInfo describes one registered route: its method and path (a
+// ServeMux pattern), the access level it requires and, for plugin routes,
+// the plugin's id. Server.routeTable lists them so that tests can check
+// the route table as a whole.
+type routeInfo struct {
+	method, path string
+	level        access
+	dryRun       bool
+	plugin       string // "" for core routes
+}
+
 // handle registers a core route.
 func (s *Server) handle(pattern string, a access, h handlerFunc) { s.register(pattern, a, nil, h) }
 
@@ -132,6 +143,11 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 	if name, ok := auditActions[pattern]; ok {
 		action = name
 	}
+	info := routeInfo{method: method, path: path, level: level, dryRun: dryRunnable}
+	if p != nil {
+		info.plugin = p.Manifest().ID
+	}
+	s.routeTable = append(s.routeTable, info)
 
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c := &call{}

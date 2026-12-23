@@ -106,6 +106,12 @@
       "source": "Sağlayıcı",
       "grants": "Verilen erişim",
       "actions": "İşlemler"
+    },
+    "drift": {
+      "changed": "KUBEBENCH_AUTH_GROUP_MAPPINGS, grup eşlemeleri {{date}} tarihinde ondan oluşturulduktan sonra değişti. Değişiklik yok sayılıyor: grup eşlemelerini burada yönetin.",
+      "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS kayıtlı olmayan grup eşlemeleri içeriyor (eşlemeler {{date}} tarihinde ondan oluşturuldu; sonraki değişiklikler yok sayılır). Grup eşlemelerini burada yönetin.",
+      "counts": "Yapılandırılan: {{configured}}, kayıtlı: {{stored}}.",
+      "missing": "Yapılandırılmış ama kayıtlı değil: {{list}}"
     }
   },
   "dialog": {

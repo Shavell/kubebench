@@ -37,8 +37,10 @@ type Server struct {
 	build   BuildInfo
 	plugins []plugin.Plugin // built-in backend plugins, ordered by id
 
-	mux     *http.ServeMux
-	limiter *loginLimiter
+	mux *http.ServeMux
+	// routeTable lists every route register added to mux, in order.
+	routeTable []routeInfo
+	limiter    *loginLimiter
 	// passwordChecks bounds the local sign-ins checking a password at
 	// once: each costs a bcrypt comparison, and a flood must not take
 	// every CPU from the other users.

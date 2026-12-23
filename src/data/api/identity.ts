@@ -13,6 +13,7 @@ export function createApiIdentity(): IdentityProvider {
       return {
         ...settings,
         providers: (settings.providers ?? []).map((p) => ({ ...p, settings: p.settings ?? [] })),
+        mappingsDrift: settings.mappingsDrift ? { ...settings.mappingsDrift, missing: settings.mappingsDrift.missing ?? [] } : null,
       }
     },
     listMappings: async () => (await apiGet<GroupMapping[] | null>('/settings/auth/mappings')) ?? [],

@@ -499,3 +499,31 @@ func TestPasswordProviderSignIn(t *testing.T) {
 		t.Fatal("a password reached the audit log")
 	}
 }
+
+// Settings > Authentication reports a KUBEBENCH_AUTH_GROUP_MAPPINGS that
+// changed after the seeding, with the configured mappings not stored.
+func TestAuthSettingsReportMappingsDrift(t *testing.T) {
+	e := newTestEnv(t, map[string]string{
+		"KUBEBENCH_AUTH_GROUP_MAPPINGS": `[{"group":"kb-admins","role":"admin"},{"group":"auditors","role":"viewer","cluster":"test","source":"oidc"}]`,
+	})
+	settings := func() authSettingsView {
+		t.Helper()
+		rec := e.do(http.MethodGet, "/api/settings/auth", "admin", nil)
+		expect(t, rec, http.StatusOK, "")
+		if !strings.Contains(rec.Body.String(), `"mappingsDrift":`) {
+			t.Fatalf("no mappingsDrift field in %s", rec.Body.String())
+		}
+		return decode[authSettingsView](t, rec)
+	}
+	if v := settings(); v.MappingsDrift != nil {
+		t.Fatalf("drift before seeding: %+v", v.MappingsDrift)
+	}
+	if _, err := e.store.SeedGroupMappings([]store.GroupMapping{{Group: "kb-admins", Role: store.RoleAdmin}}); err != nil {
+		t.Fatal(err)
+	}
+	d := settings().MappingsDrift
+	if d == nil || !d.Changed || d.Configured != 2 || d.Stored != 1 || d.SeededAt == "" ||
+		len(d.Missing) != 1 || d.Missing[0] != (mappingBody{Group: "auditors", Source: "oidc", Role: "viewer", Cluster: "test"}) {
+		t.Fatalf("drift = %+v", d)
+	}
+}

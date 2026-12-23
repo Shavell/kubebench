@@ -20,6 +20,10 @@ those commits.
 
 - API: `/api/pods`, `/api/deployments`, `/api/services` and `/api/nodes` take
   `name` and `labelSelector`, and Deployments carry their `selector`.
+- Authentication: When `KUBEBENCH_AUTH_GROUP_MAPPINGS` changes after the group
+  mappings were seeded from it (removing it included), KubeBench logs a warning
+  at startup and Settings > Authentication shows it, with the configured
+  mappings that are not stored; the change is still ignored.
 
 ### Changed
 

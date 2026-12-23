@@ -17,6 +17,7 @@ const settings: AuthSettings = {
   publicUrl: 'https://kubebench.example.com',
   publicUrlConfigured: true,
   requireGroup: false,
+  mappingsDrift: null,
   providers: [
     {
       source: 'oidc',

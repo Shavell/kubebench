@@ -437,7 +437,11 @@ and sees no cluster, or is refused (`no_matching_group`) with
 `KUBEBENCH_AUTH_REQUIRE_GROUP`.
 Admins manage mappings in Settings > Authentication (audited admin routes
 under `/api/settings/auth`, listed in `docs/api.md`); `KUBEBENCH_AUTH_GROUP_MAPPINGS` seeds them once,
-on the first start that has them (audited as `auth.mappings.seed`). The
+on the first start that has them (audited as `auth.mappings.seed`), and
+records the set it seeded. Later changes of the variable, removing it
+included, are ignored: each start then logs a warning naming the
+configured mappings that are not stored, and Settings > Authentication
+shows the same note (`mappingsDrift`). The
 preview ("who would I be", `POST /api/settings/auth/preview`) resolves the
 mappings for a username without creating a user or a session.
 

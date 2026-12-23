@@ -14,6 +14,7 @@ const expected = new Set([
   optional,
   'argo-cd: selective sync requires a current selection and writes exactly that resource',
   'helm: malformed dry runs create nothing and install preserves the preview',
+  'helm: an operator install that Kubernetes RBAC does not allow is refused by the cluster',
   'volume: an operator can expand a bound claim without listing classes',
   'redaction: viewer lists, YAML and passthrough never expose cloud-init data',
   'stream identity: changing a local role group ends an existing watch',

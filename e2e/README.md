@@ -31,7 +31,10 @@ The remaining scenarios run on the first cluster.
 - 07 checks empty and selective Application syncs, then removes the selected
   resource while the dialog is open. Plugin discovery can take a minute.
 - 08 builds a local chart with `tar` and gzip, checks malformed dry-run flags,
-  and compares the preview with the installed ConfigMap.
+  and compares the preview with the installed ConfigMap. An operator whose
+  RBAC may read release Secrets but not create them then installs through
+  the API: the dry run works, and the cluster refuses the install (`403`)
+  as the operator's impersonated identity; nothing is created.
 - 09 expands a pre-bound claim as an operator who can get its StorageClass
   but cannot list classes. Only the requested size changes. No driver runs.
 - 10 checks cloud-init redaction in printer columns and YAML, including an

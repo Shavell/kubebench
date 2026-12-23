@@ -3,6 +3,7 @@ import { refreshData, useProviderQuery } from '@/data/DataContext'
 import { Button } from '@/shared/Button'
 import { Page, PageSection } from '@/shared/Page'
 import { Unavailable } from '@/shared/Unavailable'
+import { MappingsDriftNotice } from './MappingsDriftNotice'
 import { MappingsSection } from './MappingsSection'
 import { AUTH_NS } from './namespace'
 import { PreviewSection } from './PreviewSection'
@@ -37,6 +38,7 @@ export function AuthenticationPage() {
         )}
       </PageSection>
       <PageSection title={t('mappings.title')}>
+        {settings.data?.mappingsDrift && <MappingsDriftNotice drift={settings.data.mappingsDrift} />}
         <MappingsSection />
       </PageSection>
       <PageSection title={t('preview.title')}>

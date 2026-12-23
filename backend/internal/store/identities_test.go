@@ -229,3 +229,90 @@ func TestSeedGroupMappingsOnce(t *testing.T) {
 		t.Fatalf("groups %v", groups)
 	}
 }
+
+// After seeding, a change of the configured mappings is reported (with the
+// configured mappings the store lacks); mappings added or removed in the
+// UI are not a change of the configuration.
+func TestGroupMappingsDrift(t *testing.T) {
+	s, _ := openTemp(t)
+	admins := GroupMapping{Group: "kb-admins", Role: RoleAdmin}
+	ops := GroupMapping{Group: "ops", Role: ClusterRoleViewer, Cluster: "prod"}
+	drift := func(configured ...GroupMapping) *MappingsDrift {
+		t.Helper()
+		d, err := s.GroupMappingsDrift(configured)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+
+	if d := drift(admins); d != nil {
+		t.Fatalf("drift before any seeding: %+v", d)
+	}
+	if ok, err := s.SeedGroupMappings([]GroupMapping{admins, ops}); !ok || err != nil {
+		t.Fatalf("seed: %v %v", ok, err)
+	}
+	// The same set, in another order, case and spacing: unchanged.
+	if d := drift(GroupMapping{Group: " OPS ", Role: ClusterRoleViewer, Cluster: "prod"}, admins); d != nil {
+		t.Fatalf("drift for the seeded set: %+v", d)
+	}
+
+	// UI changes are not configuration changes.
+	if _, err := s.CreateGroupMapping(GroupMapping{Group: "devs", Role: ClusterRoleOperator, Cluster: "dev"}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := s.ListGroupMappings()
+	for _, m := range list {
+		if m.Group == "ops" {
+			if err := s.DeleteGroupMapping(m.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if d := drift(admins, ops); d != nil {
+		t.Fatalf("drift after UI changes: %+v", d)
+	}
+
+	// A changed configuration: a new mapping that the store lacks.
+	auditors := GroupMapping{Group: "auditors", Role: ClusterRoleViewer, Cluster: "prod"}
+	d := drift(admins, ops, auditors)
+	if d == nil || !d.Changed || d.Configured != 3 || d.Stored != 2 || d.SeededAt.IsZero() {
+		t.Fatalf("drift = %+v", d)
+	}
+	if want := []GroupMapping{auditors, ops}; !slices.Equal(d.Missing, want) {
+		t.Fatalf("missing = %+v, want %+v", d.Missing, want)
+	}
+
+	// The admin mapping removed from the configuration: still a change,
+	// though nothing configured is missing.
+	if d := drift(ops); d == nil || !d.Changed || d.Configured != 1 || len(d.Missing) != 1 {
+		t.Fatalf("drift without the admin mapping = %+v", d)
+	}
+	// The whole configuration removed.
+	if d := drift(); d == nil || !d.Changed || d.Configured != 0 || len(d.Missing) != 0 {
+		t.Fatalf("drift without configuration = %+v", d)
+	}
+}
+
+// A database seeded before fingerprints were stored reports only the
+// configured mappings that it lacks.
+func TestGroupMappingsDriftWithoutFingerprint(t *testing.T) {
+	s, _ := openTemp(t)
+	admins := GroupMapping{Group: "kb-admins", Role: RoleAdmin}
+	if ok, err := s.SeedGroupMappings([]GroupMapping{admins}); !ok || err != nil {
+		t.Fatalf("seed: %v %v", ok, err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM app_settings WHERE key = ?`, settingMappingsSeededHash); err != nil {
+		t.Fatal(err)
+	}
+	for _, configured := range [][]GroupMapping{{admins}, {}} {
+		if d, err := s.GroupMappingsDrift(configured); d != nil || err != nil {
+			t.Fatalf("drift for %+v = %+v, %v", configured, d, err)
+		}
+	}
+	ops := GroupMapping{Group: "ops", Role: ClusterRoleViewer, Cluster: "prod"}
+	d, err := s.GroupMappingsDrift([]GroupMapping{admins, ops})
+	if err != nil || d == nil || d.Changed || !slices.Equal(d.Missing, []GroupMapping{ops}) {
+		t.Fatalf("drift = %+v, %v", d, err)
+	}
+}
