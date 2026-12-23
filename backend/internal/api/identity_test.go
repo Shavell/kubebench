@@ -473,6 +473,7 @@ func TestPasswordProviderSignIn(t *testing.T) {
 	expect(t, e.serve(directoryLogin("mallory", "x")), http.StatusUnauthorized, plugin.CodeUnauthenticated)
 	body := `{"source":"saml","username":"x","password":"y"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	expect(t, e.serve(req), http.StatusBadRequest, plugin.CodeBadRequest)
 
 	// Failed directory sign-ins are throttled like local ones.

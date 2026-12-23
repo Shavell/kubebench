@@ -48,6 +48,11 @@ const maxGraphBindings = 300
 // graph serves GET /graph?namespace=&system=.
 func graph(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	ns := r.URL.Query().Get("namespace")
+	system, err := plugin.RequestBool(r, "system", false)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	if ns != "" {
 		if errs := validation.IsDNS1123Label(ns); len(errs) > 0 {
 			writeErr(w, invalidField("namespace", reason.FieldInvalid, reason.Params{"detail": strings.Join(errs, "; ")}))
@@ -59,7 +64,7 @@ func graph(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	plugin.WriteJSON(w, snap.graph(ns, r.URL.Query().Get("system") == "true"))
+	plugin.WriteJSON(w, snap.graph(ns, system))
 }
 
 // isSystem reports whether a name belongs to Kubernetes' own bootstrap

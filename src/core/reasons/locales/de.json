@@ -46,8 +46,7 @@
     "operation_running": "Auf der Anwendung {{namespace}}/{{name}} läuft bereits ein anderer Vorgang; warten Sie, bis er abgeschlossen ist",
     "empty_resources": "Wählen Sie für eine selektive Synchronisierung mindestens eine Ressource aus",
     "resource_kind_name": "Jede ausgewählte Ressource braucht einen Kind und einen Namen",
-    "rollback_auto_sync": "Ein Rollback ist bei aktivierter automatischer Synchronisierung nicht möglich; deaktivieren Sie sie zuerst",
-    "several_json_values": "Ungültiger Anfrageinhalt: mehr als ein JSON-Wert"
+    "rollback_auto_sync": "Ein Rollback ist bei aktivierter automatischer Synchronisierung nicht möglich; deaktivieren Sie sie zuerst"
   },
   "auth": {
     "admin_required": "Diese Aktion erfordert einen Administrator",
@@ -189,7 +188,6 @@
   },
   "helm": {
     "archive_too_large": "Das Chart-Archiv ist größer als {{size}} MiB",
-    "body_too_large": "Der Anfrageinhalt ist größer als {{size}} MiB",
     "chart_repo_required": "chart.repo muss ein hinzugefügtes Repository nennen",
     "chart_source": "chart muss genau eines von {repo, name}, {ref} oder {uploadId} nennen",
     "download_failed": "Das Chart {{chart}} konnte nicht heruntergeladen werden: {{detail}}",
@@ -318,7 +316,6 @@
     "global_shared": "{{field}}: Nur persönliche Notizen können global sein",
     "invalid_api_version": "{{field}}: \"{{value}}\" ist keine API-Version",
     "invalid_id": "{{field}}: \"{{value}}\" ist keine Notiz-ID",
-    "invalid_json": "{{field}}: ungültiges JSON: {{detail}}",
     "invalid_kind": "{{field}}: \"{{value}}\" ist kein Kubernetes-Kind",
     "invalid_name": "{{field}}: \"{{value}}\" ist kein Objektname",
     "invalid_namespace": "{{field}}: \"{{value}}\" ist kein Namespace-Name",
@@ -326,14 +323,12 @@
     "limit": "{{field}}: muss zwischen 1 und {{max}} liegen",
     "limit_reached": "Sie haben die Grenze von {{max}} Notizen erreicht; löschen Sie Notizen, die Sie nicht mehr brauchen",
     "not_found": "Notiz nicht gefunden",
-    "request_too_large": "{{field}}: Die Anfrage ist größer als {{max}} Byte",
     "scope": "{{field}}: muss all, personal oder shared sein",
     "title_empty": "{{field}}: darf nicht leer sein",
     "title_line": "{{field}}: muss eine einzelne Textzeile sein",
     "title_too_long": "{{field}}: darf höchstens {{max}} Zeichen lang sein",
     "too_many_tags": "{{field}}: höchstens {{max}} Tags",
     "too_many_terms": "{{field}}: höchstens {{max}} Suchbegriffe",
-    "trailing_data": "{{field}}: unerwartete Daten nach dem JSON-Objekt",
     "version_required": "{{field}}: muss die Version nennen, auf der die Bearbeitung beruht"
   },
   "passthrough": {
@@ -385,7 +380,10 @@
     "target_scheme": "Das Schema muss http oder https sein, nicht \"{{scheme}}\""
   },
   "request": {
+    "body_required": "Die Anfrage braucht einen JSON-Inhalt",
     "invalid_json": "Ungültiger JSON-Inhalt: {{detail}}",
+    "invalid_query": "Ungültige Query-Zeichenkette: {{detail}}",
+    "json_required": "Der Anfrageinhalt muss JSON sein (Content-Type: application/json)",
     "too_large": "Der Anfrageinhalt ist größer als {{size}}",
     "trailing_data": "Ungültiger JSON-Inhalt: unerwartete Daten nach dem Objekt"
   },

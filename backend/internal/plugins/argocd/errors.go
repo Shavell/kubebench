@@ -1,9 +1,7 @@
 package argocd
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"kubebench/internal/plugin"
@@ -44,6 +42,9 @@ func writeError(w http.ResponseWriter, err error) {
 		plugin.WriteError(w, re.status, re.code, re)
 		return
 	}
+	if plugin.WriteRequestError(w, err) {
+		return
+	}
 	plugin.WriteK8sError(w, err)
 }
 
@@ -52,28 +53,7 @@ func writeError(w http.ResponseWriter, err error) {
 const maxBody = 1 << 20
 
 // decodeBody reads an optional JSON body into v: an empty body leaves v at
-// its zero value, unknown fields are refused.
-func decodeBody(r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
-		return badRequest(reason.InvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	if dec.More() {
-		return badRequest(reasonSeveralValues, nil)
-	}
-	return nil
-}
-
-// boolParam reads an optional true/false query parameter.
-func boolParam(r *http.Request, name string, fallback bool) (bool, error) {
-	switch r.URL.Query().Get(name) {
-	case "":
-		return fallback, nil
-	case "true":
-		return true, nil
-	case "false":
-		return false, nil
-	}
-	return false, badRequest(reason.FieldBoolean, reason.Params{"field": name})
+// its zero value (plugin.DecodeOptionalJSON).
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
+	return plugin.DecodeOptionalJSON(w, r, v, maxBody)
 }

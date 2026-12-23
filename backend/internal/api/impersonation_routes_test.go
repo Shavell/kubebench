@@ -689,6 +689,7 @@ func TestPatchClusterConflictingImpersonationEdit(t *testing.T) {
 		expect(t, e.do(http.MethodPatch, path, "admin", map[string]any{"impersonation": map[string]any{"enabled": true}}), http.StatusOK, "")
 	}}
 	req := httptest.NewRequest(http.MethodPatch, path, body)
+	req.Header.Set("Content-Type", "application/json")
 	req.SetPathValue("id", fmt.Sprint(e.cluster))
 	rec := httptest.NewRecorder()
 	e.srv.handleUpdateCluster(rec, req, &call{})

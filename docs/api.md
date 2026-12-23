@@ -45,7 +45,18 @@ to a request that uses one carries the header `Deprecation: true`.
   browser marks `Sec-Fetch-Site: cross-site`.
 - **Bodies** are JSON (`Content-Type: application/json`) unless stated.
   They must arrive within one minute. Most query parameters that name an
-  object are `ns` and `name`.
+  object are `ns` and `name`. Every JSON body is read the same way, core
+  and plugin routes alike: a non-empty body with another media type (or
+  none) is `415 bad_request` (`request.json_required`); a body over the
+  route's limit (1 MiB on core routes; `size` names it) is `413
+  bad_request` (`request.too_large`); a missing body (also whitespace or
+  `null`) where one is required is `request.body_required`, malformed JSON
+  or a field the route does not know is `request.invalid_json` (`detail`)
+  and more than one JSON value is `request.trailing_data`, all `400
+  bad_request`.
+- **Query strings** must parse as a whole: a malformed one (a bad `%`
+  escape, a `;` separator) is `400 bad_request` (`request.invalid_query`)
+  on every route that needs a session (the passthrough included).
 - **Request timeout.** Core and plugin routes of level `read`, `write`,
   `exec`, `contribute` and `browse` end after `KUBEBENCH_REQUEST_TIMEOUT`
   (default 30 s) with `504 kubernetes` when the cluster has not answered
@@ -55,8 +66,9 @@ to a request that uses one carries the header `Deprecation: true`.
   (waits for the container), the passthrough (60 s of its own), Helm
   install, upgrade, rollback and uninstall (below) and the security
   `POST /scan` (2 minutes of its own).
-- **Booleans** in query strings are `true` or `false`; anything else is
-  `400 bad_request`, except on the passthrough (below).
+- **Booleans** in query strings are `true` or `false`, given once;
+  anything else (`1`, `TRUE`, an empty value, a repeated parameter) is
+  `400 bad_request` (`field.boolean`), except on the passthrough (below).
 - **Mutations without a result** answer `{"ok": true}`.
 - **Dry runs.** Routes marked *dry-run* take `dryRun=true` (exactly that
   value). Such a request needs only `read`, is not audited and performs a
@@ -173,7 +185,7 @@ Codes:
 | `admin_required` | 403 | the route is for global admins |
 | `no_cluster` | 409 / 503 | no usable active cluster (409), or its connection cannot be built (503) |
 | `not_found` | 404 | unknown object, kind or API path |
-| `bad_request` | 400 / 405 / 413 / 428 | invalid input; `405` with an `Allow` header for a known path with the wrong method |
+| `bad_request` | 400 / 405 / 413 / 415 / 428 | invalid input; `405` with an `Allow` header for a known path with the wrong method; `413` and `415` for a body that is too large or not JSON |
 | `conflict` | 409 | state does not allow it (paused rollout, running Argo CD operation, last admin, …) |
 | `rate_limited` | 429 | too many attempts or streams; see `Retry-After` |
 | `plugin_disabled` | 404 | the backend plugin is disabled |

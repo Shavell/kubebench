@@ -62,6 +62,9 @@ func (e *testEnv) do(h plugin.HandlerFunc, method, target string, body any, path
 		}
 	}
 	r := httptest.NewRequest(method, target, &buf)
+	if buf.Len() > 0 {
+		r.Header.Set("Content-Type", "application/json")
+	}
 	for i := 0; i+1 < len(pathValues); i += 2 {
 		r.SetPathValue(pathValues[i], pathValues[i+1])
 	}

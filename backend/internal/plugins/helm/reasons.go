@@ -22,7 +22,6 @@ var (
 	reasonReleaseName      = reason.Define("helm.invalid_release_name", "\"{{name}}\" is not a release name")
 	reasonRevision         = reason.Define("helm.invalid_revision", "revision must be a revision number")
 	reasonRollback         = reason.Define("helm.invalid_rollback_revision", "revision must be a revision number (0 = the previous one)")
-	reasonBodyTooLarge     = reason.Define("helm.body_too_large", "the request body is larger than {{size}} MiB")
 	reasonRepoName         = reason.Define("helm.invalid_repo_name", "\"{{name}}\" is not a repository name")
 	reasonOCIValues        = reason.Define("helm.oci_values_route", "the values of an OCI chart are read through POST /charts/oci/values")
 	reasonRefNotOCI        = reason.Define("helm.ref_not_oci", "ref must name an OCI chart")

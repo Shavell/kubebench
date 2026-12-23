@@ -38,6 +38,19 @@ those commits.
   audit log. A page of the audit log that takes longer than 10 s (an action
   filter on a large log) ends with `503` instead of holding up other
   requests.
+### Changed
+
+- API: Every route reads JSON bodies and boolean query parameters the same
+  way. A body must be sent as `Content-Type: application/json` (otherwise
+  `415`), may only hold the fields the route knows and exactly one JSON
+  value, and a body over the route's limit is `413`; the errors carry the
+  reasons `request.json_required`, `request.too_large`,
+  `request.body_required`, `request.invalid_json` and
+  `request.trailing_data`. Booleans in query strings are only `true` or
+  `false` (no longer `1` or `t` on core routes), and a malformed query
+  string is refused with `request.invalid_query` instead of losing the
+  pairs it cannot read. Scripts that post JSON without the header must
+  add it.
 
 ## [0.13.0] - 2026-12-23
 

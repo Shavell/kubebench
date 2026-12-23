@@ -1,10 +1,7 @@
 package access
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -44,28 +41,18 @@ func writeErr(w http.ResponseWriter, err error) {
 		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, err)
 		return
 	}
+	if plugin.WriteRequestError(w, err) {
+		return
+	}
 	plugin.WriteK8sError(w, err)
 }
 
 // maxBody bounds a review body; real ones are a few hundred bytes.
 const maxBody = 16 << 10
 
-// decodeBody reads a JSON body into v, refusing unknown fields and
-// trailing data.
+// decodeBody reads a JSON body into v (plugin.DecodeJSON).
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return invalidField("", reason.BodyTooLarge, reason.Params{"size": fmt.Sprintf("%d KiB", maxBody>>10)})
-		}
-		return invalidField("", reason.InvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return invalidField("", reason.TrailingData, nil)
-	}
-	return nil
+	return plugin.DecodeJSON(w, r, v, maxBody)
 }
 
 // requestFromQuery reads the access question of GET /who-can.

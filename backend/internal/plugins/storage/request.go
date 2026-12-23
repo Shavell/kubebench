@@ -3,8 +3,6 @@ package storage
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -55,6 +53,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	var bad *invalid
 	var conflict *conflictErr
 	switch {
+	case plugin.WriteRequestError(w, err):
 	case errors.As(err, &bad):
 		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, err)
 	case errors.As(err, &conflict):
@@ -64,22 +63,9 @@ func writeErr(w http.ResponseWriter, err error) {
 	}
 }
 
-// decodeBody reads a JSON body into v, refusing unknown fields (a typo
-// would otherwise be ignored silently) and trailing data.
+// decodeBody reads a JSON body into v (plugin.DecodeJSON).
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return invalidField("", reason.BodyTooLarge, reason.Params{"size": fmt.Sprintf("%d KiB", maxBody>>10)})
-		}
-		return invalidField("", reason.InvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return invalidField("", reason.TrailingData, nil)
-	}
-	return nil
+	return plugin.DecodeJSON(w, r, v, maxBody)
 }
 
 // createOptions is a server-side dry run whenever the request asks for one

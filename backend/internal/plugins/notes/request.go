@@ -1,9 +1,7 @@
 package notes
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -60,6 +58,7 @@ func invalidField(field string, code reason.Code, params reason.Params) error {
 func writeErr(w http.ResponseWriter, err error) {
 	var bad *invalidErr
 	switch {
+	case plugin.WriteRequestError(w, err):
 	case errors.As(err, &bad):
 		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, err)
 	case errors.Is(err, store.ErrNotFound):
@@ -76,19 +75,7 @@ func writeErr(w http.ResponseWriter, err error) {
 
 // decode reads a JSON body of at most maxRequest bytes into v.
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequest))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return invalidField("body", reasonRequestSize, reason.Params{"max": maxRequest})
-		}
-		return invalidField("body", reasonInvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	if dec.Decode(&struct{}{}) != io.EOF {
-		return invalidField("body", reasonTrailingData, nil)
-	}
-	return nil
+	return plugin.DecodeJSON(w, r, v, maxRequest)
 }
 
 // content is the editable part of create and update requests.

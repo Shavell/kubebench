@@ -42,7 +42,7 @@ var (
 // neat=true strips the fields the API server maintains.
 func (s *Server) handleYAML(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
-	neat, err := flagParam(q, "neat")
+	neat, err := boolFlag(q, "neat", false)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -95,13 +95,11 @@ func logOptions(q url.Values) (kube.LogOptions, error) {
 		}
 		opts.TailLines = min(n, maxLogTail)
 	}
-	if raw := q.Get("previous"); raw != "" {
-		previous, err := strconv.ParseBool(raw)
-		if err != nil {
-			return opts, badRequest(reason.FieldBoolean, reason.Params{"field": "previous"})
-		}
-		opts.Previous = previous
+	previous, err := boolFlag(q, "previous", false)
+	if err != nil {
+		return opts, err
 	}
+	opts.Previous = previous
 	if raw := q.Get("sinceSeconds"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || n < 1 {

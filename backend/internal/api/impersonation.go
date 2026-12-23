@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -164,7 +165,9 @@ func decodeImpersonation(raw json.RawMessage) (*impersonationSettings, error) {
 		return nil, nil
 	}
 	var body impersonationSettings
-	if err := json.Unmarshal(raw, &body); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields() // as the request body around it
+	if err := dec.Decode(&body); err != nil {
 		return nil, badRequest(reasonImpersonationBody, reason.Params{"detail": err.Error()})
 	}
 	return &body, nil

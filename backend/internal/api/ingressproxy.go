@@ -76,7 +76,11 @@ func (s *Server) handleOpenIngressProxy(w http.ResponseWriter, r *http.Request, 
 	ns, name := r.PathValue("ns"), r.PathValue("name")
 	q := r.URL.Query()
 	host, path := q.Get("host"), q.Get("path")
-	isDefault := q.Get("default") == "true"
+	isDefault, err := boolFlag(q, "default", false)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	scheme := q.Get("scheme")
 	if scheme == "" {
 		scheme = "http"

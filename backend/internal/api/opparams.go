@@ -23,17 +23,10 @@ func requiredParam(q url.Values, key string) (string, error) {
 	return v, nil
 }
 
-// boolFlag parses an optional true/false query parameter.
+// boolFlag parses an optional true/false query parameter
+// (plugin.QueryBool).
 func boolFlag(q url.Values, key string, fallback bool) (bool, error) {
-	raw := q.Get(key)
-	if raw == "" {
-		return fallback, nil
-	}
-	v, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, badRequest(reason.FieldBoolean, reason.Params{"field": key})
-	}
-	return v, nil
+	return plugin.QueryBool(q, key, fallback)
 }
 
 // boundedInt parses an optional integer query parameter in [lowest, highest].

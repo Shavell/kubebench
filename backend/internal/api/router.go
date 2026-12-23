@@ -191,6 +191,12 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 			writeErr(w, err)
 			return
 		}
+		// A query string that does not parse is refused as such, before
+		// any of its flags is judged.
+		if err := plugin.CheckQuery(r); err != nil {
+			writeErr(w, err)
+			return
+		}
 		if !dryRunValid {
 			writeErr(w, badRequest(reason.FieldBoolean, reason.Params{"field": "dryRun"}))
 			return

@@ -67,7 +67,7 @@ func getApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 // syncApplication serves POST …/sync: it requests a sync operation.
 func syncApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	var req SyncRequest
-	if err := decodeBody(r, &req); err != nil {
+	if err := decodeBody(w, r, &req); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -87,7 +87,7 @@ func syncApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) 
 // rollbackApplication serves POST …/rollback: a sync to a history entry.
 func rollbackApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	var req RollbackRequest
-	if err := decodeBody(r, &req); err != nil {
+	if err := decodeBody(w, r, &req); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -172,7 +172,7 @@ func auditOperation(c *plugin.Context, action string, app *unstructured.Unstruct
 // to compare the Application with its source again, a hard refresh also
 // regenerating the manifests instead of using the repo server's cache.
 func refreshApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
-	hard, err := boolParam(r, "hard", false)
+	hard, err := plugin.RequestBool(r, "hard", false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -203,7 +203,7 @@ func refreshApplication(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 // the managed resources first; otherwise the finalizer is removed and the
 // resources stay.
 func deleteApplication(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
-	cascade, err := boolParam(r, "cascade", true)
+	cascade, err := plugin.RequestBool(r, "cascade", true)
 	if err != nil {
 		writeError(w, err)
 		return

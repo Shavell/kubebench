@@ -68,6 +68,7 @@ func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &re):
 		plugin.WriteError(w, re.status, re.code, re)
+	case plugin.WriteRequestError(w, err):
 	case errors.Is(err, driver.ErrReleaseNotFound):
 		plugin.WriteError(w, http.StatusNotFound, plugin.CodeNotFound, err)
 	case errors.As(err, &status), errors.As(err, &urlErr), errors.As(err, &netErr),
