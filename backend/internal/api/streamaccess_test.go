@@ -205,6 +205,11 @@ func TestTerminalLimitPerUser(t *testing.T) {
 	}
 	_, resp, err := dial(t, e, srv, "alice", "ns=default&pod=web-1&container=app", nil)
 	refused(t, resp, err, http.StatusTooManyRequests, plugin.CodeRateLimited)
+	// A stream slot frees when another stream ends, not after a known
+	// time: the refusal names no Retry-After (docs/api.md, Errors).
+	if after := resp.Header.Get("Retry-After"); after != "" {
+		t.Fatalf("stream limit Retry-After = %q", after)
+	}
 	if _, _, err := dial(t, e, srv, "admin", "ns=default&pod=web-1&container=app", nil); err != nil {
 		t.Fatalf("another user's terminal: %v", err)
 	}
@@ -270,7 +275,7 @@ func TestStreamAccessAfterExternalSignIn(t *testing.T) {
 			c := &call{user: user, token: token}
 			req := httptest.NewRequest(http.MethodPost, "/api/exec", nil)
 			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(e.cluster))
-			if err := e.srv.authorize(req, c, accessExec, nil, true); err != nil {
+			if err := e.srv.authorize(req, c, accessExec, nil, true, false); err != nil {
 				t.Fatal(err)
 			}
 			reviews := e.impersonationReviews()

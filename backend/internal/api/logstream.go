@@ -71,10 +71,10 @@ func parseLogStreamRequest(q url.Values) (logStreamRequest, error) {
 		req.opts.TailLines = &tail
 	}
 	var err error
-	if req.opts.Previous, err = boolQuery(q, "previous"); err != nil {
+	if req.opts.Previous, err = boolFlag(q, "previous", false); err != nil {
 		return req, err
 	}
-	if req.opts.Timestamps, err = boolQuery(q, "timestamps"); err != nil {
+	if req.opts.Timestamps, err = boolFlag(q, "timestamps", false); err != nil {
 		return req, err
 	}
 	if raw := q.Get("sinceSeconds"); raw != "" {
@@ -85,19 +85,6 @@ func parseLogStreamRequest(q url.Values) (logStreamRequest, error) {
 		req.opts.SinceSeconds = n
 	}
 	return req, nil
-}
-
-// boolQuery parses an optional true/false query parameter.
-func boolQuery(q url.Values, name string) (bool, error) {
-	raw := q.Get(name)
-	if raw == "" {
-		return false, nil
-	}
-	v, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, badRequest(reason.FieldBoolean, reason.Params{"field": name})
-	}
-	return v, nil
 }
 
 // handleLogStream follows container logs as Server-Sent Events: one

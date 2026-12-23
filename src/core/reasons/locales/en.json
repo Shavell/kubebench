@@ -46,8 +46,7 @@
     "operation_running": "another operation is already running on application {{namespace}}/{{name}}; wait for it to finish",
     "empty_resources": "select at least one resource for a selective sync",
     "resource_kind_name": "every selected resource needs a kind and a name",
-    "rollback_auto_sync": "rollback is not possible while automated sync is enabled; disable it first",
-    "several_json_values": "invalid request body: more than one JSON value"
+    "rollback_auto_sync": "rollback is not possible while automated sync is enabled; disable it first"
   },
   "auth": {
     "admin_required": "this action needs an administrator",
@@ -126,7 +125,6 @@
     "invalid_kubeconfig": "invalid kubeconfig: {{detail}}",
     "invalid_name": "a cluster name is 1-63 characters",
     "no_access": "you have no access to cluster \"{{name}}\"",
-    "not_found": "cluster \"{{name}}\" not found",
     "nothing_to_update": "nothing to update: send name, readOnly, environment, credentials and/or allowedNamespaces",
     "oidc_incomplete": "the kubeconfig's oidc auth provider lacks {{field}}",
     "path_disabled": "adding clusters by server-side path is disabled (KUBEBENCH_ALLOW_PATH_KUBECONFIG); paste the kubeconfig instead",
@@ -189,7 +187,6 @@
   },
   "helm": {
     "archive_too_large": "the chart archive is larger than {{size}} MiB",
-    "body_too_large": "the request body is larger than {{size}} MiB",
     "chart_repo_required": "chart.repo must name an added repository",
     "chart_source": "chart must name exactly one of {repo, name}, {ref} or {uploadId}",
     "download_failed": "could not download chart {{chart}}: {{detail}}",
@@ -318,7 +315,6 @@
     "global_shared": "{{field}}: only personal notes can be global",
     "invalid_api_version": "{{field}}: \"{{value}}\" is not an API version",
     "invalid_id": "{{field}}: \"{{value}}\" is not a note id",
-    "invalid_json": "{{field}}: invalid JSON: {{detail}}",
     "invalid_kind": "{{field}}: \"{{value}}\" is not a Kubernetes kind",
     "invalid_name": "{{field}}: \"{{value}}\" is not an object name",
     "invalid_namespace": "{{field}}: \"{{value}}\" is not a namespace name",
@@ -326,14 +322,12 @@
     "limit": "{{field}}: must be 1-{{max}}",
     "limit_reached": "you have reached the limit of {{max}} notes; delete notes you no longer need",
     "not_found": "note not found",
-    "request_too_large": "{{field}}: the request is larger than {{max}} bytes",
     "scope": "{{field}}: must be all, personal or shared",
     "title_empty": "{{field}}: must not be empty",
     "title_line": "{{field}}: must be a single line of text",
     "title_too_long": "{{field}}: must be at most {{max}} characters",
     "too_many_tags": "{{field}}: at most {{max}} tags",
     "too_many_terms": "{{field}}: at most {{max}} search terms",
-    "trailing_data": "{{field}}: unexpected data after the JSON object",
     "version_required": "{{field}}: must name the version the edit is based on"
   },
   "passthrough": {
@@ -385,7 +379,10 @@
     "target_scheme": "scheme must be http or https, not \"{{scheme}}\""
   },
   "request": {
+    "body_required": "the request needs a JSON body",
     "invalid_json": "invalid JSON body: {{detail}}",
+    "invalid_query": "invalid query string: {{detail}}",
+    "json_required": "the request body must be JSON (Content-Type: application/json)",
     "too_large": "the request body is larger than {{size}}",
     "trailing_data": "invalid JSON body: unexpected data after the object"
   },
@@ -498,7 +495,7 @@
   },
   "users": {
     "assignment_missing": "a user or cluster of the assignments does not exist",
-    "assignments_required": "send assignments (or the v0.4 clusterIds)",
+    "assignments_required": "send assignments, a list of clusterId and role ([] removes them all)",
     "delete_self": "you cannot delete your own account",
     "exists": "user \"{{name}}\": already exists",
     "invalid_cluster_role": "invalid cluster role \"{{role}}\": use viewer or operator",

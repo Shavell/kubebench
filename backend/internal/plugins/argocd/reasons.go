@@ -16,5 +16,4 @@ var (
 	reasonAutoSync            = reason.Define("argocd.rollback_auto_sync", "rollback is not possible while automated sync is enabled; disable it first")
 	reasonNoHistoryEntry      = reason.Define("argocd.no_history_entry", "the application has no history entry {{id}}")
 	reasonHistorySource       = reason.Define("argocd.history_without_source", "history entry {{id}} does not record its source (deployed by Argo CD 1.4 or older)")
-	reasonSeveralValues       = reason.Define("argocd.several_json_values", "invalid request body: more than one JSON value")
 )

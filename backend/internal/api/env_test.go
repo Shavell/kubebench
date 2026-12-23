@@ -161,6 +161,12 @@ func (e *testEnv) addUser(name, role, clusterRole string) {
 // do sends a request as user ("" = anonymous); a non-nil body is JSON.
 func (e *testEnv) do(method, target, user string, body any) *httptest.ResponseRecorder {
 	e.t.Helper()
+	return e.serve(e.request(method, target, user, body))
+}
+
+// request is the request do sends.
+func (e *testEnv) request(method, target, user string, body any) *http.Request {
+	e.t.Helper()
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -181,7 +187,7 @@ func (e *testEnv) do(method, target, user string, body any) *httptest.ResponseRe
 			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(*u.ActiveClusterID))
 		}
 	}
-	return e.serve(req)
+	return req
 }
 
 func (e *testEnv) serve(req *http.Request) *httptest.ResponseRecorder {

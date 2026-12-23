@@ -26,8 +26,8 @@ import (
 
 // Every route has the access level §7.4 names: mutations are write, dry
 // runs included (template lookups use KubeBench's credential); release
-// values and notes need exec; OCI fetches need write; repositories are added and
-// removed by admins.
+// values and notes need exec; OCI fetches need write; repositories are added,
+// removed and updated by admins, whatever cluster is active (global).
 func TestRouteAccess(t *testing.T) {
 	h := newHarness(t)
 	want := map[string]plugin.Access{
@@ -41,9 +41,9 @@ func TestRouteAccess(t *testing.T) {
 		"POST /releases/{ns}/{name}/upgrade":  plugin.AccessWrite | plugin.LongRunning,
 		"POST /install":                       plugin.AccessWrite | plugin.LongRunning,
 		"GET /repos":                          plugin.AccessRead,
-		"POST /repos":                         plugin.AccessAdmin,
-		"DELETE /repos/{name}":                plugin.AccessAdmin,
-		"POST /repos/update":                  plugin.AccessWrite,
+		"POST /repos":                         plugin.AccessAdmin | plugin.Global,
+		"DELETE /repos/{name}":                plugin.AccessAdmin | plugin.Global,
+		"POST /repos/update":                  plugin.AccessAdmin | plugin.Global,
 		"GET /charts/search":                  plugin.AccessRead,
 		"GET /charts/values":                  plugin.AccessRead,
 		"POST /charts/oci/values":             plugin.AccessWrite,

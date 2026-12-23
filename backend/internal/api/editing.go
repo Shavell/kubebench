@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,7 +54,7 @@ type applyResult struct {
 // access and nothing is persisted.
 func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, c *call) {
 	q := r.URL.Query()
-	force, err := flagParam(q, "force")
+	force, err := boolFlag(q, "force", false)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -124,14 +123,8 @@ func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request, c *call) {
 		return
 	}
 	var body editRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*maxManifestBytes)).Decode(&body); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeErr(w, fail(http.StatusRequestEntityTooLarge, plugin.CodeBadRequest, reasonManifestTooLarge,
-				reason.Params{"size": fmt.Sprintf("%d MiB", 2*maxManifestBytes>>20)}))
-			return
-		}
-		writeErr(w, badRequest(reason.InvalidJSON, reason.Params{"detail": err.Error()}))
+	if err := plugin.DecodeJSON(w, r, &body, 2*maxManifestBytes); err != nil {
+		writeErr(w, err)
 		return
 	}
 	dryRun := plugin.IsDryRun(r)
@@ -409,16 +402,4 @@ func writeClusterErr(w http.ResponseWriter, err error) {
 	default:
 		plugin.WriteK8sError(w, err)
 	}
-}
-
-// flagParam reads an optional boolean query flag.
-func flagParam(q url.Values, key string) (bool, error) {
-	raw := q.Get(key)
-	if raw == "" {
-		return false, nil
-	}
-	if value, valid := plugin.ParseBoolFlag(raw); valid {
-		return value, nil
-	}
-	return false, badRequest(reason.FieldBoolean, reason.Params{"field": key})
 }

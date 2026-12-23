@@ -46,8 +46,7 @@
     "operation_running": "{{namespace}}/{{name}} uygulamasında zaten başka bir işlem çalışıyor; bitmesini bekleyin",
     "empty_resources": "Seçmeli senkronizasyon için en az bir kaynak seçin",
     "resource_kind_name": "Seçilen her kaynağın bir kind'ı ve adı olmalı",
-    "rollback_auto_sync": "Otomatik senkronizasyon açıkken geri alma yapılamaz; önce kapatın",
-    "several_json_values": "Geçersiz istek gövdesi: birden fazla JSON değeri"
+    "rollback_auto_sync": "Otomatik senkronizasyon açıkken geri alma yapılamaz; önce kapatın"
   },
   "auth": {
     "admin_required": "Bu işlem için yönetici gerekir",
@@ -126,7 +125,6 @@
     "invalid_kubeconfig": "Geçersiz kubeconfig: {{detail}}",
     "invalid_name": "Cluster adı 1-63 karakter olmalı",
     "no_access": "\"{{name}}\" cluster'ına erişiminiz yok",
-    "not_found": "\"{{name}}\" cluster'ı bulunamadı",
     "nothing_to_update": "Güncellenecek bir şey yok: name, readOnly, environment, credentials ve/veya allowedNamespaces gönderin",
     "oidc_incomplete": "Kubeconfig'teki oidc auth provider'ında {{field}} eksik",
     "path_disabled": "Sunucu tarafındaki bir yol ile cluster eklemek kapalı (KUBEBENCH_ALLOW_PATH_KUBECONFIG); bunun yerine kubeconfig'i yapıştırın",
@@ -189,7 +187,6 @@
   },
   "helm": {
     "archive_too_large": "Chart arşivi {{size}} MiB'tan büyük",
-    "body_too_large": "İstek gövdesi {{size}} MiB'tan büyük",
     "chart_repo_required": "chart.repo eklenmiş bir depoyu belirtmeli",
     "chart_source": "chart, {repo, name}, {ref} veya {uploadId} seçeneklerinden tam olarak birini belirtmeli",
     "download_failed": "{{chart}} chart'ı indirilemedi: {{detail}}",
@@ -318,7 +315,6 @@
     "global_shared": "{{field}}: yalnızca kişisel notlar genel olabilir",
     "invalid_api_version": "{{field}}: \"{{value}}\" bir API sürümü değil",
     "invalid_id": "{{field}}: \"{{value}}\" bir not kimliği değil",
-    "invalid_json": "{{field}}: geçersiz JSON: {{detail}}",
     "invalid_kind": "{{field}}: \"{{value}}\" bir Kubernetes kind'ı değil",
     "invalid_name": "{{field}}: \"{{value}}\" bir nesne adı değil",
     "invalid_namespace": "{{field}}: \"{{value}}\" bir namespace adı değil",
@@ -326,14 +322,12 @@
     "limit": "{{field}}: 1-{{max}} arasında olmalı",
     "limit_reached": "{{max}} not sınırına ulaştınız; artık gerekmeyen notları silin",
     "not_found": "Not bulunamadı",
-    "request_too_large": "{{field}}: istek {{max}} bayttan büyük",
     "scope": "{{field}}: all, personal veya shared olmalı",
     "title_empty": "{{field}}: boş olamaz",
     "title_line": "{{field}}: tek satırlık bir metin olmalı",
     "title_too_long": "{{field}}: en fazla {{max}} karakter olmalı",
     "too_many_tags": "{{field}}: en fazla {{max}} etiket",
     "too_many_terms": "{{field}}: en fazla {{max}} arama terimi",
-    "trailing_data": "{{field}}: JSON nesnesinden sonra beklenmeyen veri",
     "version_required": "{{field}}: düzenlemenin dayandığı sürümü belirtmeli"
   },
   "passthrough": {
@@ -385,7 +379,10 @@
     "target_scheme": "Şema http veya https olmalı, \"{{scheme}}\" değil"
   },
   "request": {
+    "body_required": "İstek bir JSON gövdesi gerektirir",
     "invalid_json": "Geçersiz JSON gövdesi: {{detail}}",
+    "invalid_query": "Geçersiz sorgu dizesi: {{detail}}",
+    "json_required": "İstek gövdesi JSON olmalı (Content-Type: application/json)",
     "too_large": "İstek gövdesi {{size}} sınırından büyük",
     "trailing_data": "Geçersiz JSON gövdesi: nesneden sonra beklenmeyen veri"
   },
@@ -498,7 +495,7 @@
   },
   "users": {
     "assignment_missing": "Atamalardaki bir kullanıcı veya cluster mevcut değil",
-    "assignments_required": "assignments gönderin (veya v0.4'teki clusterIds)",
+    "assignments_required": "assignments gönderin: clusterId ve role listesi ([] hepsini kaldırır)",
     "delete_self": "Kendi hesabınızı silemezsiniz",
     "exists": "\"{{name}}\" kullanıcısı zaten var",
     "invalid_cluster_role": "Geçersiz cluster rolü \"{{role}}\": viewer veya operator kullanın",

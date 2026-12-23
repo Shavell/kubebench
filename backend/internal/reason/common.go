@@ -7,6 +7,9 @@ var (
 	TrailingData = Define("request.trailing_data", "invalid JSON body: unexpected data after the object")
 	// BodyTooLarge takes the limit with its unit, e.g. "256 KiB".
 	BodyTooLarge = Define("request.too_large", "the request body is larger than {{size}}")
+	BodyRequired = Define("request.body_required", "the request needs a JSON body")
+	JSONRequired = Define("request.json_required", "the request body must be JSON (Content-Type: application/json)")
+	InvalidQuery = Define("request.invalid_query", "invalid query string: {{detail}}")
 
 	FieldRequired = Define("field.required", "{{field}} is required")
 	FieldBoolean  = Define("field.boolean", "{{field}} must be true or false")

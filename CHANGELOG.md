@@ -38,6 +38,36 @@ those commits.
   audit log. A page of the audit log that takes longer than 10 s (an action
   filter on a large log) ends with `503` instead of holding up other
   requests.
+- API: Every route reads JSON bodies and boolean query parameters the same
+  way. A body must be sent as `Content-Type: application/json` (otherwise
+  `415`), may only hold the fields the route knows and exactly one JSON
+  value, and a body over the route's limit is `413`; the errors carry the
+  reasons `request.json_required`, `request.too_large`,
+  `request.body_required`, `request.invalid_json` and
+  `request.trailing_data`. Booleans in query strings are only `true` or
+  `false` (no longer `1` or `t` on core routes), and a malformed query
+  string is refused with `request.invalid_query` instead of losing the
+  pairs it cannot read. Scripts that post JSON without the header must
+  add it.
+- API: A `429` of the Kubernetes API server keeps the `Retry-After` it
+  asked for.
+- Helm: Updating the chart repositories' indexes needs a global admin, like
+  adding and removing them; operators could before. The three repository
+  actions no longer depend on the admin's active cluster: they work with no
+  cluster, on a read-only cluster and where Helm is unavailable, and their
+  audit rows name no cluster. Upgrade note: scripts that call
+  `POST /api/plugins/helm/repos/update` with an operator's session now get
+  `403 admin_required`.
+
+### Removed
+
+- API: The v0.4 request forms deprecated in v0.11: `POST /api/clusters` with
+  query parameters (use a JSON body), `clusterIds` in
+  `PUT /api/users/{id}/clusters` (use `assignments`), the `clusters` field
+  of `GET /api/users` (use `assignments[].cluster`), `DELETE
+  /api/clusters?name=` (use `DELETE /api/clusters/{id}`) and `POST
+  /api/clusters/activate?name=` (use `?id=`). They are refused now; no
+  response carries `Deprecation: true` any more.
 
 ## [0.13.0] - 2026-12-23
 

@@ -12,7 +12,8 @@ import (
 
 // The Helm plugin's mutations go through the router's gates: viewers are
 // refused before the handler runs, dry runs and OCI fetches included,
-// release values and notes need exec, repositories need an admin, and every attempt
+// release values and notes need exec, repositories (adding, removing and
+// updating them) need an admin, and every attempt
 // is audited without the request body.
 func TestHelmPluginGates(t *testing.T) {
 	p := helm.New()
@@ -39,7 +40,6 @@ func TestHelmPluginGates(t *testing.T) {
 		{http.MethodPost, "/api/plugins/helm/releases/shop/web/upgrade", map[string]any{}, "release/shop/web"},
 		{http.MethodPost, "/api/plugins/helm/releases/shop/web/rollback", map[string]int{"revision": 1}, "release/shop/web"},
 		{http.MethodDelete, "/api/plugins/helm/releases/shop/web?keepHistory=true", nil, "release/shop/web"},
-		{http.MethodPost, "/api/plugins/helm/repos/update", nil, "repo"},
 		{http.MethodPost, "/api/plugins/helm/charts/upload", nil, "chart"},
 	} {
 		expect(t, e.do(tc.method, tc.target, "bob", tc.body), http.StatusForbidden, plugin.CodeForbiddenRole)
@@ -52,6 +52,10 @@ func TestHelmPluginGates(t *testing.T) {
 		expect(t, e.do(http.MethodPost, "/api/plugins/helm/repos", user, map[string]string{"name": "r", "url": "https://example.com"}),
 			http.StatusForbidden, plugin.CodeAdminRequired)
 		expect(t, e.do(http.MethodDelete, "/api/plugins/helm/repos/r", user, nil), http.StatusForbidden, plugin.CodeAdminRequired)
+		expect(t, e.do(http.MethodPost, "/api/plugins/helm/repos/update", user, nil), http.StatusForbidden, plugin.CodeAdminRequired)
+		if row := e.lastAudit(); row.Username != user || row.Status != http.StatusForbidden || row.Target != "repo" {
+			t.Fatalf("update refusal row %+v", row)
+		}
 	}
 	if m := e.mutations(); len(m) != 0 {
 		t.Fatalf("refused requests reached the cluster: %v", m)

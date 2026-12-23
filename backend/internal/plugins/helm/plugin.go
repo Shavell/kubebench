@@ -90,8 +90,9 @@ var errNotStarted = reason.New(reasonNotStarted, nil)
 // revealing a Secret; manifests are served
 // at read level with Secret values redacted. Fetching from an OCI
 // registry (any host the caller names) needs write, while added
-// repositories are the admin's allow-list. Repositories are added and
-// removed by admins; updating their indexes is a write.
+// repositories are the admin's allow-list. Repositories are shared by
+// every cluster: admins add and remove them and update their indexes,
+// whatever cluster is active (plugin.Global).
 //
 // Install, upgrade, rollback and uninstall are long-running: they bound
 // themselves (actionTimeout for hooks and deletions, downloadWait and
@@ -119,9 +120,9 @@ func (p *Plugin) Routes(r plugin.Router) {
 	handle(http.MethodPost, "/install", plugin.AccessWrite|plugin.LongRunning, p.handleInstall)
 
 	handle(http.MethodGet, "/repos", plugin.AccessRead, p.handleListRepos)
-	handle(http.MethodPost, "/repos", plugin.AccessAdmin, p.handleAddRepo)
-	handle(http.MethodDelete, "/repos/{name}", plugin.AccessAdmin, p.handleRemoveRepo)
-	handle(http.MethodPost, "/repos/update", plugin.AccessWrite, p.handleUpdateRepos)
+	handle(http.MethodPost, "/repos", plugin.AccessAdmin|plugin.Global, p.handleAddRepo)
+	handle(http.MethodDelete, "/repos/{name}", plugin.AccessAdmin|plugin.Global, p.handleRemoveRepo)
+	handle(http.MethodPost, "/repos/update", plugin.AccessAdmin|plugin.Global, p.handleUpdateRepos)
 
 	handle(http.MethodGet, "/charts/search", plugin.AccessRead, p.handleSearchCharts)
 	handle(http.MethodGet, "/charts/values", plugin.AccessRead, p.handleChartValues)

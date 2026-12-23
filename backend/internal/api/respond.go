@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -71,9 +70,12 @@ func hasCode(err error, code string) bool {
 // cluster go through plugin.WriteK8sError instead.
 func writeErr(w http.ResponseWriter, err error) {
 	var ae *apiError
+	var re *plugin.RequestError
 	switch {
 	case errors.As(err, &ae):
 		plugin.WriteError(w, ae.status, ae.code, ae)
+	case errors.As(err, &re):
+		plugin.WriteError(w, re.Status, plugin.CodeBadRequest, re)
 	case errors.Is(err, store.ErrNotFound):
 		plugin.WriteError(w, http.StatusNotFound, plugin.CodeNotFound, reason.Wrap(err, reasonNotFound, nil))
 	case errors.Is(err, store.ErrLastAdmin):
@@ -93,15 +95,8 @@ func writeOK(w http.ResponseWriter) { plugin.WriteJSON(w, map[string]bool{"ok": 
 
 const maxJSONBody = 1 << 20
 
-// decodeJSON reads a JSON request body of at most 1 MiB into v.
+// decodeJSON reads a JSON request body of at most 1 MiB into v
+// (plugin.DecodeJSON).
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(v); err != nil {
-		return badRequest(reason.InvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	return nil
+	return plugin.DecodeJSON(w, r, v, maxJSONBody)
 }
-
-// markDeprecated flags a response to a deprecated request form (one that a
-// later minor release removes; docs/releasing.md): `Deprecation: true`.
-// Set it before the response is written.
-func markDeprecated(w http.ResponseWriter) { w.Header().Set("Deprecation", "true") }

@@ -161,7 +161,12 @@ Every route declares one of:
   read-only clusters (the service browser then sends only GET/HEAD and
   opens no WebSockets).
   **Audited.**
-- `admin` — global admin. Mutations audited.
+- `admin` — global admin. Mutations audited. A plugin's admin route may
+  be *global* (`plugin.Global`, v0.14) when it concerns KubeBench's
+  server-wide state and never a cluster (Helm repositories, §7.4): the
+  router then stops after `plugin_disabled`, without resolving the active
+  cluster, the pin, impersonation or Detect; the audit row names no
+  cluster.
 - `contribute` (plugin routes only, v0.6) — `read` + role operator/admin;
   the cluster may be read-only. For KubeBench-side data about a cluster
   that other users of it see (shared notes, §7.13), not for cluster
@@ -592,16 +597,16 @@ is gone or the page started without one. Neither action replays a mutation.
 
 ### 4.2 Users & password
 
-- `GET /api/users` (admin) → `[{"id","username","role","mustChangePassword","clusters":["name",…],"assignments":[{"clusterId","cluster","role"}]}]`
-  (`clusters` kept for compatibility).
+- `GET /api/users` (admin) → `[{"id","username","role","mustChangePassword","assignments":[{"clusterId","cluster","role"}]}]`
+  (the v0.4 `clusters` names were removed in v0.14).
 - `POST /api/users` (admin) `{"username","password","role"}` → `{"id"}`; the
   new user has `mustChangePassword` set.
 - `PATCH /api/users/{id}` (admin) `{"role"?: "admin"|"user", "password"?: "…"}`
   (a password reset sets `mustChangePassword` and ends the user's sessions,
   except the caller's own when admins reset their own password).
 - `DELETE /api/users/{id}` (admin).
-- `PUT /api/users/{id}/clusters` (admin) accepts `{"assignments":[{"clusterId":1,"role":"viewer"}]}`
-  or legacy `{"clusterIds":[1,2]}` (→ operator).
+- `PUT /api/users/{id}/clusters` (admin) takes `{"assignments":[{"clusterId":1,"role":"viewer"}]}`
+  (`[]` removes them all; the v0.4 `{"clusterIds":[…]}` was removed in v0.14).
 - `POST /api/auth/password` (authed) `{"currentPassword","newPassword"}`
   (8 characters to 72 bytes and different from the current one, else `400`;
   a wrong current password is `403 forbidden`, throttled like logins;
@@ -618,7 +623,8 @@ is gone or the page started without one. Neither action replays a mutation.
   select the cluster by its ID: a name can move to another cluster while a
   list is open (rename), so an ID that is gone is `404`, never resolved by
   name. The v0.4 forms by name (`DELETE /api/clusters?name=`,
-  `activate?name=`) are deprecated and removed in v0.14.
+  `activate?name=`) were removed in v0.14, as was the v0.4 query form of
+  `POST /api/clusters`.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`
@@ -824,6 +830,11 @@ const DryRunnable Access = 1 << 8
 // (§3.5).
 const LongRunning Access = 1 << 9
 
+// Global is combined with AccessAdmin only, for a route about KubeBench's
+// server-wide state: no active cluster, pin, read-only flag,
+// impersonation or Detect; Context.Runtime is nil (§3.2, v0.14).
+const Global Access = 1 << 10
+
 func IsDryRun(r *http.Request) bool // exactly dryRun=true
 
 type Manifest struct {
@@ -837,7 +848,7 @@ type Status struct {
 
 // Context is what a plugin handler gets for one request.
 type Context struct {
-    Runtime *kube.Runtime   // the caller's active cluster
+    Runtime *kube.Runtime   // the caller's active cluster; nil on Global routes
     User    *store.User
     Role    string          // the caller's role on it: admin | operator | viewer (v0.6)
     Store   *store.Store    // for plugins with their own tables (store migrations), e.g. notes (v0.6)
@@ -1431,7 +1442,8 @@ the values they are rendered from), `GET /releases/{ns}/{name}/manifest?revision
 `POST /install {name,namespace,createNamespace,chart:{repo,name,version}|{ref,version}|{uploadId},values,dryRun}` → `{release,manifest,notes}`,
 `POST /releases/{ns}/{name}/upgrade {chart…,values,reuseValues,dryRun}` → `{manifest,notes,currentManifest,baseRevision,baseStatus}`,
 `GET /repos`, `POST /repos {name,url,username?,password?}` (admin),
-`DELETE /repos/{name}` (admin), `POST /repos/update` (write),
+`DELETE /repos/{name}` (admin), `POST /repos/update` (admin; the three
+repository mutations are global admin routes, §3.2, v0.14),
 `GET /charts/search?q=`, `GET /charts/values?repo=&chart=&version=`,
 `POST /charts/oci/values {ref,version}` (write),
 `POST /charts/upload` (multipart `.tgz`, write; for offline installs).

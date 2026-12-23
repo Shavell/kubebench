@@ -32,10 +32,7 @@ func releaseRef(r *http.Request) (namespace, name string, err error) {
 }
 
 func booleanParam(r *http.Request, key string) (bool, error) {
-	if value, valid := plugin.QueryBoolFlag(r, key); valid {
-		return value, nil
-	}
-	return false, badRequest(reason.FieldBoolean, reason.Params{"field": key})
+	return plugin.RequestBool(r, key, false)
 }
 
 // revisionParam is the revision query parameter; absent means 0, the latest.
@@ -51,16 +48,9 @@ func revisionParam(r *http.Request) (int, error) {
 	return n, nil
 }
 
+// decodeJSON reads a JSON body into v (plugin.DecodeJSON).
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err := dec.Decode(v); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return badRequest(reasonBodyTooLarge, reason.Params{"size": maxBodyBytes >> 20})
-		}
-		return badRequest(reason.InvalidJSON, reason.Params{"detail": err.Error()})
-	}
-	return nil
+	return plugin.DecodeJSON(w, r, v, maxBodyBytes)
 }
 
 // refineAudit names what the body of an audited request acted on.

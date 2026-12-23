@@ -2,10 +2,8 @@ package security
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 
@@ -24,10 +22,8 @@ func listChecks(w http.ResponseWriter, _ *http.Request, _ *plugin.Context) {
 // answers the report.
 func (p *Plugin) scan(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	var opts ScanOptions
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&opts); err != nil && !errors.Is(err, io.EOF) {
-		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, reason.New(reason.InvalidJSON, reason.Params{"detail": err.Error()}))
+	if err := plugin.DecodeOptionalJSON(w, r, &opts, maxBody); err != nil {
+		plugin.WriteRequestError(w, err)
 		return
 	}
 	res, err := p.scans.run(r.Context(), c.Runtime, opts)

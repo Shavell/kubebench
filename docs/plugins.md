@@ -152,7 +152,10 @@ The contract:
   `AccessContribute` (v0.6) is for KubeBench-side data that every user of
   the cluster sees (shared notes): operator or admin, also on a read-only
   cluster, mutations audited. `c.Role` is the caller's role on the active
-  cluster.
+  cluster. `AccessAdmin|Global` (v0.14) is for an admin route about
+  KubeBench's server-wide state that never touches a cluster (Helm's chart
+  repositories): it works whatever cluster is active, or none, skips
+  `Detect` and gets `c.Runtime == nil`.
 - **Time limit**: routes of every level but `AccessAdmin` run under
   `KUBEBENCH_REQUEST_TIMEOUT` (30 s by default): pass `r.Context()` to
   cluster calls and report errors with `plugin.WriteK8sError`, which turns
@@ -168,6 +171,12 @@ The contract:
   `watch.Audience{UserID: …}` (personal data). The frontend queries that
   read the data declare `scope: {topics: ['kubebench:<name>']}` and re-run
   when the live-update stream reports it.
+- **Reading requests**: read JSON bodies with `plugin.DecodeJSON(w, r,
+  &v, limit)` (`plugin.DecodeOptionalJSON` when the body may be left out)
+  and boolean query parameters with `plugin.RequestBool(r, key, fallback)`,
+  and report their errors with `plugin.WriteRequestError(w, err)`, so that
+  a malformed request gets the same answer as on every other route
+  ([api.md](api.md#conventions)).
 - **Errors**: `plugin.WriteError(w, status, code, err)` with the codes of
   [api.md](api.md#errors), and `plugin.WriteK8sError(w, err)` for errors from
   the cluster. Explain your own refusals and unavailable states with reason

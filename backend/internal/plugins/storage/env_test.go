@@ -84,8 +84,12 @@ func (e *env) do(method, path string, body any) *httptest.ResponseRecorder {
 			e.t.Fatal(err)
 		}
 	}
+	req := httptest.NewRequest(method, path, &buf)
+	if buf.Len() > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rec := httptest.NewRecorder()
-	e.mux.ServeHTTP(rec, httptest.NewRequest(method, path, &buf))
+	e.mux.ServeHTTP(rec, req)
 	return rec
 }
 

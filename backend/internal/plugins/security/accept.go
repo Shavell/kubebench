@@ -133,10 +133,8 @@ type acceptRequest struct {
 
 func (p *Plugin) accept(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	var req acceptRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		plugin.WriteError(w, http.StatusBadRequest, plugin.CodeBadRequest, reason.New(reason.InvalidJSON, reason.Params{"detail": err.Error()}))
+	if err := plugin.DecodeJSON(w, r, &req, maxBody); err != nil {
+		plugin.WriteRequestError(w, err)
 		return
 	}
 	checkID, res, err := parseKey(req.Key)

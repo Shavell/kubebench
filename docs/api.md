@@ -16,19 +16,19 @@ The API is made for the KubeBench UI and external UI plugins. It is not a
 stable public API before 1.0: a minor release may change it, and the
 CHANGELOG says how.
 
-## Deprecated
+## Removed in 0.14
 
-These forms still work but are removed in v0.14
-([deprecation rule](releasing.md#compatibility-and-deprecation)). A response
-to a request that uses one carries the header `Deprecation: true`.
+These v0.4 forms were deprecated in v0.11 and are gone
+([deprecation rule](releasing.md#compatibility-and-deprecation)); no
+response carries a `Deprecation` header any more.
 
-| Deprecated form | Use instead |
-|---|---|
-| `POST /api/clusters` with query parameters (`?name=&path=&address=&context=`) and no JSON body | a JSON body `{"name", "path" \| "content" \| "address", "context"?}` |
-| `PUT /api/users/{id}/clusters` with `{"clusterIds":[…]}` (grants operator) | `{"assignments":[{"clusterId","role"}]}` |
-| the `clusters` field (cluster names) of `GET /api/users` (no header: the field is always present) | `assignments[].cluster` |
-| `DELETE /api/clusters?name=` | `DELETE /api/clusters/{id}` |
-| `POST /api/clusters/activate?name=` | `POST /api/clusters/activate?id=` |
+| Removed form | Answer now | Use instead |
+|---|---|---|
+| `POST /api/clusters` with query parameters (`?name=&path=&address=&context=`) and no JSON body | `400 bad_request` (`request.body_required`); a form body is `415` (`request.json_required`) | a JSON body `{"name", "path" \| "content" \| "address", "context"?}` |
+| `PUT /api/users/{id}/clusters` with `{"clusterIds":[…]}` (granted operator) | `400 bad_request` (`request.invalid_json`), also next to `assignments` | `{"assignments":[{"clusterId","role"}]}` |
+| the `clusters` field (cluster names) of `GET /api/users` | absent | `assignments[].cluster` |
+| `DELETE /api/clusters?name=` | `405 bad_request` | `DELETE /api/clusters/{id}` |
+| `POST /api/clusters/activate?name=` | `400 bad_request` (`api.required_params`) | `POST /api/clusters/activate?id=` |
 
 ## Conventions
 
@@ -36,7 +36,8 @@ to a request that uses one carries the header `Deprecation: true`.
   `kubebench_session` (SameSite=Lax; `Secure` per
   `KUBEBENCH_SECURE_COOKIES`). Every route except the public ones needs it.
 - **Active cluster.** Each user has one active cluster. Routes of level
-  `read`, `write`, `exec` and `browse`, and every plugin route, act on it. Only
+  `read`, `write`, `exec` and `browse`, and every plugin route except the
+  Helm repository administration (*global*, below), act on it. Only
   `POST /api/clusters/activate` changes it, and `GET /api/info` picks the
   first usable cluster when none is active.
 - **Origin check.** A non-GET request (and a WebSocket upgrade) whose
@@ -45,7 +46,18 @@ to a request that uses one carries the header `Deprecation: true`.
   browser marks `Sec-Fetch-Site: cross-site`.
 - **Bodies** are JSON (`Content-Type: application/json`) unless stated.
   They must arrive within one minute. Most query parameters that name an
-  object are `ns` and `name`.
+  object are `ns` and `name`. Every JSON body is read the same way, core
+  and plugin routes alike: a non-empty body with another media type (or
+  none) is `415 bad_request` (`request.json_required`); a body over the
+  route's limit (1 MiB on core routes; `size` names it) is `413
+  bad_request` (`request.too_large`); a missing body (also whitespace or
+  `null`) where one is required is `request.body_required`, malformed JSON
+  or a field the route does not know is `request.invalid_json` (`detail`)
+  and more than one JSON value is `request.trailing_data`, all `400
+  bad_request`.
+- **Query strings** must parse as a whole: a malformed one (a bad `%`
+  escape, a `;` separator) is `400 bad_request` (`request.invalid_query`)
+  on every route that needs a session (the passthrough included).
 - **Request timeout.** Core and plugin routes of level `read`, `write`,
   `exec`, `contribute` and `browse` end after `KUBEBENCH_REQUEST_TIMEOUT`
   (default 30 s) with `504 kubernetes` when the cluster has not answered
@@ -55,8 +67,9 @@ to a request that uses one carries the header `Deprecation: true`.
   (waits for the container), the passthrough (60 s of its own), Helm
   install, upgrade, rollback and uninstall (below) and the security
   `POST /scan` (2 minutes of its own).
-- **Booleans** in query strings are `true` or `false`; anything else is
-  `400 bad_request`, except on the passthrough (below).
+- **Booleans** in query strings are `true` or `false`, given once;
+  anything else (`1`, `TRUE`, an empty value, a repeated parameter) is
+  `400 bad_request` (`field.boolean`), except on the passthrough (below).
 - **Mutations without a result** answer `{"ok": true}`.
 - **Dry runs.** Routes marked *dry-run* take `dryRun=true` (exactly that
   value). Such a request needs only `read`, is not audited and performs a
@@ -173,15 +186,15 @@ Codes:
 | `admin_required` | 403 | the route is for global admins |
 | `no_cluster` | 409 / 503 | no usable active cluster (409), or its connection cannot be built (503) |
 | `not_found` | 404 | unknown object, kind or API path |
-| `bad_request` | 400 / 405 / 413 / 428 | invalid input; `405` with an `Allow` header for a known path with the wrong method |
+| `bad_request` | 400 / 405 / 413 / 415 / 428 | invalid input; `405` with an `Allow` header for a known path with the wrong method; `413` and `415` for a body that is too large or not JSON |
 | `conflict` | 409 | state does not allow it (paused rollout, running Argo CD operation, last admin, …) |
-| `rate_limited` | 429 | too many attempts or streams; see `Retry-After` |
+| `rate_limited` | 429 | too many attempts or streams. Sign-ins (`auth.too_many_attempts`, `auth.busy`) and the access plugin's review carry `Retry-After`; the stream, terminal and watch limits and Helm's download slots do not, as a slot frees when another request ends: back off and retry. A `429` of the Kubernetes API server (API Priority and Fairness) is `429 kubernetes` instead, with the server's `Retry-After` |
 | `plugin_disabled` | 404 | the backend plugin is disabled |
 | `plugin_unavailable` | 503 | the plugin's Detect says it cannot work on this cluster |
 | `capability_unavailable` | 503 | the cluster lacks what the route needs (e.g. Prometheus), with the reason |
 | `redacted_secret` | 400 | a Secret (or a Route, BuildConfig or Build credential) still holds redaction placeholders |
 | `kubernetes` | the API server's status | an error from the cluster; its `401` becomes `502` |
-| `internal` | 500 | a KubeBench-side failure |
+| `internal` | 500 / 502 / 503 | a KubeBench-side failure: `500` normally; `502` when the sign-in provider (OIDC or the directory) fails (`auth.signin.provider_error`); `503` while the server shuts down (new terminals) and when the Helm plugin has not started |
 
 Unknown `/api` paths answer `404 not_found`.
 
@@ -275,11 +288,11 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
-| GET | `/api/users` | admin | — | `[{"id","username","role","mustChangePassword","clusters":["name"] (deprecated),"assignments":[{"clusterId","cluster","role"}],"source":"local"\|"oidc"\|"ldap","displayName","email"}]` (`AppUser`) |
+| GET | `/api/users` | admin | — | `[{"id","username","role","mustChangePassword","assignments":[{"clusterId","cluster","role"}],"source":"local"\|"oidc"\|"ldap","displayName","email"}]` (`AppUser`) |
 | POST | `/api/users` | admin | `{"username","password","role":"admin"\|"user"}` | `{"id"}`; the user must change the password at the first sign-in. `409` (`users.exists`) when the name is taken, ignoring case |
 | PATCH | `/api/users/{id}` | admin | `{"role"?, "password"?}` | `{"ok":true}`; a reset sets must-change and ends the user's sessions; external users have no password to reset (`400`), and their role and assignments are replaced at their next sign-in (§3.6) |
 | DELETE | `/api/users/{id}` | admin | — | `{"ok":true}`; not yourself, not the last local admin (`409`): it is the break-glass account |
-| PUT | `/api/users/{id}/clusters` | admin | `{"assignments":[{"clusterId","role":"viewer"\|"operator"}]}` or the deprecated v0.4 form `{"clusterIds":[…]}` (operator; [Deprecated](#deprecated)) | `{"ok":true}` |
+| PUT | `/api/users/{id}/clusters` | admin | `{"assignments":[{"clusterId","role":"viewer"\|"operator"}]}` (required; `[]` removes every assignment) | `{"ok":true}`; `400` (`users.assignments_required`) without `assignments` |
 
 ## Authentication settings (admin, §3.6)
 
@@ -297,11 +310,10 @@ an EUS subscription needs: the status stays `end-of-life`) or `ended`;
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
 | GET | `/api/clusters` | authed | — | `ClusterEntry[]`: `{"id","name","source","active","context"?,"server"?,"address"?,"error"?,"readOnly","environment","role","platform","allowedNamespaces"}`; admins also get `kubeconfigPath`, `cloudAuth`, `cloudCredentials` (the provider only, never the secrets), `impersonation` (the settings below) and `origin`: how the cluster was added (`pasted`, `path`, `environment` = seeded from `KUBECONFIG`, `incluster`, `address`, or `unknown` for kubeconfigs stored before v0.9). Listing never connects to a cluster |
-| POST | `/api/clusters/activate` | authed | `?id=` (the deprecated `?name=` still works; [Deprecated](#deprecated)) | `{"ok":true}`; `404` for a missing cluster, `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
-| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` (the deprecated v0.4 query form `?name=&path=&address=&context=` still works; [Deprecated](#deprecated)) | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
+| POST | `/api/clusters/activate` | authed | `?id=` (required) | `{"ok":true}`; `404` for a missing cluster, `403` without an assignment, `400` for address bookmarks or a cluster that cannot be reached |
+| POST | `/api/clusters` | admin | `{"name", "content"? \| "path"? \| "address"?, "context"?, "credentials"?, "allowedNamespaces"?: [names], "impersonation"?}` | `{"ok":true,"id"}`; `path` needs `features.pathKubeconfig`, else `403`, and a path inside a directory KubeBench writes from requests (the plugins' data directories such as the Helm cache, the external plugins directory) is refused with `403`; pasted kubeconfigs that run exec plugins or read server files are refused with `403` unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC=true` (EKS, GKE and AKS stanzas and the `oidc` auth provider are handled in process; an `oidc` provider's `idp-certificate-authority` file counts as a server file); auth providers other than `oidc`, and an `oidc` provider without issuer, client ID or token, are refused with `400` for every source; pasted EKS, GKE and AKS kubeconfigs without credentials of their own (none, or an AWS `profile`) are refused with `403` unless `features.ambientCloudIdentity` (`KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY`) |
 | PATCH | `/api/clusters/{id}` | admin | `{"name"?, "readOnly"?, "environment"?: ""\|"development"\|"staging"\|"production", "credentials"?: object\|null, "allowedNamespaces"?: [names], "impersonation"?: object}` | `{"ok":true}`; `impersonation` changes only the fields given (a concurrent change to those settings during the merge returns `409 conflict`, retry with fresh settings); `allowedNamespaces` (design §7.16) are namespace names (at most 20, `[]` clears them) offered when the credential cannot list namespaces: a UI list, not a security boundary; removing the credentials of an EKS, GKE or AKS kubeconfig, or replacing them with an AWS `profile`, is refused with `403` unless `features.ambientCloudIdentity` or the kubeconfig is one of the server's own files (`origin` `path` or `environment`) |
 | DELETE | `/api/clusters/{id}` | admin | — | `{"ok":true}`; `404` for an ID that is gone (never resolved by name); sessions' active cluster, assignments and the group mappings bound to the cluster go with it (pending mappings that name it stay pending). Audited (target `cluster/<name>`; the detail counts the mappings as `groupMappingsDeleted`) |
-| DELETE | `/api/clusters` | admin | `?name=` (deprecated; [Deprecated](#deprecated)) | as `DELETE /api/clusters/{id}` |
 
 Cloud `credentials` (§7.12) are one of
 `{"provider":"aws","accessKeyId","secretAccessKey","sessionToken"?}`,
@@ -589,9 +601,9 @@ The other Helm routes end at the request timeout.
 | DELETE | `/releases/{ns}/{name}` | write | `?keepHistory=` | `{"ok":true,"release"}` |
 | POST | `/install` | write | `{"name","namespace","createNamespace","chart":{"repo","name","version"}\|{"ref","version"}\|{"uploadId"},"values","dryRun"}` | `{"release","manifest","notes"}` |
 | GET | `/repos` | read | — | `[{"name","url","authenticated","chartCount","updated","error"?}]` |
-| POST | `/repos` | admin | `{"name","url","username"?,"password"?}` | the repository; `409` for a duplicate name |
-| DELETE | `/repos/{name}` | admin | — | `{"ok":true}` |
-| POST | `/repos/update` | write | — | `{"repos":[{"name","ok","error"?}]}` |
+| POST | `/repos` | admin (global) | `{"name","url","username"?,"password"?}` | the repository; `409` for a duplicate name |
+| DELETE | `/repos/{name}` | admin (global) | — | `{"ok":true}` |
+| POST | `/repos/update` | admin (global) | — | `{"repos":[{"name","ok","error"?}]}` |
 | GET | `/charts/search` | read | `?q=` | ≤ 100 charts with their versions |
 | GET | `/charts/values` | read | `?repo=&chart=&version=` or `?uploadId=` | `{"chart","values"}` |
 | POST | `/charts/oci/values` | write | `{"ref":"oci://…","version"}` | `{"chart","values"}` |
@@ -600,6 +612,13 @@ The other Helm routes end at the request timeout.
 The optional query flags `dryRun` (install and upgrade), `keepHistory` (uninstall)
 and `all` (values) each accept a single `true` or `false`. Invalid flags return
 `400 bad_request` before the operation starts.
+
+Chart repositories are shared by every cluster. Adding, removing and
+updating them are *global* admin routes: they need a global admin and the
+plugin enabled, but no active cluster, and they ignore the expected-cluster
+pin, the cluster's read-only flag and whether Helm is available on it.
+Their audit rows name no cluster. (Before v0.14 an operator could update
+the indexes.)
 
 Install and upgrade dry runs need `write` and are audited: Helm's
 server-side dry run reads objects for template `lookup`s with KubeBench's

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -90,8 +91,6 @@ func TestDeleteActiveCluster(t *testing.T) {
 	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusOK, "")
 	expect(t, e.do(http.MethodGet, "/api/pods", "alice", nil), http.StatusConflict, plugin.CodeNoCluster)
 	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
-	// The deprecated form by name answers the same.
-	expect(t, e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
 }
 
 // Deleting by ID removes the row the caller saw, even after two clusters
@@ -111,11 +110,7 @@ func TestDeleteClusterByID(t *testing.T) {
 
 	target := fmt.Sprintf("/api/clusters/%d", e.cluster)
 	expect(t, e.do(http.MethodDelete, target, "bob", nil), http.StatusForbidden, plugin.CodeAdminRequired)
-	rec := e.do(http.MethodDelete, target, "admin", nil)
-	expect(t, rec, http.StatusOK, "")
-	if rec.Header().Get("Deprecation") != "" {
-		t.Fatalf("the ID form must not be deprecated: %v", rec.Header())
-	}
+	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusOK, "")
 	if rows := e.audit(); rows[0].Action != "DELETE /api/clusters/{id}" || rows[0].Target != "cluster/other" {
 		t.Fatalf("audit row = %+v", rows[0])
 	}
@@ -134,9 +129,9 @@ func TestActivateCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect(t, e.do(http.MethodPost, "/api/clusters/activate?name=other", "bob", nil), http.StatusForbidden, plugin.CodeForbidden)
-	expect(t, e.do(http.MethodPost, "/api/clusters/activate?name=missing", "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
-	expect(t, e.do(http.MethodPost, "/api/clusters/activate?name=other", "admin", nil), http.StatusOK, "")
+	activateOther := fmt.Sprintf("/api/clusters/activate?id=%d", other)
+	expect(t, e.do(http.MethodPost, activateOther, "bob", nil), http.StatusForbidden, plugin.CodeForbidden)
+	expect(t, e.do(http.MethodPost, activateOther, "admin", nil), http.StatusOK, "")
 	if u, _ := e.store.GetUser(e.users["admin"]); u.ActiveClusterID == nil || *u.ActiveClusterID != other {
 		t.Fatal("the active cluster did not change")
 	}
@@ -338,49 +333,56 @@ func TestAddClusterAuthProviders(t *testing.T) {
 	expect(t, add(trusting, "gcp", kubeconfigWithAuthProvider("gcp", nil)), http.StatusBadRequest, plugin.CodeBadRequest)
 }
 
-// The v0.4 request forms still work but are deprecated (removed in v0.14):
-// their responses carry `Deprecation: true`, the current forms' do not.
-func TestV04FormsAnnounceTheirDeprecation(t *testing.T) {
+// The v0.4 request forms were removed in v0.14: they are refused rather
+// than served, and nothing answers with a `Deprecation` header any more.
+func TestV04FormsAreRemoved(t *testing.T) {
 	e := newTestEnv(t, nil)
-	deprecated := func(rec *httptest.ResponseRecorder) bool { return rec.Header().Get("Deprecation") == "true" }
+	refused := func(what string, rec *httptest.ResponseRecorder, status int, reasonCode string) {
+		t.Helper()
+		expectReason(t, what, rec, status, plugin.CodeBadRequest, reasonCode)
+		if rec.Header().Get("Deprecation") != "" {
+			t.Fatalf("%s: headers %v", what, rec.Header())
+		}
+	}
 
 	// POST /api/clusters with query parameters instead of a JSON body.
-	if rec := e.do(http.MethodPost, "/api/clusters?name=legacy", "admin", nil); !deprecated(rec) {
-		t.Fatalf("query-form add: status %d, headers %v", rec.Code, rec.Header())
-	}
-	if rec := e.do(http.MethodPost, "/api/clusters", "admin", map[string]any{"name": "current"}); deprecated(rec) {
-		t.Fatalf("JSON add must not be deprecated: %v", rec.Header())
+	refused("query-form add", e.do(http.MethodPost, "/api/clusters?name=legacy&address=https://legacy.example", "admin", nil),
+		http.StatusBadRequest, "request.body_required")
+	refused("form-encoded add", e.raw(http.MethodPost, "/api/clusters", "admin", "application/x-www-form-urlencoded", "name=legacy"),
+		http.StatusUnsupportedMediaType, "request.json_required")
+	if list := decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "admin", nil)); len(list) != 1 {
+		t.Fatalf("a removed form added a cluster: %+v", list)
 	}
 
 	// PUT /api/users/{id}/clusters with clusterIds instead of assignments.
 	target := fmt.Sprintf("/api/users/%d/clusters", e.users["bob"])
-	rec := e.do(http.MethodPut, target, "admin", map[string]any{"clusterIds": []int64{e.cluster}})
-	expect(t, rec, http.StatusOK, "")
-	if !deprecated(rec) {
-		t.Fatalf("clusterIds: headers %v", rec.Header())
-	}
-	rec = e.do(http.MethodPut, target, "admin", map[string]any{"assignments": []map[string]any{{"clusterId": e.cluster, "role": "viewer"}}})
-	expect(t, rec, http.StatusOK, "")
-	if deprecated(rec) {
-		t.Fatalf("assignments must not be deprecated: %v", rec.Header())
+	refused("clusterIds", e.do(http.MethodPut, target, "admin", map[string]any{"clusterIds": []int64{e.cluster}}),
+		http.StatusBadRequest, "request.invalid_json")
+	refused("clusterIds with assignments", e.do(http.MethodPut, target, "admin",
+		map[string]any{"assignments": []any{}, "clusterIds": []int64{e.cluster}}), http.StatusBadRequest, "request.invalid_json")
+	if got := findUser(t, e, "bob").Assignments; len(got) != 1 || got[0].Role != "viewer" {
+		t.Fatalf("a removed form changed the assignments: %+v", got)
 	}
 
 	// Activation by name instead of by ID.
-	rec = e.do(http.MethodPost, "/api/clusters/activate?name=test", "admin", nil)
-	expect(t, rec, http.StatusOK, "")
-	if !deprecated(rec) {
-		t.Fatalf("activate by name: headers %v", rec.Header())
-	}
-	rec = e.do(http.MethodPost, fmt.Sprintf("/api/clusters/activate?id=%d", e.cluster), "admin", nil)
-	expect(t, rec, http.StatusOK, "")
-	if deprecated(rec) {
-		t.Fatalf("activate by ID must not be deprecated: %v", rec.Header())
-	}
+	refused("activate by name", e.do(http.MethodPost, "/api/clusters/activate?name=test", "admin", nil),
+		http.StatusBadRequest, "api.required_params")
 
 	// DELETE /api/clusters?name= instead of DELETE /api/clusters/{id}.
-	rec = e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil)
-	expect(t, rec, http.StatusOK, "")
-	if !deprecated(rec) {
-		t.Fatalf("delete by name: headers %v", rec.Header())
+	rec := e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil)
+	expect(t, rec, http.StatusMethodNotAllowed, plugin.CodeBadRequest)
+	if list := decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "admin", nil)); len(list) != 1 {
+		t.Fatalf("delete by name removed the cluster: %+v", list)
+	}
+
+	// GET /api/users no longer has the clusters field (cluster names).
+	var users []map[string]any
+	if err := json.Unmarshal(e.do(http.MethodGet, "/api/users", "admin", nil).Body.Bytes(), &users); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range users {
+		if _, ok := u["clusters"]; ok {
+			t.Fatalf("user %v still has clusters", u)
+		}
 	}
 }

@@ -113,6 +113,22 @@ func TestWriteK8sError(t *testing.T) {
 	}
 }
 
+// A 429 of the API server (API Priority and Fairness) stays a 429
+// kubernetes and keeps the server's Retry-After.
+func TestWriteK8sErrorTooManyRequests(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteK8sError(rec, apierrors.NewTooManyRequests("the server is busy", 7))
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "7" ||
+		!strings.Contains(rec.Body.String(), `"code":"kubernetes"`) {
+		t.Fatalf("response %d %v %s", rec.Code, rec.Header(), rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	WriteK8sError(rec, apierrors.NewConflict(schema.GroupResource{Resource: "pods"}, "web", errors.New("x")))
+	if after := rec.Header().Get("Retry-After"); after != "" {
+		t.Fatalf("conflict Retry-After = %q", after)
+	}
+}
+
 // A 403 says what the credential may not do (§7.16).
 func TestWriteK8sErrorForbidden(t *testing.T) {
 	denial := func(scope string) error {

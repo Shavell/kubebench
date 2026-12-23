@@ -27,13 +27,13 @@ func findUser(t *testing.T, e *testEnv, name string) userView {
 func TestUserListShape(t *testing.T) {
 	e := newTestEnv(t, nil)
 	alice := findUser(t, e, "alice")
-	if alice.Role != "user" || len(alice.Clusters) != 1 || alice.Clusters[0] != "test" {
+	if alice.Role != "user" {
 		t.Fatalf("alice = %+v", alice)
 	}
 	if len(alice.Assignments) != 1 || alice.Assignments[0] != (assignmentView{ClusterID: e.cluster, Cluster: "test", Role: "operator"}) {
 		t.Fatalf("assignments = %+v", alice.Assignments)
 	}
-	if admin := findUser(t, e, "admin"); admin.Clusters == nil || admin.Assignments == nil {
+	if admin := findUser(t, e, "admin"); admin.Assignments == nil {
 		t.Fatal("empty lists must encode as [] rather than null")
 	}
 }
@@ -111,17 +111,14 @@ func TestSetAssignments(t *testing.T) {
 	}
 	expect(t, e.do(http.MethodDelete, "/api/pods?ns=default&name=web-1", "bob", nil), http.StatusOK, "")
 
-	// The v0.4 shape grants operator.
-	expect(t, e.do(http.MethodPut, target, "admin", map[string]any{"clusterIds": []int64{other}}), http.StatusOK, "")
-	if got := findUser(t, e, "bob").Assignments; len(got) != 1 || got[0].ClusterID != other || got[0].Role != "operator" {
-		t.Fatalf("legacy assignments = %+v", got)
-	}
-
 	expect(t, e.do(http.MethodPut, target, "admin", map[string]any{"assignments": []map[string]any{{"clusterId": other, "role": "owner"}}}),
 		http.StatusBadRequest, plugin.CodeBadRequest)
 	expect(t, e.do(http.MethodPut, target, "admin", map[string]any{"assignments": []map[string]any{{"clusterId": 999, "role": "viewer"}}}),
 		http.StatusNotFound, plugin.CodeNotFound)
-	expect(t, e.do(http.MethodPut, target, "admin", map[string]any{}), http.StatusBadRequest, plugin.CodeBadRequest)
+	expectReason(t, "no assignments", e.do(http.MethodPut, target, "admin", map[string]any{}),
+		http.StatusBadRequest, plugin.CodeBadRequest, "users.assignments_required")
+	expectReason(t, "null assignments", e.do(http.MethodPut, target, "admin", map[string]any{"assignments": nil}),
+		http.StatusBadRequest, plugin.CodeBadRequest, "users.assignments_required")
 	expect(t, e.do(http.MethodPut, target, "admin", map[string]any{"assignments": []any{}}), http.StatusOK, "")
 	if got := findUser(t, e, "bob").Assignments; len(got) != 0 {
 		t.Fatalf("an empty list must clear the assignments: %+v", got)

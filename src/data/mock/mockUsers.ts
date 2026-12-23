@@ -86,7 +86,6 @@ function toAppUser(user: StoredUser, names: Map<number, string>): AppUser {
     source: user.external?.source ?? 'local',
     displayName: user.external?.displayName ?? '',
     email: user.external?.email ?? '',
-    clusters: assignments.map((a) => a.cluster),
     assignments,
   }
 }

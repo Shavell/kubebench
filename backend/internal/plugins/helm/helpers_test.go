@@ -100,7 +100,11 @@ func (h *harness) do(method, target string, body any) *httptest.ResponseRecorder
 		}
 		r = bytes.NewReader(b)
 	}
-	return h.send(httptest.NewRequest(method, target, r))
+	req := httptest.NewRequest(method, target, r)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return h.send(req)
 }
 
 func (h *harness) send(req *http.Request) *httptest.ResponseRecorder {

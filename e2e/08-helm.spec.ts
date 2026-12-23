@@ -77,10 +77,10 @@ test('helm: malformed dry runs create nothing and install preserves the preview'
     expect(valid.ok()).toBe(true)
     expect((await valid.json()).manifest).toContain(marker)
     empty()
-    for (const flag of ['tru', 'true%ZZ']) {
+    for (const [flag, reason] of [['tru', 'field.boolean'], ['true%ZZ', 'request.invalid_query']]) {
       const denied = await page.request.post(path + '?dryRun=' + flag, { headers, data })
       expect(denied.status()).toBe(400)
-      expect(await denied.json()).toMatchObject({ code: 'bad_request', reason: 'field.boolean' })
+      expect(await denied.json()).toMatchObject({ code: 'bad_request', reason })
       empty()
     }
 
