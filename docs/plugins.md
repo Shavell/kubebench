@@ -229,11 +229,22 @@ The folder name must equal `id` (`^[a-z0-9][a-z0-9-]{0,39}$`). The server
 serves only `.js`, `.mjs`, `.css`, `.json`, `.map`, `.svg` and `.png` files
 from it, without directory listings or symlink escapes. At boot the app
 loads each enabled plugin's `entry`; the script must call
-`KubeBench.registerPlugin(manifest)` once, synchronously. Boot waits 5 s for
-a script; one that loads later may still register until 60 s have passed,
-which clears its timeout in Extensions. Extensions reports plugins that
-failed to load. An external plugin whose id belongs to a
-built-in plugin is never loaded.
+`KubeBench.registerPlugin(manifest)` once, synchronously, with its own
+`id`. Extensions reports plugins that failed to load. An external plugin
+whose id belongs to a built-in plugin is never loaded.
+
+Plugins load one after another, in the order of `GET /api/plugins`: the
+next script is added only when the one before has registered, failed or
+timed out. A registration belongs to the plugin whose script is running
+or, outside a script's own code, to the plugin that is loading; one under
+any other id is refused. Boot waits up to 5 s for each script, so every
+enabled plugin adds its download and start-up time to the boot (usually a
+few tens of milliseconds, a few hundred on a slow link), and a plugin that
+does not answer delays it by 5 s. A script that loads later may still
+register until 60 s have passed, which clears its timeout in Extensions;
+meanwhile the next plugin loads, and a registration that does not come
+from the late script's own code is accepted for it only when no other
+plugin is loading.
 
 Every contribution that renders a component (side bar view, editor tab,
 panel tab, status bar item, settings section) runs inside its own error

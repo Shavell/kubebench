@@ -1125,9 +1125,12 @@ instead (`terminal/shell/scale.ts`); log views use
   integer, is reserved for the SDK version the plugin is built for, not
   read yet) + the IIFE bundle.
 - Boot: after `/api/info`, the app fetches `/api/plugins`, injects
-  `<script src="/plugins/<id>/index.js">` for each enabled external plugin
-  (5 s timeout each, failures reported in Extensions), then renders.
-- The bundle calls `window.KubeBench.registerPlugin(manifest)`.
+  `<script src="/plugins/<id>/index.js">` for each enabled external plugin,
+  one after another (5 s timeout each, failures reported in Extensions),
+  then renders.
+- The bundle calls `window.KubeBench.registerPlugin(manifest)`; the call
+  belongs to the plugin whose script runs or loads, and another id is
+  refused.
   `window.KubeBench` (`src/core/plugin/globalSdk.ts`) exposes
   `{ apiVersion: 1, version, React, jsxRuntime, registerPlugin, i18n: {t, registerTranslations, useTranslation}, api: {apiFetch, pluginApi, k8sGet}, data: {usePluginQuery, refreshData}, layout: {openTab}, permissions: {usePermissions}, ui: {Table, Badge, EmptyState, Toolbar, Dialog, ConfirmDialog, CodeEditor, notify} }`.
   `i18n.useTranslation(ns)` is a hook returning `t` bound to the namespace

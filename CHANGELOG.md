@@ -57,6 +57,21 @@ those commits.
   settings, chart values, the command line, audit actions, the data
   directory) and what is experimental (backend plugin routes, the read
   passthrough, `GET /api/watch/status`).
+
+### Security
+
+- Authentication: Group mappings are bound to their cluster by ID instead of
+  by name: a mapping keeps a renamed cluster, goes with a deleted one and
+  never applies to another cluster that later takes the name. The upgrade
+  binds existing mappings to the cluster of their name; mappings that name no
+  cluster become pending and grant nothing until an admin binds them
+  ("Bind" in Settings > Authentication).
+- Plugins: External UI plugins load one after another, and each can
+  register only under its own id; boot takes a little longer with several
+  plugins (`docs/plugins.md`).
+
+### Changed
+
 - API: Group mappings carry `clusterId` and `pending` and accept an optional
   `clusterId`; a cluster name in a request binds the cluster of that name at
   that moment. A mapping to a name without a cluster no longer starts
