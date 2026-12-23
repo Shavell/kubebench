@@ -22,6 +22,11 @@ those commits.
   toolchain line and with Node 24, the versions CI tests (Node 26 before);
   other base images fail the build, and a release scans the image's binary
   for known vulnerabilities before it is published.
+- Releases: the image tags (`X.Y.Z`, `X.Y`, `latest`) and the Helm chart are
+  published only when a release is published, after it was tested as a
+  draft, and the chart only once its image is tagged. `latest` and `X.Y` move
+  only to the highest release, so a later patch of an older line no longer
+  takes `latest` back.
 
 ### Security
 

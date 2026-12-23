@@ -3118,7 +3118,8 @@ impersonated.
 - **Container image** `ghcr.io/shavell/kubebench:<version>` (multi-arch).
 - **GitHub Actions**: `ci.yml`, `codeql.yml`, `trivy.yml`, `scorecard.yml`
   and `dependency-review.yml` run on pushes to `main`, pull requests and
-  weekly schedules; `release.yml` runs on pushed `v*` tags (or by hand),
+  weekly schedules; `release.yml` runs on pushed `v*` tags (a draft and an
+  untagged candidate image) and on published releases (image tags, chart),
   `docker-image.yml` builds without pushing for pull requests that touch
   the image, and `helm-chart.yml` stays manual. Releases carry SBOMs, a keyless cosign
   signature of `checksums.txt` and build provenance attestations

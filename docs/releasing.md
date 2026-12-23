@@ -87,52 +87,86 @@ sections become the GitHub release notes (`scripts/extract-changelog.sh`).
 
 ### 2. Release with GitHub Actions
 
-Push the tag of the merged release commit:
+The **Release** workflow runs in two stages, so that nothing users pull
+changes before you have tested the release:
 
-```bash
-git tag -a vX.Y.Z -m "KubeBench vX.Y.Z" && git push origin vX.Y.Z
-```
+| Stage | Starts on | Public afterwards |
+|---|---|---|
+| 1. draft | the pushed `v*` tag | only the tag. The draft release is visible to maintainers only; the candidate image is in the registry by digest, without any tag |
+| 2. promote | publishing the draft | the release and its assets, then the image tags (`X.Y.Z`, and `X.Y` / `latest` when it is the highest release), then the chart |
 
-The **Release** workflow starts on every pushed `v*` tag and then also
-pushes the image and the chart; a tag with a suffix (`v0.9.0-rc.1`) becomes
-a pre-release. It releases only a tag whose commit is on `main`
-(`scripts/release-source.sh`): a run on a branch, or on a tag of a commit
-that `main` does not contain, fails before anything is built. It then runs
-the required checks of `main` again on that commit (the `ci.yml` jobs and
-Trivy's failing check, as reusable workflows), because documentation-only
-commits do not run CI on `main`; only then does it build. To release
-without pushing the image or the chart, or to start the workflow again
-for a tag, run it by hand on the tag (Actions > Release > Run workflow,
-Use workflow from > Tags > `vX.Y.Z`, or `gh workflow run release.yml --ref
-vX.Y.Z`) with:
+Steps, in this order:
+
+1. Push the tag of the merged release commit:
+
+   ```bash
+   git tag -a vX.Y.Z -m "KubeBench vX.Y.Z" && git push origin vX.Y.Z
+   ```
+
+2. Stage 1 runs by itself. It releases only a tag whose commit is on
+   `main` (`scripts/release-source.sh`): a run on a branch, or on a tag of
+   a commit that `main` does not contain, fails before anything is built.
+   It runs the required checks of `main` again on that commit (the
+   `ci.yml` jobs and Trivy's failing check, as reusable workflows),
+   because documentation-only commits do not run CI on `main`. Then it
+   checks versions and the CHANGELOG (`scripts/check-release.sh`), runs
+   `make test`, builds the frontend, runs GoReleaser (binaries, archives,
+   `.deb`/`.rpm`, an SPDX SBOM per archive and package, `checksums.txt`
+   and its keyless cosign signature, a **draft** release whose notes are
+   the CHANGELOG section), attaches the chart `.tgz`, the manifests and
+   `install.sh`, builds the image tarballs and the offline bundle, scans
+   the binaries inside the images with `govulncheck -mode=binary`, uploads
+   everything to the draft and records build provenance attestations for
+   all of it. It pushes the multi-arch **candidate image** by digest only
+   (no tag points at it), attests it, scans it the same way and writes its
+   digest into the draft's notes ("Container image: ...@sha256:..."). A
+   tag with a suffix (`v0.9.0-rc.1`) becomes a pre-release.
+3. Test the draft: download its binary (or a package) and try it on a
+   disposable cluster. Review the draft on GitHub: the notes must be the
+   CHANGELOG section plus the "Container image" line, and every artifact
+   of [What a release contains](#what-a-release-contains) must be there.
+4. Publish the draft. The repository uses GitHub's immutable releases:
+   from now on the release's tag and assets can no longer change or be
+   added to, so a missing or wrong asset needs a new patch release. Only
+   published releases are visible to `install.sh` ("latest") and to users.
+5. Publishing starts stage 2, `promote`. It refuses a release that is
+   still a draft, reads the digest from the notes, verifies the
+   candidate's attestation (this workflow, this tag, this commit), scans
+   its binaries again (advisories published since stage 1 count), signs
+   it with cosign and tags it `X.Y.Z` (`scripts/promote-image.sh`), then
+   `X.Y` when it is the highest stable release of its minor line and
+   `latest` when it is the highest stable release overall, so an older
+   patch never pulls them back; pre-releases get only `X.Y.Z`. Only when
+   the image is tagged does it download the chart from the release,
+   verify its attestation and push it to `oci://ghcr.io/shavell/charts`
+   (`scripts/publish-chart.sh`). Check the job summary for the tags and the
+   chart digest.
+
+Until stage 2 has finished, the published release's manifests and chart
+point at an image tag that does not exist yet, so publish when you can
+watch it finish (a few minutes).
+
+Re-running is safe at every point; each step checks what is already
+done. Use **Re-run failed jobs** on the failed run, or run the workflow by
+hand on the tag (Actions > Release > Run workflow, Use workflow from >
+Tags > `vX.Y.Z`, or `gh workflow run release.yml --ref vX.Y.Z -f
+stage=promote`):
 
 | Input | Meaning |
 |---|---|
-| `prerelease` | mark the GitHub release as a pre-release (versions with `-rc.N` and the like are marked anyway) |
-| `push_image` | also push the multi-arch image `ghcr.io/shavell/kubebench:X.Y.Z` (+ `X.Y`, and `latest` for final releases) |
-| `push_chart` | also push the chart to `oci://ghcr.io/shavell/charts/kubebench` |
+| `stage` | `draft`: stage 1 (refused once the release is published); `promote`: stage 2 (refused while it is a draft) |
+| `prerelease` | stage 1: mark the GitHub release as a pre-release (versions with `-rc.N` and the like are marked anyway) |
 
-The workflow checks versions and the CHANGELOG (`scripts/check-release.sh`),
-runs `make test`, builds the frontend, runs GoReleaser (binaries,
-archives, `.deb`/`.rpm`, an SPDX SBOM per archive and package,
-`checksums.txt` and its keyless cosign signature, a **draft** release whose
-notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
-and `install.sh`, builds the image tarballs and the offline bundle, uploads
-them to the draft and records build provenance attestations for all of
-them. With `push_image`, the pushed image is signed with cosign and gets
-an attestation in the registry too, and its digest is added to the job
-summary and the draft's notes ("Container image: ...@sha256:..."). With
-`push_chart`, a chart version that is already in the registry is never
-replaced: the job succeeds when the registry holds this very package (a
-re-run) and fails otherwise. Review the draft on GitHub (its notes
-must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
-and to users.
-
-The repository uses GitHub's immutable releases: once published, a
-release's tag and assets can no longer change or be added to. Check the
-draft carefully before publishing (every artifact of
-[What a release contains](#what-a-release-contains), the notes); a missing
-or wrong asset needs a new patch release.
+What a re-run does with what exists: the draft is replaced
+(GoReleaser), a rebuilt candidate replaces the "Container image" line, a
+signature that verifies is kept, the `X.Y.Z` tag is kept when it already
+names the candidate and is never moved when it names another image (the
+job fails), and a chart version that is already in the registry is never
+replaced: the job succeeds when the registry holds this very package and
+fails otherwise. Promotions run one at a time, so `X.Y` and `latest`
+follow the highest release even when two are published together. If you
+turn on tag immutability for the `ghcr.io/shavell/kubebench` package,
+leave `latest` and the `X.Y` tags out of it: they move with every release.
 
 Only this workflow writes to `ghcr.io/shavell/kubebench` and
 `oci://ghcr.io/shavell/charts`. The other manual workflows never push:
@@ -176,6 +210,9 @@ gh release upload v0.8.2 build/extra/kubebench-offline-0.8.2.tar.gz{,.sha256}
 ```
 
 Upload everything while the release is still a draft, then publish it.
+A workstation release pushes no image and no chart. Publishing it still
+starts the workflow's promote stage, which fails without a candidate image
+from stage 1; push the image and the chart by hand if you need them.
 
 ### Dry runs
 
@@ -197,8 +234,8 @@ packages, and `make offline-bundle` assembles a bundle from that output.
 | build provenance attestations of the binaries, archives, packages, SBOMs, chart, manifests, `install.sh`, offline bundle and image | release workflow (`actions/attest-build-provenance`) |
 | `kubebench-<v>.tgz` (Helm chart), `kubebench.yaml` (manifests), `install.sh` | release workflow, via `build/extra/` |
 | `kubebench-offline-<v>.tar.gz` + `.sha256` | `scripts/offline-bundle.sh` |
-| `ghcr.io/shavell/kubebench:<v>` (linux/amd64, linux/arm64, BuildKit SBOM and provenance, cosign signature, GitHub attestation) | release workflow (`push_image`) |
-| `oci://ghcr.io/shavell/charts/kubebench:<v>` | release workflow (`push_chart`) |
+| `ghcr.io/shavell/kubebench:<v>` (linux/amd64, linux/arm64, BuildKit SBOM and provenance, cosign signature, GitHub attestation) | release workflow: pushed by digest in stage 1, signed and tagged in stage 2 |
+| `oci://ghcr.io/shavell/charts/kubebench:<v>` | release workflow, stage 2 (after the image) |
 
 Every artifact carries the GPL-3.0 text: the archives and the offline
 bundle as `LICENSE`, the packages as noted above, the image as `/LICENSE`
@@ -283,7 +320,9 @@ Scorecard's process alerts (CII Best Practices, Code-Review,
 Branch-Protection) stay open as reminders. The `main` ruleset blocks
 merging while a CodeQL alert of high severity or worse is open.
 
-Only **Release** publishes, on a pushed `v*` tag or by hand. **Helm
+Only **Release** publishes: the draft and the candidate image on a pushed
+`v*` tag, the image tags and the chart when the draft is published (or by
+hand on the tag). **Helm
 chart** runs by hand and only lints and packages. **Container image**
 builds a `linux/amd64` image for pull requests that touch the image and
 smoke-tests it (`--version`, `/healthz`); by hand it builds any ref. Neither

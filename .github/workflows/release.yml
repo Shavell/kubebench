@@ -1,9 +1,17 @@
 name: Release
 
-# Runs when a v* tag is pushed (the image and the chart are pushed too, a
-# tag with a "-" suffix becomes a pre-release) or by hand on such a tag.
-# Either way the GitHub release stays a draft until a maintainer publishes
-# it.
+# Two stages, so nothing public changes before a maintainer has tested the
+# draft (docs/releasing.md):
+# 1. draft (a pushed v* tag): the draft GitHub release with every asset,
+#    and the multi-arch candidate image pushed by digest only, with its
+#    build provenance; no image tag and no chart. A tag with a "-" suffix
+#    becomes a pre-release.
+# 2. promote (publishing the draft): the candidate is checked, signed and
+#    tagged <version> (+ X.Y and latest when it is the highest release),
+#    then the chart is pushed.
+# By hand: run it on the tag (Use workflow from > Tags > vX.Y.Z) with the
+# stage to run. Every step checks what is already done, so re-running a
+# failed job (or the stage) finishes the release.
 #
 # Source: only a v* tag whose commit is on main is released
 # (scripts/release-source.sh), and the CI and Trivy checks run again on
@@ -14,26 +22,26 @@ name: Release
 # packages and signs checksums.txt keylessly with cosign (Sigstore, this
 # workflow's OIDC identity); the binaries, archives, packages, chart,
 # manifests, installer and offline bundle get GitHub build provenance
-# attestations; a pushed image is signed with cosign and attested too.
+# attestations; the image gets an attestation when it is built and a
+# cosign signature when it is promoted.
 # docs/releasing.md lists the verification commands.
 on:
   # Run it on the release tag (Use workflow from > Tags > vX.Y.Z).
   workflow_dispatch:
     inputs:
+      stage:
+        description: "draft: the draft release and the candidate image; promote: tag the image and push the chart of a published release"
+        type: choice
+        options: [draft, promote]
+        default: draft
       prerelease:
-        description: Mark the GitHub release as a pre-release
-        type: boolean
-        default: false
-      push_image:
-        description: Push the multi-arch image to ghcr.io/shavell/kubebench
-        type: boolean
-        default: false
-      push_chart:
-        description: Push the Helm chart to oci://ghcr.io/shavell/charts
+        description: Mark the GitHub release as a pre-release (draft stage)
         type: boolean
         default: false
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -62,7 +70,25 @@ jobs:
       tag: ${{ steps.source.outputs.tag }}
       version: ${{ steps.source.outputs.version }}
       sha: ${{ steps.source.outputs.sha }}
+      stage: ${{ steps.stage.outputs.stage }}
     steps:
+      - name: Choose the stage
+        id: stage
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_STAGE: ${{ inputs.stage }}
+        run: |
+          case "$EVENT" in
+            push) stage=draft ;;
+            release) stage=promote ;;
+            workflow_dispatch) stage="$INPUT_STAGE" ;;
+            *) stage="" ;;
+          esac
+          if [[ "$stage" != draft && "$stage" != promote ]]; then
+            echo "::error::no release stage for event $EVENT (stage '$stage')"
+            exit 1
+          fi
+          echo "stage=$stage" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -77,6 +103,7 @@ jobs:
   ci:
     name: CI
     needs: verify-source
+    if: needs.verify-source.outputs.stage == 'draft'
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.verify-source.outputs.sha }}
@@ -86,15 +113,19 @@ jobs:
   trivy:
     name: Trivy
     needs: verify-source
+    if: needs.verify-source.outputs.stage == 'draft'
     uses: ./.github/workflows/trivy.yml
     with:
       ref: ${{ needs.verify-source.outputs.sha }}
     permissions:
       contents: read
 
+  # Stage 1: the draft release with every asset (nothing can be added once
+  # it is published) and the image tarballs of the offline bundle.
   release:
     name: Draft GitHub release
     needs: [verify-source, ci, trivy]
+    if: needs.verify-source.outputs.stage == 'draft'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # The write token is handed only to the steps that need it (GoReleaser,
@@ -104,9 +135,6 @@ jobs:
       contents: write # create the draft release, upload assets
       id-token: write # keyless cosign signature and provenance attestations
       attestations: write # store the provenance attestations
-    outputs:
-      tag: ${{ needs.verify-source.outputs.tag }}
-      version: ${{ needs.verify-source.outputs.version }}
     env:
       # GoReleaser releases this tag even when another one names the commit.
       GORELEASER_CURRENT_TAG: ${{ needs.verify-source.outputs.tag }}
@@ -116,6 +144,18 @@ jobs:
           ref: ${{ needs.verify-source.outputs.sha }}
           fetch-depth: 0 # tags and history for GoReleaser and scripts/version.sh
           persist-credentials: false
+
+      # A published release is immutable: its assets cannot change.
+      - name: Refuse a release that is already published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+        run: |
+          if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" && [[ "$draft" == false ]]; then
+            echo "::error::release $TAG is already published; run the promote stage to finish it, or release a new version"
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -243,14 +283,11 @@ jobs:
           VERSION: ${{ needs.verify-source.outputs.version }}
         run: |
           go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck"
+          export GOVULNCHECK
           for arch in amd64 arm64; do
             image="$(docker load -i "build/images/kubebench_${VERSION}_linux_${arch}.tar" | sed -n 's/^Loaded image: //p')"
-            container="$(docker create --platform "linux/$arch" "$image")"
-            docker cp "$container:/kubebench" "$RUNNER_TEMP/kubebench-$arch"
-            docker rm "$container" >/dev/null
-            echo "::group::govulncheck linux/$arch"
-            "$(go env GOPATH)/bin/govulncheck" -mode=binary "$RUNNER_TEMP/kubebench-$arch"
-            echo "::endgroup::"
+            scripts/image-govulncheck.sh "$image" "linux/$arch"
           done
 
       - name: Offline bundle
@@ -307,14 +344,6 @@ jobs:
           jq -c . "$ARCHIVES" "$FILES" >"$out"
           gh release upload "$TAG" --clobber "$out"
 
-      - name: Keep the chart for the publish job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: chart
-          path: build/extra/kubebench-*.tgz
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Summary
         env:
           TAG: ${{ needs.verify-source.outputs.tag }}
@@ -322,7 +351,7 @@ jobs:
           {
             echo "### KubeBench $TAG"
             echo
-            echo "Draft release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG (publish it on GitHub when ready)."
+            echo "Draft release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG. Test it, then publish it on GitHub: publishing promotes the image and pushes the chart."
             echo
             echo '```'
             for file in build/release/*.{tar.gz,zip,deb,rpm} build/release/checksums.txt build/extra/* build/bundle/*; do
@@ -331,22 +360,25 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  publish-image:
-    name: Push the container image
-    needs: release
-    if: inputs.push_image || github.event_name == 'push'
+  # Stage 1: the multi-arch image, pushed by digest only (no tag points at
+  # it, so `docker pull` of a version or of latest cannot reach it yet),
+  # with its build provenance, scanned like the tarballs. Its digest goes
+  # to the draft's notes, which the promote stage reads it from.
+  candidate-image:
+    name: Push the candidate image
+    needs: [verify-source, release]
+    if: needs.verify-source.outputs.stage == 'draft'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: write # add the image digest to the draft release notes
-      packages: write # push the image, its signature and attestation
-      id-token: write # keyless cosign signature and provenance attestation
+      packages: write # push the image and its attestation
+      id-token: write # keyless provenance attestation
       attestations: write # store the provenance attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.release.outputs.tag }}
-          fetch-depth: 0
+          ref: ${{ needs.verify-source.outputs.sha }}
           persist-credentials: false
       - name: Build metadata
         id: build
@@ -367,11 +399,6 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.release.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.tag }}
-            type=raw,value=latest,enable=${{ !inputs.prerelease && !contains(needs.release.outputs.tag, '-') }}
-          flavor: latest=false
           labels: |
             org.opencontainers.image.title=KubeBench
             org.opencontainers.image.description=VSCode-style Kubernetes workbench
@@ -380,11 +407,10 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ needs.release.outputs.version }}
+            VERSION=${{ needs.verify-source.outputs.version }}
             COMMIT=${{ steps.build.outputs.commit }}
             DATE=${{ steps.build.outputs.date }}
             GO_VERSION=${{ steps.build.outputs.go }}
@@ -393,28 +419,8 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
-      # The digest identifies the release image even if a tag moves: it goes
-      # to the job summary and the draft release notes (docs/releasing.md).
-      - name: Record the image digest
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-          TAG: ${{ needs.release.outputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          line="Container image: \`${IMAGE}@${DIGEST}\`"
-          echo "$line" >>"$GITHUB_STEP_SUMMARY"
-          gh release view "$TAG" --json body --jq .body >"$RUNNER_TEMP/notes.md"
-          if ! grep -qF "$DIGEST" "$RUNNER_TEMP/notes.md"; then
-            printf '\n%s\n' "$line" >>"$RUNNER_TEMP/notes.md"
-            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          fi
-      # Signs the multi-arch index by digest; every tag points at it.
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Sign the image
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      # The promote stage checks this attestation (workflow, tag, commit)
+      # before it tags the digest it finds in the release notes.
       - name: Attest the image
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -422,48 +428,176 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Scan the image binaries with govulncheck
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck" \
+            scripts/image-govulncheck.sh "${IMAGE}@${DIGEST}" linux/amd64 linux/arm64
+      # One "Container image:" line: a re-run replaces it.
+      - name: Record the image digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          line="Container image: \`${IMAGE}@${DIGEST}\`"
+          echo "Candidate image (tagged when the release is published): \`${IMAGE}@${DIGEST}\`" >>"$GITHUB_STEP_SUMMARY"
+          body="$(gh release view "$TAG" --json body --jq .body)"
+          kept="$(grep -v "^Container image: \`${IMAGE}@" <<<"$body" || true)"
+          notes="$(printf '%s\n\n%s' "$kept" "$line")"
+          if [[ "$notes" != "$body" ]]; then
+            printf '%s\n' "$notes" >"$RUNNER_TEMP/notes.md"
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
+  # Stage 2, after a maintainer published the draft: the candidate named in
+  # the release notes is checked (provenance from this workflow for this
+  # tag and commit, govulncheck), signed, and only then tagged.
+  promote-image:
+    name: Promote the image
+    needs: verify-source
+    if: needs.verify-source.outputs.stage == 'promote'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One promotion at a time: X.Y and latest follow the highest release.
+    concurrency:
+      group: release-promote
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write # tag the image, push its signature
+      id-token: write # keyless cosign signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify-source.outputs.sha }}
+          persist-credentials: false
+      - name: Find the candidate image of the published release
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+        run: |
+          gh release view "$TAG" --json isDraft,body >"$RUNNER_TEMP/release.json"
+          if [[ "$(jq -r .isDraft "$RUNNER_TEMP/release.json")" != false ]]; then
+            echo "::error::release $TAG is still a draft: test it and publish it first (publishing starts this stage)"
+            exit 1
+          fi
+          mapfile -t digests < <(jq -r .body "$RUNNER_TEMP/release.json" |
+            sed -n "s|^Container image: \`${IMAGE}@\(sha256:[0-9a-f]\{64\}\)\`[[:space:]]*\$|\1|p" | sort -u)
+          if ((${#digests[@]} != 1)); then
+            echo "::error::the notes of release $TAG must name exactly one image (\"Container image: \`${IMAGE}@sha256:...\`\"), found ${#digests[@]}"
+            exit 1
+          fi
+          echo "digest=${digests[0]}" | tee -a "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the candidate's build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          SHA: ${{ needs.verify-source.outputs.sha }}
+        run: |
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG" --source-digest "$SHA"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      # Again, for advisories published since the draft was made.
+      - name: Scan the image binaries with govulncheck
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck" \
+            scripts/image-govulncheck.sh "${IMAGE}@${DIGEST}" linux/amd64 linux/arm64
+      # Signed before any tag points at it; a re-run does not sign twice.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: |
+          if cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+            echo "${IMAGE}@${DIGEST} is already signed by this workflow for this tag."
+          else
+            cosign sign --yes "${IMAGE}@${DIGEST}"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # <version>; X.Y and latest only for the highest stable release of the
+      # line / overall, so an older patch never pulls them back.
+      - name: Tag the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit 1000 --json tagName --jq '.[].tagName' >"$RUNNER_TEMP/published.txt"
+          {
+            echo "Container image: \`${IMAGE}@${DIGEST}\`"
+            echo
+            echo '```'
+            scripts/promote-image.sh "$IMAGE" "$DIGEST" "$VERSION" <"$RUNNER_TEMP/published.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Stage 2: the chart, only once its image is tagged. It comes from the
+  # published release, checked against this workflow's attestation.
   publish-chart:
     name: Push the Helm chart
-    needs: release
-    if: inputs.push_chart || github.event_name == 'push'
+    needs: [verify-source, promote-image]
+    if: needs.verify-source.outputs.stage == 'promote'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: chart
+          ref: ${{ needs.verify-source.outputs.sha }}
+          persist-credentials: false
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
+      - name: Download the chart of the release and verify it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
+          SHA: ${{ needs.verify-source.outputs.sha }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "kubebench-$VERSION.tgz" --dir "$RUNNER_TEMP/chart"
+          gh attestation verify "$RUNNER_TEMP/chart/kubebench-$VERSION.tgz" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG" --source-digest "$SHA"
       # A published chart version is never replaced: when the version
       # exists, the push is skipped if it is this very package (a re-run)
-      # and fails otherwise. Any error but "not found" stops the job.
+      # and fails otherwise (scripts/publish-chart.sh).
       - name: helm push
+        id: push
         env:
-          VERSION: ${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          chart="kubebench-$VERSION.tgz"
           printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          mkdir -p "$RUNNER_TEMP/published"
-          if helm pull "$CHART_REPOSITORY/kubebench" --version "$VERSION" \
-            --destination "$RUNNER_TEMP/published" 2>"$RUNNER_TEMP/pull.log"; then
-            if cmp -s "$RUNNER_TEMP/published/$chart" "$chart"; then
-              echo "Chart $VERSION is already published with this content." >>"$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            echo "::error::chart $VERSION is already published with other content; a published chart is never replaced"
-            exit 1
-          elif ! grep -qiE 'not found|manifest unknown' "$RUNNER_TEMP/pull.log"; then
-            cat "$RUNNER_TEMP/pull.log" >&2
-            echo "::error::cannot tell whether chart $VERSION is already published"
-            exit 1
-          fi
-          helm push "$chart" "$CHART_REPOSITORY" >"$RUNNER_TEMP/push.log" 2>&1 || { cat "$RUNNER_TEMP/push.log"; exit 1; }
-          cat "$RUNNER_TEMP/push.log"
-          digest="$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")"
+          digest="$(scripts/publish-chart.sh "$RUNNER_TEMP/chart/kubebench-$VERSION.tgz" "$CHART_REPOSITORY")"
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
           echo "Helm chart: \`$CHART_REPOSITORY/kubebench:$VERSION@$digest\`" >>"$GITHUB_STEP_SUMMARY"
