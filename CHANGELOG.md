@@ -113,6 +113,19 @@ those commits.
   `capabilities.probeIncomplete` meanwhile, and open pages pick up the
   recovered capabilities without a reload; until then they show these
   capabilities as not checked yet instead of not permitted.
+### Added
+
+- Authentication: When `KUBEBENCH_AUTH_GROUP_MAPPINGS` changes after the group
+  mappings were seeded from it (removing it included), KubeBench logs a warning
+  at startup and Settings > Authentication shows it, with the configured
+  mappings that are not stored; the change is still ignored.
+### Changed
+
+- Plugins: Requests to plugin pages (Argo CD, Storage, Access, Admission,
+  Gateway and the others) now end after `KUBEBENCH_REQUEST_TIMEOUT` with `504`
+  when the cluster does not answer, like the core pages. Helm installs,
+  upgrades, rollbacks and uninstalls and security scans keep their own
+  limits; Helm chart, index and registry downloads give up after 2 minutes.
 
 ## [0.12.0] - 2026-12-23
 

@@ -46,13 +46,15 @@ to a request that uses one carries the header `Deprecation: true`.
 - **Bodies** are JSON (`Content-Type: application/json`) unless stated.
   They must arrive within one minute. Most query parameters that name an
   object are `ns` and `name`.
-- **Request timeout.** Core routes of level `read`, `write`, `exec` and
-  `browse` end after `KUBEBENCH_REQUEST_TIMEOUT` (default 30 s) with
-  `504 kubernetes` when the cluster has not answered by then. Not
-  limited: `GET /api/logs/stream`, `GET /api/watch`, `GET /api/exec/ws`,
-  `POST /api/exec` (20 s of its own), `POST /api/nodes/drain`
-  (`timeoutSeconds`), `POST /api/pods/debug` (waits for the container),
-  the passthrough (60 s of its own) and plugin routes.
+- **Request timeout.** Core and plugin routes of level `read`, `write`,
+  `exec`, `contribute` and `browse` end after `KUBEBENCH_REQUEST_TIMEOUT`
+  (default 30 s) with `504 kubernetes` when the cluster has not answered
+  by then. Not limited: admin routes, `GET /api/logs/stream`,
+  `GET /api/watch`, `GET /api/exec/ws`, `POST /api/exec` (20 s of its
+  own), `POST /api/nodes/drain` (`timeoutSeconds`), `POST /api/pods/debug`
+  (waits for the container), the passthrough (60 s of its own), Helm
+  install, upgrade, rollback and uninstall (below) and the security
+  `POST /scan` (2 minutes of its own).
 - **Booleans** in query strings are `true` or `false`; anything else is
   `400 bad_request`, except on the passthrough (below).
 - **Mutations without a result** answer `{"ok": true}`.
@@ -570,7 +572,10 @@ Available when the credential can list the Helm release Secrets. Routes
 that download a chart (install, upgrade, `/charts/values`,
 `/charts/oci/values`) run at most 4 downloads at a time and answer
 `429 rate_limited` when no slot frees up within 30 s; a download larger
-than 50 MiB fails with `400`.
+than 50 MiB, or one that takes more than 2 minutes, fails with `400`.
+Install, upgrade, rollback and uninstall are not limited by
+`KUBEBENCH_REQUEST_TIMEOUT`: Helm gives hooks and deletions 5 minutes.
+The other Helm routes end at the request timeout.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|

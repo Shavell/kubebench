@@ -43,6 +43,9 @@ func (pr pluginRouter) Handle(method, path string, a plugin.Access, h plugin.Han
 	if a.IsDryRunnable() {
 		level |= allowDryRun // register refuses it on anything but write and exec
 	}
+	if a.IsLongRunning() {
+		level |= longRunning
+	}
 	kv := pr.s.store.PluginKV(pr.id)
 	pr.s.register(method+" /api/plugins/"+pr.id+path, level, pr.p, func(w http.ResponseWriter, r *http.Request, c *call) {
 		h(w, r, &plugin.Context{

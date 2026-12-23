@@ -92,6 +92,12 @@ var errNotStarted = reason.New(reasonNotStarted, nil)
 // registry (any host the caller names) needs write, while added
 // repositories are the admin's allow-list. Repositories are added and
 // removed by admins; updating their indexes is a write.
+//
+// Install, upgrade, rollback and uninstall are long-running: they bound
+// themselves (actionTimeout for hooks and deletions, downloadWait and
+// downloadTimeout for the chart), as cutting one short at the request
+// timeout would leave its release pending. Every other route ends at the
+// request timeout.
 func (p *Plugin) Routes(r plugin.Router) {
 	handle := func(method, path string, access plugin.Access, h plugin.HandlerFunc) {
 		r.Handle(method, path, access, func(w http.ResponseWriter, req *http.Request, c *plugin.Context) {
@@ -107,10 +113,10 @@ func (p *Plugin) Routes(r plugin.Router) {
 	handle(http.MethodGet, "/releases/{ns}/{name}/values", plugin.AccessExec, p.handleReleaseValues)
 	handle(http.MethodGet, "/releases/{ns}/{name}/notes", plugin.AccessExec, p.handleReleaseNotes)
 	handle(http.MethodGet, "/releases/{ns}/{name}/manifest", plugin.AccessRead, p.handleReleaseManifest)
-	handle(http.MethodPost, "/releases/{ns}/{name}/rollback", plugin.AccessWrite, p.handleRollback)
-	handle(http.MethodDelete, "/releases/{ns}/{name}", plugin.AccessWrite, p.handleUninstall)
-	handle(http.MethodPost, "/releases/{ns}/{name}/upgrade", plugin.AccessWrite, p.handleUpgrade)
-	handle(http.MethodPost, "/install", plugin.AccessWrite, p.handleInstall)
+	handle(http.MethodPost, "/releases/{ns}/{name}/rollback", plugin.AccessWrite|plugin.LongRunning, p.handleRollback)
+	handle(http.MethodDelete, "/releases/{ns}/{name}", plugin.AccessWrite|plugin.LongRunning, p.handleUninstall)
+	handle(http.MethodPost, "/releases/{ns}/{name}/upgrade", plugin.AccessWrite|plugin.LongRunning, p.handleUpgrade)
+	handle(http.MethodPost, "/install", plugin.AccessWrite|plugin.LongRunning, p.handleInstall)
 
 	handle(http.MethodGet, "/repos", plugin.AccessRead, p.handleListRepos)
 	handle(http.MethodPost, "/repos", plugin.AccessAdmin, p.handleAddRepo)

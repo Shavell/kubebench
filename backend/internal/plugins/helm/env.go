@@ -23,6 +23,10 @@ var (
 	maxDownloadBytes int64 = 50 << 20
 	// downloadWait is how long a chart download waits for a slot.
 	downloadWait = 30 * time.Second
+	// downloadTimeout bounds one HTTP request of a chart, repository index
+	// or registry download, body included. Helm's downloads take no
+	// context, so the request timeout cannot end them.
+	downloadTimeout = 2 * time.Minute
 )
 
 // maxDownloads is how many chart downloads may run at a time, which with
@@ -91,7 +95,7 @@ func newEnvironment(dir string) (*environment, error) {
 	}
 	return &environment{
 		settings:  settings,
-		getters:   getter.Getters(getter.WithMaxResponseBodySize(uint64(maxDownloadBytes))),
+		getters:   getter.Getters(getter.WithMaxResponseBodySize(uint64(maxDownloadBytes)), getter.WithTimeout(downloadTimeout)),
 		registry:  reg,
 		uploads:   uploads,
 		quota:     defaultUploadQuota,
@@ -124,9 +128,13 @@ func removeCachedCharts(cache string) {
 // answers HTTPS with HTTP, and then stays on HTTP for every later request
 // of the client, which KubeBench shares between all users and clusters.
 // Its responses are capped at maxDownloadBytes, as Helm's OCI getter
-// ignores the getters' size limit.
+// ignores the getters' size limit, and each request ends after
+// downloadTimeout.
 func registryHTTPClient() *http.Client {
-	return &http.Client{Transport: &limitedTransport{next: registry.NewTransport(false), limit: maxDownloadBytes}}
+	return &http.Client{
+		Transport: &limitedTransport{next: registry.NewTransport(false), limit: maxDownloadBytes},
+		Timeout:   downloadTimeout,
+	}
 }
 
 var errDownloadTooLarge = errors.New("the download is too large")

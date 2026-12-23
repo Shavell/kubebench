@@ -429,7 +429,7 @@ func TestRouteAccess(t *testing.T) {
 	access := map[string]plugin.Access{}
 	New().Routes(routerFunc(func(method, path string, a plugin.Access, _ plugin.HandlerFunc) { access[method+" "+path] = a }))
 	want := map[string]plugin.Access{
-		"POST /scan": plugin.AccessRead, "GET /report": plugin.AccessRead, "GET /checks": plugin.AccessRead,
+		"POST /scan": plugin.AccessRead | plugin.LongRunning, "GET /report": plugin.AccessRead, "GET /checks": plugin.AccessRead,
 		"GET /export": plugin.AccessRead, "GET /accepted": plugin.AccessRead,
 		"POST /accept": plugin.AccessWrite, "DELETE /accept/{key}": plugin.AccessWrite,
 	}

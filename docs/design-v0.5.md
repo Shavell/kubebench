@@ -343,9 +343,13 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   `0` = none): a hung API server ends them with `504 kubernetes`. Routes
   registered `longRunning` are exempt: log streams, live updates (SSE),
   terminals, one-shot exec, drain, debug containers and the passthrough,
-  which bound their own duration where they need to. Plugin routes bound
-  their own work (Helm operations carry their own timeouts). The server
-  sets no `WriteTimeout`, which would cut streams.
+  which bound their own duration where they need to. Plugin routes of
+  those levels (and `contribute`) run under the same deadline unless the
+  plugin marks them `plugin.LongRunning`: Helm install, upgrade, rollback
+  and uninstall (5-minute `actionTimeout`, chart downloads 2 minutes per
+  request) and the security scan (`scanTimeout`, 2 minutes). Admin routes
+  are not limited. The server sets no `WriteTimeout`, which would cut
+  streams.
 - The SQLite file and its `-wal`/`-shm` files are created `0600` (existing
   ones are tightened on start): they hold cluster credentials and sessions.
 - Non-GET requests with an `Origin` header that does not match the request
@@ -810,6 +814,11 @@ const (
 // handler performs a dry run whenever IsDryRun(r): such requests are
 // checked as AccessRead and not audited (§3.2).
 const DryRunnable Access = 1 << 8
+
+// LongRunning is combined with any level for a route whose handler
+// bounds its own duration: it is exempt from KUBEBENCH_REQUEST_TIMEOUT
+// (§3.5).
+const LongRunning Access = 1 << 9
 
 func IsDryRun(r *http.Request) bool // exactly dryRun=true
 
