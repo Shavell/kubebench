@@ -8,8 +8,8 @@ release ends support for the previous one.
 
 | Version | Supported |
 |---|---|
-| 0.12.x | yes |
-| 0.11.x and older | no — the 0.6.0, 0.7.0 and 0.8.0 release downloads were withdrawn (known vulnerabilities, unsigned); 0.1 to 0.4 were never released as tagged versions |
+| 0.13.x | yes |
+| 0.12.x and older | no — the 0.6.0, 0.7.0 and 0.8.0 release downloads were withdrawn (known vulnerabilities, unsigned); 0.1 to 0.4 were never released as tagged versions |
 
 Every release updates this table; `scripts/check-release.sh` refuses a
 release whose minor line is not listed as supported here.
