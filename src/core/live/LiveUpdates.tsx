@@ -17,7 +17,7 @@ interface PollPlan {
 /**
  * The timer refreshes that complement (or replace) live updates; the
  * auto-refresh setting stays the fallback:
- * - live: queries of polled topics, and queries without topics when
+ * - live, degraded: queries of polled topics, and queries without topics when
  *   auto-refresh is on;
  * - polling: everything, at the auto-refresh interval or every 30 s;
  * - connecting/offline: everything, when auto-refresh is on;
@@ -27,6 +27,7 @@ function pollPlan(state: LiveState, polled: ReadonlySet<string>, autoRefreshSeco
   const polledScope = (scope: QueryScope) => Boolean(scope.topics?.some((t) => polled.has(t)))
   switch (state) {
     case 'live':
+    case 'degraded':
       if (autoRefreshSeconds > 0) {
         return { seconds: autoRefreshSeconds, run: () => refreshWhere((s) => !s.topics?.length || polledScope(s)) }
       }

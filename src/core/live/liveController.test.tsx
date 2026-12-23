@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '@/data/apiClient'
+import { ApiError, errorMessage } from '@/data/apiClient'
 import { registerQuery, type QueryHandle } from '@/data/invalidation'
 import type { LiveProvider } from '@/data/providers'
 import type { WatchHandlers } from '@/data/streams'
@@ -440,5 +440,85 @@ describe('changes around a new stream', () => {
     last().open('live', ['services'])
     vi.advanceTimersByTime(20_000)
     expect(services.runs.count).toBe(1)
+  })
+})
+
+describe('views the open stream does not cover', () => {
+  const polledTopics = () => useLiveStore.getState().polled.map((p) => p.topic)
+
+  it.each([
+    ['too many streams', new ApiError(429, 'rate_limited', 'too many live-update streams')],
+    ['a rebuilding cluster connection', new ApiError(503, 'unavailable', 'the cluster connection is being rebuilt', { reason: 'cluster.rebuilding' })],
+  ])('polls the new topics while the replacement is refused for %s, until it takes over', (_, refusal) => {
+    view(['pods'])
+    start()
+    const first = last()
+    first.open()
+    const pvcs = view(['persistentvolumeclaims'])
+    settle()
+    last().handlers.onFailure(refusal)
+    expect(useLiveStore.getState()).toMatchObject({ state: 'degraded', watched: ['pods'] })
+    expect(useLiveStore.getState().polled).toEqual([
+      { topic: 'persistentvolumeclaims', reason: errorMessage(refusal), overflow: false, pending: false },
+    ])
+    vi.advanceTimersByTime(60_000)
+    const retried = last()
+    expect(retried.topics).toEqual(['persistentvolumeclaims', 'pods'])
+    retried.open()
+    vi.advanceTimersByTime(20_000)
+    expect(first.closed).toBe(true)
+    expect(useLiveStore.getState()).toMatchObject({ state: 'live', polled: [], watched: ['persistentvolumeclaims', 'pods'] })
+    expect(pvcs.runs.count).toBe(1)
+  })
+
+  it('reports the topics of views mounted while a retry is pending', () => {
+    view(['pods'])
+    start()
+    last().open()
+    view(['services'])
+    settle()
+    last().handlers.onFailure(new ApiError(429, 'rate_limited', 'too many'))
+    const count = streams.length
+    view(['secrets'])
+    settle()
+    expect(streams).toHaveLength(count)
+    expect(polledTopics()).toEqual(['secrets', 'services'])
+    vi.advanceTimersByTime(60_000)
+    expect(last().topics).toEqual(['pods', 'secrets', 'services'])
+  })
+
+  it('lists new topics as waiting while their replacement opens', () => {
+    view(['pods'])
+    start()
+    last().open()
+    view(['services'])
+    settle()
+    expect(useLiveStore.getState()).toMatchObject({
+      state: 'live',
+      polled: [{ topic: 'services', reason: '', overflow: false, pending: true }],
+    })
+  })
+
+  it('polls the new topics when the replacement ends before it opened', () => {
+    view(['pods'])
+    start()
+    last().open()
+    view(['services'])
+    settle()
+    last().handlers.onEnd('closed')
+    expect(polledTopics()).toEqual(['services'])
+    vi.advanceTimersByTime(500)
+    last().open()
+    expect(useLiveStore.getState()).toMatchObject({ state: 'live', polled: [] })
+  })
+
+  it('drops topics no view reads any more', () => {
+    view(['pods'])
+    const services = view(['services'])
+    start()
+    last().open()
+    services.unmount()
+    settle()
+    expect(useLiveStore.getState()).toMatchObject({ state: 'live', watched: ['pods'], polled: [] })
   })
 })

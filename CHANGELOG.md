@@ -18,6 +18,10 @@ those commits.
 
 ### Fixed
 
+- Live updates: Views opened while their live-update stream is refused (too
+  many streams, or the cluster connection is being rebuilt) are refreshed on
+  a timer until it opens, and the status bar shows "Partly live" with the
+  reason instead of "Live".
 - Live updates: Opening another view no longer loses changes that the
   previous live-update stream had not delivered yet (a deleted Pod could stay
   listed), and a change between a view's first read and its stream opening

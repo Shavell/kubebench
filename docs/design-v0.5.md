@@ -1828,11 +1828,16 @@ start lazily and stop when unused. Frontend: scoped invalidation
   when a stream first reports it live (or live again after starting or
   polling), the topics a replacement takes over from the old stream (whose
   pending changes are lost with it), and every view after a reconnect.
-  Status bar: Live / Polling / Offline (red;
-  reconnects with backoff) / Connecting / Live updates off; its menu lists
-  polled topics with the reason and toggles the setting. Settings → Data →
-  Live updates (default on). Auto-refresh stays the fallback: while live,
-  it refreshes queries without topics and polled topics (polled topics
+  Until a replacement opens, the topics it would add are polled; when it is
+  refused (`429`, `503` while the cluster connection is rebuilt) the open
+  stream goes on, the new topics stay polled with the refusal as reason and
+  the replacement is retried (after a minute; never once the session is
+  gone).
+  Status bar: Live / Partly live (a replacement was refused) / Polling /
+  Offline (red; reconnects with backoff) / Connecting / Live updates off;
+  its menu lists polled topics with the reason and toggles the setting. Settings → Data →
+  Live updates (default on). Auto-refresh stays the fallback: while live
+  (or partly live), it refreshes queries without topics and polled topics (polled topics
   every 30 s when auto-refresh is off); otherwise everything.
 
 ### 7.11 Updates and What's new (core)

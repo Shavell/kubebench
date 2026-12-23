@@ -242,6 +242,7 @@
       "state": {
         "connecting": "Verbindung wird hergestellt…",
         "live": "Live",
+        "degraded": "Teilweise live",
         "polling": "Abfrage",
         "offline": "Offline",
         "off": "Live-Updates aus"
@@ -250,6 +251,8 @@
         "live": "Live-Updates: Ansichten werden aktualisiert, sobald sich der Cluster ändert.",
         "livePartly_one": "Live-Updates: Ansichten werden aktualisiert, sobald sich der Cluster ändert, außer {{count}} Ressourcentyp, der zeitgesteuert aktualisiert wird.",
         "livePartly_other": "Live-Updates: Ansichten werden aktualisiert, sobald sich der Cluster ändert, außer {{count}} Ressourcentypen, die zeitgesteuert aktualisiert werden.",
+        "degraded_one": "Live-Updates erreichen nicht alle geöffneten Ansichten ({{reason}}); bis dahin wird {{count}} Ressourcentyp per Timer aktualisiert.",
+        "degraded_other": "Live-Updates erreichen nicht alle geöffneten Ansichten ({{reason}}); bis dahin werden {{count}} Ressourcentypen per Timer aktualisiert.",
         "polling_one": "Für die geöffneten Ansichten sind keine Live-Updates verfügbar; sie werden jede Sekunde aktualisiert.",
         "polling_other": "Für die geöffneten Ansichten sind keine Live-Updates verfügbar; sie werden alle {{count}} Sekunden aktualisiert.",
         "refused": "Live-Updates sind nicht verfügbar: {{reason}}",
@@ -263,6 +266,7 @@
         "label": "Live-Updates",
         "watched": "Überwacht: {{topics}}",
         "overflow": "zu viele Ressourcentypen gleichzeitig geöffnet",
+        "pending": "wartet auf Live-Updates",
         "turnOff": "Live-Updates ausschalten",
         "turnOn": "Live-Updates einschalten"
       }

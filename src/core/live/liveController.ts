@@ -5,7 +5,7 @@ import { getWatchedTopics, onWatchedTopicsChange, refreshData, refreshTopics } f
 import type { LiveProvider } from '@/data/providers'
 import type { WatchStream } from '@/data/streams'
 import type { WatchTopicStatus } from '@/data/types'
-import { setLiveStatus, type PolledTopic } from './liveStore'
+import { setLiveStatus, type LiveState, type PolledTopic } from './liveStore'
 import { isWatchableTopic } from './topics'
 
 /** The server's limit of topics per stream (backend maxWatchTopics). */
@@ -50,8 +50,9 @@ function unstreamed(plan: TopicPlan): PolledTopic[] {
       topic,
       reason: reasonText('watch.invalid_topic', { topic }, `invalid topic "${topic}"`),
       overflow: false,
+      pending: false,
     })),
-    ...plan.overflow.map((topic) => ({ topic, reason: '', overflow: true })),
+    ...plan.overflow.map((topic) => ({ topic, reason: '', overflow: true, pending: false })),
   ]
 }
 
@@ -89,6 +90,8 @@ export function startLiveUpdates(live: LiveProvider): () => void {
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let failure: ApiError | null = null
+  /** Why the replacement for newly mounted views was refused (the open stream goes on). */
+  let nextFailure: ApiError | null = null
   /** Views may be stale: refresh them all once a stream is open again. */
   let missedChanges = false
   /** Invalid topics already reported in the console. */
@@ -104,19 +107,30 @@ export function startLiveUpdates(live: LiveProvider): () => void {
       setLiveStatus({ state, reason: failure ? errorMessage(failure) : null, polled: extra, watched: [] })
       return
     }
+    const wanted = new Set(plan.stream)
     const polled: PolledTopic[] = []
     const watched: string[] = []
     for (const topic of current.topics) {
+      if (!wanted.has(topic)) continue // no view reads it any more
       const status = current.statuses.get(topic)
       if (status?.mode === 'polling') {
-        polled.push({ topic, reason: reasonText(status.reasonCode, status.reasonParams, status.reason ?? ''), overflow: false })
+        const reason = reasonText(status.reasonCode, status.reasonParams, status.reason ?? '')
+        polled.push({ topic, reason, overflow: false, pending: false })
       }
       else watched.push(topic)
     }
+    // Topics of newly mounted views the open stream lacks: polled until a
+    // replacement covers them.
+    const refused = nextFailure ? errorMessage(nextFailure) : null
+    const uncovered: PolledTopic[] = plan.stream
+      .filter((topic) => !current?.topics.includes(topic))
+      .map((topic) => ({ topic, reason: refused ?? '', overflow: false, pending: refused === null }))
+    let state: LiveState = watched.length || (uncovered.length && !refused) ? 'live' : 'polling'
+    if (state === 'live' && refused && uncovered.length) state = 'degraded'
     setLiveStatus({
-      state: watched.length ? 'live' : 'polling',
-      reason: null,
-      polled: [...polled, ...extra],
+      state,
+      reason: refused && uncovered.length ? refused : null,
+      polled: [...polled, ...uncovered, ...extra],
       watched,
     })
   }
@@ -152,6 +166,7 @@ export function startLiveUpdates(live: LiveProvider): () => void {
           close(current)
           current = conn
           next = null
+          nextFailure = null
           if (carried.length) {
             carried.forEach((t) => conn.refreshed.add(t))
             refreshTopics(carried.map((topic) => ({ topic, namespace: '' })))
@@ -183,8 +198,10 @@ export function startLiveUpdates(live: LiveProvider): () => void {
       onEnd: () => {
         if (conn === next) {
           next = null
+          publish()
         } else if (conn === current) {
           current = null
+          nextFailure = null
           missedChanges = true
           publish()
         } else {
@@ -197,11 +214,14 @@ export function startLiveUpdates(live: LiveProvider): () => void {
           // The open stream goes on; try the new topics again later
           // (never when the session is gone: the session guard signs out).
           next = null
+          nextFailure = error
           if (!FINAL_CODES.has(error.code)) retry(error.status === 0 ? RECONNECT_MIN_MS : REFUSED_RETRY_MS)
+          publish()
           return
         }
         if (conn !== current) return
         current = null
+        nextFailure = null
         failure = error
         missedChanges = true
         publish()
@@ -217,7 +237,12 @@ export function startLiveUpdates(live: LiveProvider): () => void {
 
   /** Opens a stream when the mounted views need topics the stream lacks. */
   const sync = () => {
-    if (stopped || retryTimer) return // the pending retry syncs
+    if (stopped) return
+    if (retryTimer) {
+      // The pending retry opens the stream; until then, say which views it lacks.
+      publish()
+      return
+    }
     const { stream: topics, invalid } = topicPlan()
     for (const topic of invalid) {
       if (warned.has(topic)) continue
@@ -229,6 +254,7 @@ export function startLiveUpdates(live: LiveProvider): () => void {
       close(next)
       close(current)
       next = current = null
+      nextFailure = null
     } else if (!target || !topics.every((t) => target.topics.includes(t))) {
       open(topics)
     }

@@ -242,6 +242,7 @@
       "state": {
         "connecting": "Bağlanıyor…",
         "live": "Canlı",
+        "degraded": "Kısmen canlı",
         "polling": "Yoklanıyor",
         "offline": "Çevrimdışı",
         "off": "Canlı güncelleme kapalı"
@@ -250,6 +251,8 @@
         "live": "Canlı güncelleme: görünümler cluster değiştiği anda yenilenir.",
         "livePartly_one": "Canlı güncelleme: görünümler cluster değiştiği anda yenilenir; zamanlayıcıyla yenilenen {{count}} kaynak türü hariç.",
         "livePartly_other": "Canlı güncelleme: görünümler cluster değiştiği anda yenilenir; zamanlayıcıyla yenilenen {{count}} kaynak türü hariç.",
+        "degraded_one": "Canlı güncellemeler açık görünümlerin hepsine ulaşmıyor ({{reason}}); ulaşana kadar {{count}} kaynak türü zamanlayıcıyla yenileniyor.",
+        "degraded_other": "Canlı güncellemeler açık görünümlerin hepsine ulaşmıyor ({{reason}}); ulaşana kadar {{count}} kaynak türü zamanlayıcıyla yenileniyor.",
         "polling_one": "Açık görünümler için canlı güncelleme kullanılamıyor; her saniye yenilenirler.",
         "polling_other": "Açık görünümler için canlı güncelleme kullanılamıyor; {{count}} saniyede bir yenilenirler.",
         "refused": "Canlı güncelleme kullanılamıyor: {{reason}}",
@@ -263,6 +266,7 @@
         "label": "Canlı güncelleme",
         "watched": "İzlenenler: {{topics}}",
         "overflow": "aynı anda çok fazla kaynak türü açık",
+        "pending": "canlı güncellemeler bekleniyor",
         "turnOff": "Canlı güncellemeyi kapat",
         "turnOn": "Canlı güncellemeyi aç"
       }
