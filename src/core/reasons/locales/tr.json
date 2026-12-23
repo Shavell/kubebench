@@ -188,6 +188,7 @@
     "chart_repo_required": "chart.repo eklenmiş bir depoyu belirtmeli",
     "chart_source": "chart, {repo, name}, {ref} veya {uploadId} seçeneklerinden tam olarak birini belirtmeli",
     "download_failed": "{{chart}} chart'ı indirilemedi: {{detail}}",
+    "downloads_busy": "Zaten {{count}} chart indirmesi sürüyor; birazdan yeniden deneyin",
     "invalid_chart": "{{chart}} geçerli bir chart değil: {{detail}}",
     "invalid_chart_name": "chart.name \"{{name}}\" bir chart adı değil",
     "invalid_chart_version": "chart.version \"{{version}}\" bir sürüm değil",
@@ -207,6 +208,8 @@
     "not_archive": "Bir chart arşivi değil: {{detail}}",
     "not_started": "Helm eklentisi başlatılmadı",
     "oci_values_route": "Bir OCI chart'ının values'ları POST /charts/oci/values ile okunur",
+    "operation_in_progress": "Bu release'te başka bir işlem (kurulum, yükseltme veya geri alma) sürüyor; bitmesini bekleyin ya da yarıda kesildiyse release'i geri alın",
+    "operation_pending": "{{name}} release'inde başka bir işlem (kurulum, yükseltme veya geri alma) sürüyor ({{revision}}. revizyon {{status}} durumunda); bitmesini bekleyin ya da yarıda kesildiyse release'i geri alın",
     "ref_not_oci": "ref bir OCI chart'ını belirtmeli",
     "repo_credentials_pair": "Kullanıcı adı ve parolanın ikisini birden girin ya da hiçbirini girmeyin",
     "repo_exists": "\"{{name}}\" deposu zaten var",
@@ -219,6 +222,8 @@
     "unavailable": "Helm bu cluster'da kullanılamıyor: release Secret'ları listelenemiyor ({{detail}})",
     "upload_invalid": "Geçersiz chart: {{detail}}",
     "upload_not_found": "{{id}} yüklemesi yok veya süresi doldu; chart'ı yeniden yükleyin",
+    "upload_quota_total": "Tüm kullanıcıların yüklediği chart'lar {{files}} dosya veya {{size}} MiB sınırına ulaştı; yüklemelerin süresi 24 saat sonra dolar",
+    "upload_quota_user": "Bir kullanıcının tutabileceği en fazla yüklenmiş chart'a ulaştınız ({{files}} dosya veya {{size}} MiB); yüklemelerin süresi 24 saat sonra dolar",
     "upload_version": "Yüklenen bir chart'ın kendi sürümü vardır; chart.version boş olmalı"
   },
   "impersonation": {

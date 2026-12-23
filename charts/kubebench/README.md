@@ -440,7 +440,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `extraVolumes` | `[]` | Extra pod volumes. |
 | `extraVolumeMounts` | `[]` | Extra container mounts (e.g. external plugins with `KUBEBENCH_PLUGINS_DIR`). |
 | `priorityClassName` | `""` | Pod priority class. |
-| `terminationGracePeriodSeconds` | `30` | Grace period for a clean shutdown. |
+| `terminationGracePeriodSeconds` | `30` | Grace period for a clean shutdown. KubeBench lets running requests finish for 5 s less (`KUBEBENCH_SHUTDOWN_GRACE`); a Helm install, upgrade, rollback or uninstall cut short by a redeploy leaves its release pending, so raise it when the charts you manage have long hooks (up to 300 s, Helm's operation timeout in KubeBench). |
 | `nodeSelector` | `{}` | Node selector. |
 | `tolerations` | `[]` | Tolerations. |
 | `affinity` | `{}` | Affinity rules. |

@@ -42,13 +42,17 @@ func conflict(rc reason.Code, params reason.Params) error {
 	return &requestError{http.StatusConflict, plugin.CodeConflict, rc, params}
 }
 
+// helmPendingMessage is the text of Helm's (unexported) errPending.
+const helmPendingMessage = "another operation (install/upgrade/rollback) is in progress"
+
 // writeError reports err with the status that fits it:
 //
 //   - KubeBench's own request errors as themselves;
 //   - a missing release or revision as 404 not_found;
 //   - Kubernetes API errors, and failures to reach the cluster, with code
 //     kubernetes (plugin.WriteK8sError);
-//   - a release name in use as 409 conflict;
+//   - a release name in use, and an operation on a release while another
+//     one is pending, as 409 conflict;
 //   - failing files of the Helm data directory as 500 internal;
 //   - anything else Helm refuses (a chart that does not render with the
 //     given values, a rollback to a missing revision, …) as 400.
@@ -72,6 +76,9 @@ func writeError(w http.ResponseWriter, err error) {
 	case strings.Contains(err.Error(), "cannot re-use a name that is still in use"):
 		// Helm returns this as a plain error, not a sentinel.
 		plugin.WriteError(w, http.StatusConflict, plugin.CodeConflict, err)
+	case strings.Contains(err.Error(), helmPendingMessage):
+		// Helm's errPending, which it does not export.
+		plugin.WriteError(w, http.StatusConflict, plugin.CodeConflict, reason.New(reasonPendingHelm, nil))
 	case errors.As(err, &pathErr):
 		plugin.WriteError(w, http.StatusInternalServerError, plugin.CodeInternal, err)
 	default:

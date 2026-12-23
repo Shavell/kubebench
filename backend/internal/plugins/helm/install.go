@@ -58,6 +58,11 @@ type UpgradeResult struct {
 	Manifest        string  `json:"manifest"`
 	Notes           string  `json:"notes"`
 	CurrentManifest string  `json:"currentManifest"`
+	// BaseRevision and BaseStatus name the revision the upgrade starts
+	// from, whose manifest CurrentManifest is: the last deployed one,
+	// which after a failed upgrade is not the latest.
+	BaseRevision int    `json:"baseRevision"`
+	BaseStatus   string `json:"baseStatus"`
 }
 
 func (in InstallRequest) validate() error {
@@ -120,7 +125,9 @@ func upgrade(ctx context.Context, cfg *action.Configuration, namespace, name str
 	if err != nil {
 		return nil, err
 	}
-	current, err := releaseRevision(cfg, name, 0)
+	// The revision Helm upgrades from: after a failed upgrade that is the
+	// last deployed one, not the latest; the preview compares with it.
+	current, err := upgradeBase(cfg, name)
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +161,7 @@ func upgrade(ctx context.Context, cfg *action.Configuration, namespace, name str
 	return &UpgradeResult{
 		Release: summarize(rel), Manifest: redactManifest(manifestOf(rel)), Notes: notesOf(rel),
 		CurrentManifest: redactManifest(manifestOf(current)),
+		BaseRevision:    current.Version, BaseStatus: summarize(current).Status,
 	}, nil
 }
 

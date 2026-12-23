@@ -188,6 +188,7 @@
     "chart_repo_required": "chart.repo muss ein hinzugefügtes Repository nennen",
     "chart_source": "chart muss genau eines von {repo, name}, {ref} oder {uploadId} nennen",
     "download_failed": "Das Chart {{chart}} konnte nicht heruntergeladen werden: {{detail}}",
+    "downloads_busy": "Es laufen bereits {{count}} Chart-Downloads; versuchen Sie es gleich noch einmal",
     "invalid_chart": "Das Chart {{chart}} ist kein gültiges Chart: {{detail}}",
     "invalid_chart_name": "chart.name \"{{name}}\" ist kein Chartname",
     "invalid_chart_version": "chart.version \"{{version}}\" ist keine Version",
@@ -207,6 +208,8 @@
     "not_archive": "Kein Chart-Archiv: {{detail}}",
     "not_started": "Das Helm-Plugin wurde nicht gestartet",
     "oci_values_route": "Die Values eines OCI-Charts werden über POST /charts/oci/values gelesen",
+    "operation_in_progress": "Für dieses Release läuft bereits ein anderer Vorgang (Installation, Upgrade oder Rollback); warten Sie, bis er endet, oder setzen Sie das Release zurück, falls er unterbrochen wurde",
+    "operation_pending": "Für das Release {{name}} läuft bereits ein anderer Vorgang (Installation, Upgrade oder Rollback; Revision {{revision}} ist {{status}}); warten Sie, bis er endet, oder setzen Sie das Release zurück, falls er unterbrochen wurde",
     "ref_not_oci": "ref muss ein OCI-Chart nennen",
     "repo_credentials_pair": "Geben Sie Benutzername und Passwort beide an oder keines von beiden",
     "repo_exists": "Das Repository \"{{name}}\" existiert bereits",
@@ -219,6 +222,8 @@
     "unavailable": "Helm ist auf diesem Cluster nicht verfügbar: Die Release-Secrets können nicht aufgelistet werden ({{detail}})",
     "upload_invalid": "Ungültiges Chart: {{detail}}",
     "upload_not_found": "Der Upload {{id}} existiert nicht oder ist abgelaufen; laden Sie das Chart erneut hoch",
+    "upload_quota_total": "Die hochgeladenen Charts aller Benutzer erreichen das Limit von {{files}} Dateien oder {{size}} MiB; Uploads laufen 24 Stunden nach dem Hochladen ab",
+    "upload_quota_user": "Sie haben bereits die meisten hochgeladenen Charts, die ein Benutzer behalten darf ({{files}} Dateien oder {{size}} MiB); Uploads laufen 24 Stunden nach dem Hochladen ab",
     "upload_version": "Ein hochgeladenes Chart hat seine eigene Version; chart.version muss leer sein"
   },
   "impersonation": {

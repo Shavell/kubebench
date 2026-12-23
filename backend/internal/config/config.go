@@ -60,6 +60,11 @@ type Config struct {
 	// streams, live updates, terminals and the operations with their own
 	// time limit are not affected. Zero disables it.
 	RequestTimeout time.Duration
+	// ShutdownGrace is how long requests still running at shutdown (SIGTERM)
+	// may finish, Helm installs, upgrades, rollbacks and uninstalls among
+	// them (KUBEBENCH_SHUTDOWN_GRACE). Keep it below the time the service
+	// manager waits before it kills the process.
+	ShutdownGrace time.Duration
 
 	AllowPathKubeconfig bool
 	// AllowKubeconfigExec lets pasted kubeconfigs run exec credential
@@ -101,6 +106,11 @@ type Config struct {
 
 // DefaultRequestTimeout is the default of KUBEBENCH_REQUEST_TIMEOUT.
 const DefaultRequestTimeout = 30 * time.Second
+
+// DefaultShutdownGrace is the default of KUBEBENCH_SHUTDOWN_GRACE: below
+// the 30 s that Kubernetes (terminationGracePeriodSeconds) and the systemd
+// unit (TimeoutStopSec) wait by default.
+const DefaultShutdownGrace = 25 * time.Second
 
 // DefaultLoginMaxFailuresPerIP is the default of
 // KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP.
@@ -173,6 +183,10 @@ func FromEnv(lookup func(string) (string, bool), inCluster bool) (*Config, error
 	c.RequestTimeout = p.duration("KUBEBENCH_REQUEST_TIMEOUT", DefaultRequestTimeout)
 	if c.RequestTimeout != 0 && c.RequestTimeout < time.Second {
 		p.fail("KUBEBENCH_REQUEST_TIMEOUT", "must be 0 (no limit) or at least 1s")
+	}
+	c.ShutdownGrace = p.duration("KUBEBENCH_SHUTDOWN_GRACE", DefaultShutdownGrace)
+	if c.ShutdownGrace < time.Second {
+		p.fail("KUBEBENCH_SHUTDOWN_GRACE", "must be at least 1s")
 	}
 	c.AuditRetentionDays = p.integer("KUBEBENCH_AUDIT_RETENTION_DAYS", 90)
 	if c.AuditRetentionDays < 0 {

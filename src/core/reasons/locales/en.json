@@ -188,6 +188,7 @@
     "chart_repo_required": "chart.repo must name an added repository",
     "chart_source": "chart must name exactly one of {repo, name}, {ref} or {uploadId}",
     "download_failed": "could not download chart {{chart}}: {{detail}}",
+    "downloads_busy": "{{count}} chart downloads are already running; try again in a moment",
     "invalid_chart": "chart {{chart}} is not a valid chart: {{detail}}",
     "invalid_chart_name": "chart.name \"{{name}}\" is not a chart name",
     "invalid_chart_version": "chart.version \"{{version}}\" is not a version",
@@ -207,6 +208,8 @@
     "not_archive": "not a chart archive: {{detail}}",
     "not_started": "the Helm plugin was not started",
     "oci_values_route": "the values of an OCI chart are read through POST /charts/oci/values",
+    "operation_in_progress": "another operation (install, upgrade or rollback) is in progress on this release; wait until it ends, or roll the release back if it was interrupted",
+    "operation_pending": "another operation (install, upgrade or rollback) is in progress on release {{name}} (revision {{revision}} is {{status}}); wait until it ends, or roll the release back if it was interrupted",
     "ref_not_oci": "ref must name an OCI chart",
     "repo_credentials_pair": "give both username and password, or neither",
     "repo_exists": "repository \"{{name}}\" already exists",
@@ -219,6 +222,8 @@
     "unavailable": "Helm is not available on this cluster: cannot list the release Secrets ({{detail}})",
     "upload_invalid": "invalid chart: {{detail}}",
     "upload_not_found": "upload {{id}} does not exist or has expired; upload the chart again",
+    "upload_quota_total": "the uploaded charts of all users reach the limit of {{files}} files or {{size}} MiB; uploads expire 24 hours after they are made",
+    "upload_quota_user": "you already keep the most uploaded charts one user may ({{files}} files or {{size}} MiB); uploads expire 24 hours after they are made",
     "upload_version": "an uploaded chart has its own version; chart.version must be empty"
   },
   "impersonation": {

@@ -66,7 +66,7 @@ func TestUploadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	up, err := env.saveUpload(chartArchive(t, testChart("demo", "1.2.3")), time.Now())
+	up, err := env.saveUpload(chartArchive(t, testChart("demo", "1.2.3")), 1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

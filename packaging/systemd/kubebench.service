@@ -18,6 +18,7 @@ WorkingDirectory=/var/lib/kubebench
 ExecStart=/usr/bin/kubebench
 Restart=on-failure
 RestartSec=5s
+# Above KUBEBENCH_SHUTDOWN_GRACE (25s), so running requests can finish.
 TimeoutStopSec=30s
 UMask=0027
 

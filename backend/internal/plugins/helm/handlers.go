@@ -461,7 +461,11 @@ func (p *Plugin) handleUploadChart(w http.ResponseWriter, r *http.Request, c *pl
 		writeError(w, err)
 		return
 	}
-	out, err := p.env.saveUpload(archive, time.Now())
+	var owner int64
+	if c.User != nil {
+		owner = c.User.ID
+	}
+	out, err := p.env.saveUpload(archive, owner, time.Now())
 	if err != nil {
 		writeError(w, err)
 		return

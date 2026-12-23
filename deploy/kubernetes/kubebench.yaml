@@ -183,6 +183,10 @@ spec:
               value: "90"
             - name: KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP
               value: "50"
+            # Requests (Helm operations among them) may finish within the
+            # grace period, 5 s before the kubelet kills the container.
+            - name: KUBEBENCH_SHUTDOWN_GRACE
+              value: "25s"
             - name: KUBEBENCH_ALLOW_PATH_KUBECONFIG
               value: "false"
             - name: KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY

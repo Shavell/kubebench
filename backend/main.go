@@ -34,10 +34,6 @@ var (
 	date    = "unknown"
 )
 
-// shutdownGrace is how long in-flight requests may finish after SIGTERM;
-// streams still open afterwards are cut.
-const shutdownGrace = 10 * time.Second
-
 // readTimeout bounds reading a whole request, body included, so a client
 // that announces a body and never sends it cannot hold a connection and a
 // goroutine (slowloris). It does not limit handlers: net/http lifts the
@@ -177,8 +173,12 @@ func serve(cfg *config.Config) error {
 		return err
 	case <-ctx.Done():
 	}
-	log.Printf("[api] shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	// Requests still running may finish for cfg.ShutdownGrace
+	// (KUBEBENCH_SHUTDOWN_GRACE): Helm installs, upgrades, rollbacks and
+	// uninstalls run inside their request, and one cut short leaves its
+	// release pending. Streams still open afterwards are cut.
+	log.Printf("[api] shutting down; running requests may finish within %s", cfg.ShutdownGrace)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownGrace)
 	defer cancel()
 	// Streams and terminals first: http.Server.Shutdown would wait for the
 	// streams until the deadline and leave the terminals' shells running.

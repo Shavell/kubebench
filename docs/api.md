@@ -545,7 +545,11 @@ Plugin routes live under `/api/plugins/<id>/`. A disabled plugin answers
 
 ### Helm — `/api/plugins/helm` (§7.4)
 
-Available when the credential can list the Helm release Secrets.
+Available when the credential can list the Helm release Secrets. Routes
+that download a chart (install, upgrade, `/charts/values`,
+`/charts/oci/values`) run at most 4 downloads at a time and answer
+`429 rate_limited` when no slot frees up within 30 s; a download larger
+than 50 MiB fails with `400`.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
@@ -555,7 +559,7 @@ Available when the credential can list the Helm release Secrets.
 | GET | `/releases/{ns}/{name}/notes` | **exec** | — | `{"notes"}` of the latest revision (rendered from the values; `Cache-Control: no-store`) |
 | GET | `/releases/{ns}/{name}/manifest` | read | `?revision=` | `{"revision","manifest"}` (Secrets and Route/BuildConfig/Build credentials redacted) |
 | POST | `/releases/{ns}/{name}/rollback` | write | `{"revision"}` (0 = previous) | `{"release"}` |
-| POST | `/releases/{ns}/{name}/upgrade` | write | `{"chart"?, "values", "reuseValues", "dryRun"}` | `{"manifest","notes","currentManifest"}` |
+| POST | `/releases/{ns}/{name}/upgrade` | write | `{"chart"?, "values", "reuseValues", "dryRun"}` | `{"release","manifest","notes","currentManifest","baseRevision","baseStatus"}`: `currentManifest` is the manifest of `baseRevision`, the revision Helm upgrades from (the last deployed one after a failed upgrade); `409` while another operation on the release is pending |
 | DELETE | `/releases/{ns}/{name}` | write | `?keepHistory=` | `{"ok":true,"release"}` |
 | POST | `/install` | write | `{"name","namespace","createNamespace","chart":{"repo","name","version"}\|{"ref","version"}\|{"uploadId"},"values","dryRun"}` | `{"release","manifest","notes"}` |
 | GET | `/repos` | read | — | `[{"name","url","authenticated","chartCount","updated","error"?}]` |
@@ -565,7 +569,7 @@ Available when the credential can list the Helm release Secrets.
 | GET | `/charts/search` | read | `?q=` | ≤ 100 charts with their versions |
 | GET | `/charts/values` | read | `?repo=&chart=&version=` or `?uploadId=` | `{"chart","values"}` |
 | POST | `/charts/oci/values` | write | `{"ref":"oci://…","version"}` | `{"chart","values"}` |
-| POST | `/charts/upload` | write | multipart field `chart` (`.tgz`, ≤ 20 MiB) | `{"uploadId","chart","expiresAt"}` (24 h) |
+| POST | `/charts/upload` | write | multipart field `chart` (`.tgz`, ≤ 20 MiB) | `{"uploadId","chart","expiresAt"}` (24 h); `409` when the upload quota is reached |
 
 The optional query flags `dryRun` (install and upgrade), `keepHistory` (uninstall)
 and `all` (values) each accept a single `true` or `false`. Invalid flags return
