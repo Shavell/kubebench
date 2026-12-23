@@ -15,8 +15,11 @@ const definitions = new Set([
 
 function validName(kind: string, name: string, run: string): boolean {
   if (kind === 'CustomResourceDefinition') return definitions.has(name)
-  // The Helm scenario's release: revision 1 (install) and 2 (a failed upgrade).
-  if (kind === 'Secret') return ['v1', 'v2'].some((v) => name === 'sh.helm.release.v1.' + run + '-chart.' + v)
+  // The Helm scenario's releases: revision 1 (install) and 2 (a failed
+  // upgrade), and the operator's install that the cluster must refuse.
+  if (kind === 'Secret') {
+    return ['v1', 'v2'].some((v) => name === 'sh.helm.release.v1.' + run + '-chart.' + v) || name === 'sh.helm.release.v1.' + run + '-op.v1'
+  }
   return name.startsWith(run + '-')
 }
 
