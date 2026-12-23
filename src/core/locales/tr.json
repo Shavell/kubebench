@@ -35,6 +35,10 @@
         "title": "Bu cluster'da kullanılamıyor",
         "hint": "Cluster bu özelliği sunmuyor ya da KubeBench'in bunun için kullandığı kimlik bilgilerinin buna izni yok."
       },
+      "capabilityUnchecked": {
+        "title": "Henüz denetlenemedi",
+        "hint": "Cluster yanıt vermediği için KubeBench bunu henüz denetleyemedi. Arka planda yeniden deniyor; denetleyebildiğinde bu sayfa kendiliğinden güncellenir."
+      },
       "pluginUnavailable": {
         "title": "Eklenti kullanılamıyor",
         "hint": "Eklentinin gereksinimleri etkin cluster'da karşılanmıyor."
@@ -342,6 +346,11 @@
       "crds": "{{user}} Kubernetes kullanıcınız bu kümede CustomResourceDefinition'ları listeleyemez.",
       "helm": "{{user}} Kubernetes kullanıcınız bu kümede Helm sürümlerini okuyamaz.",
       "exec": "{{user}} Kubernetes kullanıcınız bu kümede container'larda komut çalıştıramaz."
+    },
+    "capabilityUnchecked": {
+      "crds": "KubeBench bu cluster'da CustomResourceDefinition'ların listelenip listelenemeyeceğini henüz denetleyemedi.",
+      "helm": "KubeBench bu cluster'da Helm sürümlerinin okunup okunamayacağını henüz denetleyemedi.",
+      "exec": "KubeBench bu cluster'da container'larda komut çalıştırılıp çalıştırılamayacağını henüz denetleyemedi."
     }
   },
   "workbench": {

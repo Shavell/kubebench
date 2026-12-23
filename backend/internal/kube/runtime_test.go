@@ -53,22 +53,22 @@ func TestResolveKind(t *testing.T) {
 		{"v1", "Namespace", schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}, false},
 		{"", "Pod", schema.GroupVersionResource{Version: "v1", Resource: "pods"}, true},
 	} {
-		gvr, namespaced, err := rt.ResolveKind(tc.apiVersion, tc.kind)
+		gvr, namespaced, err := rt.ResolveKind(context.Background(), tc.apiVersion, tc.kind)
 		if err != nil || gvr != tc.want || namespaced != tc.namespaced {
 			t.Errorf("ResolveKind(%q, %q) = %v, %v, %v", tc.apiVersion, tc.kind, gvr, namespaced, err)
 		}
 	}
-	if _, _, err := rt.ResolveKind("a/b/c", "Pod"); err == nil {
+	if _, _, err := rt.ResolveKind(context.Background(), "a/b/c", "Pod"); err == nil {
 		t.Error("an invalid apiVersion must fail")
 	}
-	if _, _, err := rt.ResolveKind("apps/v1", "Nope"); !meta.IsNoMatchError(err) {
+	if _, _, err := rt.ResolveKind(context.Background(), "apps/v1", "Nope"); !meta.IsNoMatchError(err) {
 		t.Errorf("unknown kind: %v", err)
 	}
 }
 
 func TestResolveRetriesWithFreshDiscovery(t *testing.T) {
 	rt, disc := testRuntime(t)
-	if _, _, err := rt.ResolveKind("apps/v1", "Deployment"); err != nil {
+	if _, _, err := rt.ResolveKind(context.Background(), "apps/v1", "Deployment"); err != nil {
 		t.Fatal(err) // fills the discovery cache
 	}
 	// A CRD installed after the cache was filled.
@@ -76,15 +76,15 @@ func TestResolveRetriesWithFreshDiscovery(t *testing.T) {
 		GroupVersion: "argoproj.io/v1alpha1",
 		APIResources: []metav1.APIResource{{Name: "applications", Kind: "Application", Namespaced: true}},
 	})
-	gvr, namespaced, err := rt.ResolveKind("argoproj.io/v1alpha1", "Application")
+	gvr, namespaced, err := rt.ResolveKind(context.Background(), "argoproj.io/v1alpha1", "Application")
 	if err != nil || gvr.Resource != "applications" || !namespaced {
 		t.Fatalf("new kind after reset: %v %v %v", gvr, namespaced, err)
 	}
-	gvr, namespaced, err = rt.ResolveResource("argoproj.io", "applications")
+	gvr, namespaced, err = rt.ResolveResource(context.Background(), "argoproj.io", "applications")
 	if err != nil || gvr.Version != "v1alpha1" || !namespaced {
 		t.Fatalf("ResolveResource: %v %v %v", gvr, namespaced, err)
 	}
-	if gvr, namespaced, err := rt.ResolveResource("", "namespaces"); err != nil || gvr.Version != "v1" || namespaced {
+	if gvr, namespaced, err := rt.ResolveResource(context.Background(), "", "namespaces"); err != nil || gvr.Version != "v1" || namespaced {
 		t.Fatalf("ResolveResource(core): %v %v %v", gvr, namespaced, err)
 	}
 }
@@ -95,7 +95,7 @@ func TestUnknownLookupsShareOneDiscoveryRefresh(t *testing.T) {
 	rt, _ := testRuntime(t)
 	defer rt.Close()
 	cs := rt.CS.(*fake.Clientset)
-	if _, _, err := rt.ResolveResource("apps", "deployments"); err != nil {
+	if _, _, err := rt.ResolveResource(context.Background(), "apps", "deployments"); err != nil {
 		t.Fatal(err) // fills the discovery cache
 	}
 	cs.ClearActions()
@@ -103,7 +103,7 @@ func TestUnknownLookupsShareOneDiscoveryRefresh(t *testing.T) {
 	for i := range topics {
 		topics[i] = fmt.Sprintf("widgets.g%d.example.com", i)
 	}
-	sub, err := rt.Watch().Subscribe(1, topics)
+	sub, err := rt.Watch().Subscribe(context.Background(), 1, topics)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestUnknownLookupsShareOneDiscoveryRefresh(t *testing.T) {
 	if refresh == 0 {
 		t.Fatal("the first miss did not refresh discovery")
 	}
-	if _, _, err := rt.ResolveResource("example.com", "gadgets"); !meta.IsNoMatchError(err) {
+	if _, _, err := rt.ResolveResource(context.Background(), "example.com", "gadgets"); !meta.IsNoMatchError(err) {
 		t.Fatalf("unknown resource: %v", err)
 	}
 	if n := len(cs.Actions()); n != refresh {
@@ -122,7 +122,7 @@ func TestUnknownLookupsShareOneDiscoveryRefresh(t *testing.T) {
 	rt.resetMu.Lock()
 	rt.lastReset = time.Now().Add(-mapperResetInterval)
 	rt.resetMu.Unlock()
-	_, _, _ = rt.ResolveResource("example.com", "gadgets")
+	_, _, _ = rt.ResolveResource(context.Background(), "example.com", "gadgets")
 	if n := len(cs.Actions()); n != 2*refresh {
 		t.Fatalf("%d discovery requests after the interval, want %d", n, 2*refresh)
 	}
@@ -277,7 +277,7 @@ func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
 	hanging, release := make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
 	rt.watch.Close()
-	rt.watch = watch.NewHub(rt.meta, rt.Dyn, func(string) (schema.GroupVersionResource, error) {
+	rt.watch = watch.NewHub(rt.meta, rt.Dyn, func(context.Context, string) (schema.GroupVersionResource, error) {
 		if calls.Add(1) == 2 { // the retry
 			close(hanging)
 			<-release
@@ -285,7 +285,7 @@ func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
 		return schema.GroupVersionResource{}, errors.New("connection timed out")
 	}, watch.Options{Cluster: "unreachable", Retry: time.Millisecond, Logf: func(string, ...any) {}})
 	defer close(release)
-	if _, err := rt.watch.Subscribe(1, []string{"widgets.example.com"}); err != nil {
+	if _, err := rt.watch.Subscribe(context.Background(), 1, []string{"widgets.example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	<-hanging
@@ -293,7 +293,7 @@ func TestManagerClosesRuntimesOutsideTheLock(t *testing.T) {
 	// Wait until Close has begun (the hub refuses subscriptions), so that
 	// Remove is past taking the manager's lock.
 	for {
-		if _, err := rt.watch.Subscribe(2, []string{"pods"}); errors.Is(err, watch.ErrClosed) {
+		if _, err := rt.watch.Subscribe(context.Background(), 2, []string{"pods"}); errors.Is(err, watch.ErrClosed) {
 			break
 		}
 		time.Sleep(time.Millisecond)
@@ -341,7 +341,7 @@ func TestManagerRejectsLateClusterRecord(t *testing.T) {
 			}
 			before := builds
 			late, err := m.Runtime(&old)
-			if late != nil || !errors.Is(err, errClusterChanged) || builds != before {
+			if late != nil || !errors.Is(err, ErrClusterChanged) || builds != before {
 				t.Fatalf("late request error = %v (builds %d -> %d)", err, before, builds)
 			}
 			rt, err := m.Runtime(&current)

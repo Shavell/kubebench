@@ -9,6 +9,7 @@ import (
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
+	"kubebench/internal/store"
 )
 
 // probeWait bounds how long /api/info waits for a fresh runtime's
@@ -85,12 +86,32 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request, c *call) {
 		plugin.WriteJSON(w, info)
 		return
 	}
-	info.Context = cluster.Name
-	info.Cluster = &clusterSummary{ID: cluster.ID, Name: cluster.Name, Environment: cluster.Environment, ReadOnly: cluster.ReadOnly}
-	info.Permissions = permissionsFor(c.user, role, cluster)
-	rt, err := s.manager.Runtime(cluster)
+	describe := func(cluster *store.Cluster, role string) {
+		info.Context = cluster.Name
+		info.Cluster = &clusterSummary{ID: cluster.ID, Name: cluster.Name, Environment: cluster.Environment, ReadOnly: cluster.ReadOnly}
+		info.Permissions = permissionsFor(c.user, role, cluster)
+	}
+	describe(cluster, role)
+	// A retry reads the same (now active) cluster again; see runtimeFor.
+	cluster, rt, err := s.runtimeFor(cluster, func() (*store.Cluster, error) {
+		fresh, freshRole, err := s.activeCluster(c.user)
+		if err == nil {
+			role = freshRole
+		}
+		return fresh, err
+	})
+	if refusal, ok := rereadFailed(err); ok {
+		info.Context, info.Cluster, info.Permissions = "", nil, permissionsFor(c.user, "", nil)
+		info.setClusterError(refusal)
+		plugin.WriteJSON(w, info)
+		return
+	}
+	describe(cluster, role)
 	if err != nil {
-		info.setClusterError(reason.New(reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()}))
+		if !isAPIError(err) {
+			err = reason.New(reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()})
+		}
+		info.setClusterError(err)
 		plugin.WriteJSON(w, info)
 		return
 	}
@@ -114,12 +135,16 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request, c *call) {
 	plugin.WriteJSON(w, info)
 }
 
-// probedCaps returns rt's capabilities once its probe finished, waiting at
-// most probeWait; a probe still unfinished after that reports none.
+// probedCaps returns rt's capabilities once its first probe finished,
+// waiting at most probeWait; a probe still unfinished after that reports
+// none. A result that left capabilities unchecked (probeIncomplete) and
+// is no longer fresh has the probe run again in the background (see
+// kube.Runtime.Reprobe); the next call reports its result.
 func probedCaps(ctx context.Context, rt *kube.Runtime) kube.Capabilities {
 	ctx, cancel := context.WithTimeout(ctx, probeWait)
 	defer cancel()
 	_ = rt.WaitProbed(ctx)
+	rt.Reprobe()
 	return rt.Caps()
 }
 

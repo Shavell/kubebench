@@ -9,6 +9,7 @@
 package watch
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"strings"
@@ -66,6 +67,9 @@ var (
 	reasonDenied          = reason.Define("watch.denied", "the cluster credential may not list and watch {{resource}}")
 	reasonCannotWatch     = reason.Define("watch.cannot_watch", "{{resource}} cannot be watched: {{detail}}")
 	reasonCannotList      = reason.Define("watch.cannot_list", "cannot list {{resource}}: {{detail}}")
+	reasonInterrupted     = reason.Define("watch.interrupted", "watching {{resource}} keeps failing, retrying: {{detail}}")
+	reasonNotSynced       = reason.Define("watch.not_synced", "{{resource}} could not be listed in time; still trying")
+	reasonUnauthorized    = reason.Define("watch.unauthorized", "the cluster did not accept the credential for {{resource}}; retrying")
 	reasonOwnerTypes      = reason.Define("watch.too_many_own_types", "you watch too many resource types on this cluster at once")
 	reasonClusterTypes    = reason.Define("watch.too_many_types", "too many resource types are watched on this cluster at once")
 	reasonClosed          = reason.Define("watch.closed", "the cluster connection was closed")
@@ -76,7 +80,8 @@ var (
 // cluster prefers. Its error is shown to users as the reason the topic is
 // polled, so it should read as one. A *NotServedError is final; the hub
 // resolves the topic again after any other error (e.g. discovery failed).
-type Resolver func(topic string) (schema.GroupVersionResource, error)
+// It gives up when ctx ends.
+type Resolver func(ctx context.Context, topic string) (schema.GroupVersionResource, error)
 
 // NotServedError is the Resolver error for a topic whose resource the
 // cluster does not serve.

@@ -115,7 +115,7 @@ func (r *Runtime) mayUseHubCache(ctx context.Context, topic, namespace string) b
 		return true
 	}
 	resource, group := watch.SplitTopic(topic)
-	_, namespaced, err := r.ResolveResource(group, resource)
+	_, namespaced, err := r.ResolveResource(ctx, group, resource)
 	if err != nil {
 		return false
 	}
@@ -139,12 +139,12 @@ func (r *Runtime) mayUseHubCache(ctx context.Context, topic, namespace string) b
 // there; otherwise it lists as the user, who gets the cluster's refusal.
 func (r *Runtime) CountObjects(ctx context.Context, topic, namespace string) (int, error) {
 	if r.mayUseHubCache(ctx, topic, namespace) {
-		if n, ok := r.watch.Count(topic, namespace); ok {
+		if n, ok := r.watch.Count(ctx, topic, namespace); ok {
 			return n, nil
 		}
 	}
 	resource, group := watch.SplitTopic(topic)
-	gvr, namespaced, err := r.ResolveResource(group, resource)
+	gvr, namespaced, err := r.ResolveResource(ctx, group, resource)
 	if meta.IsNoMatchError(err) {
 		return 0, nil
 	}

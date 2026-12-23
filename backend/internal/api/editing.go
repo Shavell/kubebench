@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,7 +82,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request, c *call) {
 	}
 
 	dryRun := plugin.IsDryRun(r)
-	if dryRun && touchesSecrets(c.rt, objects) {
+	if dryRun && touchesSecrets(r.Context(), c.rt, objects) {
 		var done func()
 		w, done, err = s.secretDryRun(w, r, c, "POST /api/resource/apply")
 		defer done()
@@ -117,7 +118,7 @@ type editRequest struct {
 // from original to edited (kube.EditObject), so that removed fields are
 // removed. The answer has the shape of an apply's, with one result.
 func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request, c *call) {
-	obj, err := objectParam(c.rt, r.URL.Query())
+	obj, err := objectParam(r.Context(), c.rt, r.URL.Query())
 	if err != nil {
 		writeClusterErr(w, err)
 		return
@@ -210,9 +211,9 @@ func applyAuditTarget(results []kube.ApplyResult) string {
 
 // touchesSecrets reports whether any of objects is a core Secret or a
 // credential kind (kube.HoldsCredentials).
-func touchesSecrets(rt *kube.Runtime, objects []*unstructured.Unstructured) bool {
+func touchesSecrets(ctx context.Context, rt *kube.Runtime, objects []*unstructured.Unstructured) bool {
 	for _, obj := range objects {
-		if gvr, _, err := rt.ResolveKind(obj.GetAPIVersion(), obj.GetKind()); err == nil && kube.HoldsCredentials(gvr.GroupResource()) {
+		if gvr, _, err := rt.ResolveKind(ctx, obj.GetAPIVersion(), obj.GetKind()); err == nil && kube.HoldsCredentials(gvr.GroupResource()) {
 			return true
 		}
 	}
@@ -262,7 +263,7 @@ func (s *Server) handleDeleteResource(w http.ResponseWriter, r *http.Request, c 
 		writeErr(w, err)
 		return
 	}
-	obj, err := objectParam(c.rt, q)
+	obj, err := objectParam(r.Context(), c.rt, q)
 	if err != nil {
 		writeClusterErr(w, err)
 		return
@@ -298,7 +299,7 @@ func deleteOptions(q url.Values) (kube.DeleteOptions, error) {
 // handlePatchMetadata sets or removes labels and annotations: the body is
 // {"labels":{…},"annotations":{…}}, a null value removes the key.
 func (s *Server) handlePatchMetadata(w http.ResponseWriter, r *http.Request, c *call) {
-	obj, err := objectParam(c.rt, r.URL.Query())
+	obj, err := objectParam(r.Context(), c.rt, r.URL.Query())
 	if err != nil {
 		writeClusterErr(w, err)
 		return
@@ -368,7 +369,7 @@ func (s *Server) handleRevealSecret(w http.ResponseWriter, r *http.Request, c *c
 // objectParam resolves the object a generic endpoint works on, named by
 // apiVersion and kind or by a generic catalog key, plus ns (namespaced
 // kinds only) and name.
-func objectParam(rt *kube.Runtime, q url.Values) (kube.Object, error) {
+func objectParam(ctx context.Context, rt *kube.Runtime, q url.Values) (kube.Object, error) {
 	apiVersion, kind, name := q.Get("apiVersion"), q.Get("kind"), q.Get("name")
 	if key := q.Get("key"); key != "" {
 		if apiVersion != "" || kind != "" {
@@ -386,7 +387,7 @@ func objectParam(rt *kube.Runtime, q url.Values) (kube.Object, error) {
 	if apiVersion == "" || kind == "" || name == "" {
 		return kube.Object{}, badRequest(reasonObjectRequired, nil)
 	}
-	return rt.ResolveObject(apiVersion, kind, q.Get("ns"), name)
+	return rt.ResolveObject(ctx, apiVersion, kind, q.Get("ns"), name)
 }
 
 // writeClusterErr reports the error of a request on the active cluster:

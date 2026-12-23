@@ -56,12 +56,12 @@ export function createApiCluster(capabilities: LiveCapabilities): ClusterProvide
     execCommand: (ns, pod, container, cmd) =>
       capabilities.exec
         ? apiPost('/exec', undefined, { ns, pod, container, cmd })
-        : rejectUnavailable('exec'),
+        : rejectUnavailable('exec', capabilities.probeIncomplete),
     streamLogs,
     openTerminal: (target, handlers) =>
       capabilities.exec
         ? openTerminal(target, handlers)
-        : refusedTerminal(handlers, capabilityUnavailable('exec').message),
+        : refusedTerminal(handlers, capabilityUnavailable('exec', capabilities.probeIncomplete).message),
     k8sGet,
     deletePod: async (ns, name) => {
       await apiDelete('/pods', { ns, name })

@@ -30,7 +30,7 @@ data: {a: "1", b: "2"}
 
 func editTarget(t *testing.T, rt *Runtime, apiVersion, kind, name string) Object {
 	t.Helper()
-	o, err := rt.ResolveObject(apiVersion, kind, "shop", name)
+	o, err := rt.ResolveObject(context.Background(), apiVersion, kind, "shop", name)
 	if err != nil {
 		t.Fatal(err)
 	}

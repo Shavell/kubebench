@@ -188,6 +188,14 @@ personal notes. Other reads allow omission. The normal audit rules apply.
 Session, user and cluster administration and activation remain independent
 of the pin.
 
+A request whose cluster record an administrator saved between the
+request's read and the runtime lookup (`kube.ErrClusterChanged`) reads the
+record and the role again, repeats its checks (pin, role) for the same
+cluster id and retries once; it never moves to another cluster. A record
+saved again meanwhile is `409 conflict` (`cluster.updated`); `/api/info`
+and `GET /api/plugins` report it in their usual shapes (`clusterError`,
+the plugins' status).
+
 Dry-run requests (exactly `dryRun=true`) need `read` and are not audited —
 on routes that opt in (core flag `allowDryRun`, plugin flag
 `plugin.DryRunnable`) and whose handlers then really perform a dry run
@@ -238,7 +246,9 @@ Codes used across the API: `unauthenticated`, `session_expired`,
 `plugin_disabled`, `plugin_unavailable`, `capability_unavailable`,
 `redacted_secret`, `password_change_required`, `kubernetes` (Kubernetes API error; HTTP status mirrors
 the API status), `internal` (a KubeBench-side 500, e.g. the database).
-The frontend `ApiError` exposes `status` and `code`.
+The frontend `ApiError` exposes `status` and `code`; the frontend alone
+also uses `network` (the server could not be reached) and
+`capability_unchecked` (a capability the probe could not check yet, §7.16).
 
 - Unknown `/api` paths answer `404 not_found`; a known path with the wrong
   method answers `405 bad_request` with an `Allow` header.
@@ -866,8 +876,8 @@ func WriteK8sError(w http.ResponseWriter, err error) // maps apierrors → statu
   per-cluster data should prefix keys with `cluster/<clusterID>/`.
 - `kube.Runtime` exposes (foundation): `CS`, `Dyn`, `Metrics`, `Config`,
   `Discovery()`, `Mapper()` (cached deferred discovery RESTMapper),
-  `ResolveKind(apiVersion, kind) (gvr, namespaced, error)`,
-  `ResolveResource(group, resource)`, `Cluster` (store.Cluster incl. ID),
+  `ResolveKind(ctx, apiVersion, kind) (gvr, namespaced, error)`,
+  `ResolveResource(ctx, group, resource)`, `Cluster` (store.Cluster incl. ID),
   `Caps()` and `WaitProbed(ctx)` (the capability probe), `RawGet` (the
   §4.5 passthrough). The runtime watches CustomResourceDefinitions
   (metadata only) and resets the mapper on every add, change or delete
@@ -875,7 +885,11 @@ func WriteK8sError(w http.ResponseWriter, err error) // maps apierrors → statu
   version is not served from the cache. `ResolveKind`/`ResolveResource`
   also reset the mapper and retry once on a no-match error (e.g. a CRD
   installed while the runtime could not watch CRDs), at most once per 10 s
-  per runtime, so plugins should prefer them over `Mapper()`.
+  per runtime, so plugins should prefer them over `Mapper()`. Discovery
+  has its own HTTP client whose requests time out after 30 s (the other
+  clients carry watches and streams and have none), so an API server or
+  proxy that never answers discovery holds up the mapper's lookups for a
+  bounded time; a lookup's own discovery also ends with its `ctx`.
   `kube.NewRuntimeForTest(cluster, cs, dyn)` builds one around fake clients
   without background work.
 - `WriteK8sError` reports a Kubernetes `401` as `502` (§3.3); a no-match
@@ -1805,7 +1819,18 @@ start lazily and stop when unused. Frontend: scoped invalidation
   serve the resource, the credential may not list/watch it, the cluster's
   or the caller's informer limit is reached, or the topic could not be
   resolved yet — discovery failed; it is resolved again every 30 s;
-  `reason` says which) — the first
+  `reason` says which). A refusal (`403`) is final until the informer is
+  started anew; a credential the cluster does not accept (`401`, e.g.
+  while a cloud token is renewed) or another listing failure is retried
+  after 30 s, doubling up to 5 min. A running informer is interrupted
+  when its watch gets a `401`, or when its lists and watches keep failing
+  otherwise (3 failures in a row, or 30 s after the first without a list
+  or watch succeeding since; expired resource versions and closed watches
+  do not count): its topics are polled (`watch.unauthorized`,
+  `watch.interrupted`), and it is stopped and started again the same
+  way, turning `live` only once the new informer synced. An informer that
+  has not synced 15 s after it started is polled (`watch.not_synced`)
+  until it does — the first
   ones at once, then on every change; `event: change` `{topic, namespace}`
   collected for 500 ms (`namespace` `""` = cluster-scoped, or anywhere
   after more than 256 pending changes); `event: end` with the reason (a
@@ -2641,9 +2666,27 @@ namespace, and `exec` is true when it is allowed in any of them, listed
 in `execNamespaces` (empty = cluster-wide). Helm likewise: listing the
 release Secrets in all namespaces, else `list secrets` per namespace
 (`helmNamespaces`); the Helm plugin's Detect accepts a credential with
-`helmNamespaces`. CRDs stay a cluster-wide capability. The probe is
-bounded (one namespace list, at most 2 × 21 reviews) and runs once per
-runtime.
+`helmNamespaces`. CRDs stay a cluster-wide capability. One run of the
+probe is bounded (one namespace list, at most 2 × 21 reviews, 20 s).
+Only an answer is a refusal: a `403`, or a review that says no (a
+cluster that does not serve CRDs has none). A check that fails otherwise
+(the network, a `5xx`, a timeout, a `401`) leaves its capability
+unchecked and false for now, and `capabilities.probeIncomplete` true; the
+runtime (or the user's view, §7.20) then probes again in the background,
+after 15 s doubling up to 5 min (less up to a fifth at random), keeping
+for a capability a retry still cannot check what an earlier run found,
+until a run checks everything or the runtime or view is closed.
+`/api/info` reports the current result and, when it is incomplete and
+older than 15 s, has the probe run again at once. A view reads the
+optional resources (§7.15) from the runtime's current result. While the
+session reports `probeIncomplete`, the UI shows a capability that is off
+as not checked yet (client-side code `capability_unchecked`, "Not checked
+yet" in `<Unavailable>`) instead of refused, and, while the tab is
+visible, reads `/api/info` again after 15 s, doubling up to 5 min, until
+the result is complete (`core/session/capabilityRetry.ts`): changed
+capabilities reach the providers already held (`applySession`), queries
+are read again, and so is plugin availability, once more after the Detect
+cache's minute (§4.6).
 
 **Allowed namespaces** (`clusters.allowed_namespaces`, schema v8): an
 admin setting per cluster (`allowedNamespaces` of `POST`/`PATCH

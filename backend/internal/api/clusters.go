@@ -569,23 +569,41 @@ func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c
 		writeErr(w, err)
 		return
 	}
-	name = cluster.Name
-	if cluster.Source == store.SourceAddress {
-		writeErr(w, badRequest(reasonAddressOnly, nil))
-		return
+	// check refuses clusters the caller cannot activate; a retry (see
+	// runtimeFor) reads the record and checks it again.
+	check := func(cluster *store.Cluster) error {
+		if cluster.Source == store.SourceAddress {
+			return badRequest(reasonAddressOnly, nil)
+		}
+		role, err := s.store.ClusterRole(c.user, cluster.ID)
+		if err != nil {
+			return err
+		}
+		if role == "" {
+			return fail(http.StatusForbidden, plugin.CodeForbidden, reasonNoAccess, reason.Params{"name": cluster.Name})
+		}
+		return nil
 	}
-	role, err := s.store.ClusterRole(c.user, cluster.ID)
-	if err != nil {
+	if err := check(cluster); err != nil {
 		writeErr(w, err)
 		return
 	}
-	if role == "" {
-		writeErr(w, fail(http.StatusForbidden, plugin.CodeForbidden, reasonNoAccess, reason.Params{"name": name}))
-		return
-	}
-	if _, err = s.manager.Runtime(cluster); err == nil {
+	cluster, _, err = s.runtimeFor(cluster, func() (*store.Cluster, error) {
+		fresh, err := s.store.GetCluster(cluster.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": cluster.ID})
+		}
+		if err != nil {
+			return nil, err
+		}
+		return fresh, check(fresh)
+	})
+	name = cluster.Name
+	if refusal, ok := rereadFailed(err); ok {
+		err = refusal
+	} else if err == nil {
 		err = s.store.SetActiveCluster(c.user.ID, cluster.ID)
-	} else if !errors.Is(err, kube.ErrClusterRemoved) {
+	} else if !errors.Is(err, kube.ErrClusterRemoved) && !isAPIError(err) {
 		err = badRequest(reasonConnectFailed, reason.Params{"name": name, "detail": err.Error()})
 	}
 	if errors.Is(err, kube.ErrClusterRemoved) || errors.Is(err, store.ErrNotFound) {

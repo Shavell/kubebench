@@ -2,6 +2,7 @@ package watch
 
 import (
 	"cmp"
+	"context"
 	"log"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/utils/clock"
 
 	"kubebench/internal/reason"
 )
@@ -27,6 +29,7 @@ const (
 	DefaultMaxOwnerTypes = 32
 	defaultProbeTimeout  = 15 * time.Second
 	defaultRetry         = 30 * time.Second
+	defaultMaxRetry      = 5 * time.Minute
 )
 
 var (
@@ -54,10 +57,15 @@ type Options struct {
 	// ProbeTimeout bounds the list request that checks access to a
 	// resource before its informer starts.
 	ProbeTimeout time.Duration
-	// Retry is the pause before a failed probe (other than a denial), or
-	// a topic that failed to resolve (other than NotServedError), is
-	// tried again.
+	// Retry is the pause before a topic that failed to resolve (other
+	// than NotServedError) is resolved again, and the first pause before
+	// a failed probe (other than a denial) or an interrupted informer is
+	// tried again; those pauses double up to MaxRetry.
 	Retry time.Duration
+	// MaxRetry bounds the pauses between an informer's attempts.
+	MaxRetry time.Duration
+	// Clock tells the time and waits; the real clock by default.
+	Clock clock.WithDelayedExecution
 	// Logf writes log lines; log.Printf by default.
 	Logf func(format string, args ...any)
 }
@@ -69,6 +77,10 @@ func (o Options) withDefaults() Options {
 	o.MaxOwnerTypes = cmp.Or(o.MaxOwnerTypes, DefaultMaxOwnerTypes)
 	o.ProbeTimeout = cmp.Or(o.ProbeTimeout, defaultProbeTimeout)
 	o.Retry = cmp.Or(o.Retry, defaultRetry)
+	o.MaxRetry = max(cmp.Or(o.MaxRetry, defaultMaxRetry), o.Retry)
+	if o.Clock == nil {
+		o.Clock = clock.RealClock{}
+	}
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
@@ -116,10 +128,10 @@ func NewHub(meta metadata.Interface, dyn dynamic.Interface, resolve Resolver, op
 // resolved, or that would exceed MaxInformers or MaxOwnerTypes, is polled
 // with the reason. A topic whose resolution failed for another reason
 // than NotServedError is resolved again every Options.Retry until it
-// succeeds, and then gets a new status.
-func (h *Hub) Subscribe(owner int64, topics []string) (*Subscription, error) {
+// succeeds, and then gets a new status. Resolving ends with ctx.
+func (h *Hub) Subscribe(ctx context.Context, owner int64, topics []string) (*Subscription, error) {
 	// Resolving may ask the cluster (discovery), so not under h.mu.
-	resolved, failed := h.resolveAll(topics)
+	resolved, failed := h.resolveAll(ctx, topics)
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -151,11 +163,11 @@ func (h *Hub) Subscribe(owner int64, topics []string) (*Subscription, error) {
 }
 
 // resolveAll resolves topics; h.mu is not held.
-func (h *Hub) resolveAll(topics []string) (map[string]schema.GroupVersionResource, map[string]error) {
+func (h *Hub) resolveAll(ctx context.Context, topics []string) (map[string]schema.GroupVersionResource, map[string]error) {
 	resolved := make(map[string]schema.GroupVersionResource, len(topics))
 	failed := map[string]error{}
 	for _, t := range topics {
-		if gvr, err := h.resolve(t); err != nil {
+		if gvr, err := h.resolve(ctx, t); err != nil {
 			failed[t] = err
 		} else {
 			resolved[t] = gvr
@@ -168,15 +180,25 @@ func (h *Hub) resolveAll(topics []string) (map[string]schema.GroupVersionResourc
 // Options.Retry until they resolve, fail for good or sub ends. reasons
 // holds each topic's last reported reason.
 func (h *Hub) retryResolve(sub *Subscription, topics []string, reasons map[string]string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-h.done:
+		case <-sub.gone:
+		case <-ctx.Done():
+		}
+		cancel()
+	}()
 	for len(topics) > 0 {
 		select {
 		case <-h.done:
 			return
 		case <-sub.gone:
 			return
-		case <-time.After(h.opts.Retry):
+		case <-h.opts.Clock.After(h.opts.Retry):
 		}
-		resolved, failed := h.resolveAll(topics)
+		resolved, failed := h.resolveAll(ctx, topics)
 		h.mu.Lock()
 		if _, ok := h.subs[sub]; !ok {
 			h.mu.Unlock()
@@ -257,8 +279,8 @@ func (h *Hub) unsubscribe(sub *Subscription) {
 // armIdle stops inf after Options.Idle unless it gets a subscriber
 // before. h.mu is held.
 func (h *Hub) armIdle(inf *informer) {
-	inf.idleSince = time.Now()
-	inf.idle = time.AfterFunc(h.opts.Idle, func() {
+	inf.idleSince = h.opts.Clock.Now()
+	inf.idle = h.opts.Clock.AfterFunc(h.opts.Idle, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if h.closed || h.informers[inf.gvr] != inf || len(inf.subs) > 0 {
@@ -327,9 +349,10 @@ func (h *Hub) Stats() (informers []InformerStats, subscribers int) {
 // Count counts the objects of topic's resource in namespace ("" = all;
 // ignored for cluster-scoped resources) from the cache of its informer, when one runs live; ok is false
 // otherwise (no subscriber watches the resource, its informer is starting
-// or polling, or the topic does not resolve), and callers list instead.
-func (h *Hub) Count(topic, namespace string) (n int, ok bool) {
-	gvr, err := h.resolve(topic)
+// or polling, or the topic does not resolve before ctx ends), and callers
+// list instead.
+func (h *Hub) Count(ctx context.Context, topic, namespace string) (n int, ok bool) {
+	gvr, err := h.resolve(ctx, topic)
 	if err != nil {
 		return 0, false
 	}

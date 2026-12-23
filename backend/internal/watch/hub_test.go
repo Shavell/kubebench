@@ -30,7 +30,7 @@ var (
 
 // testResolver knows pods, deployments (also as "deployments.apps") and
 // namespaces.
-func testResolver(topic string) (schema.GroupVersionResource, error) {
+func testResolver(_ context.Context, topic string) (schema.GroupVersionResource, error) {
 	switch topic {
 	case "pods":
 		return podsGVR, nil
@@ -99,7 +99,7 @@ func newTestHub(t *testing.T, m *metafake.FakeMetadataClient, opts Options) (*Hu
 
 func subscribe(t *testing.T, h *Hub, topics ...string) *Subscription {
 	t.Helper()
-	sub, err := h.Subscribe(1, topics)
+	sub, err := h.Subscribe(context.Background(), 1, topics)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestWatchDeniedIsPolled(t *testing.T) {
 
 func TestIdleInformerStops(t *testing.T) {
 	h, l := newTestHub(t, newFakeMeta(), Options{Idle: 50 * time.Millisecond})
-	first, err := h.Subscribe(1, []string{"pods"})
+	first, err := h.Subscribe(context.Background(), 1, []string{"pods"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestIdleInformerStops(t *testing.T) {
 func TestCloseEndsSubscriptionsAndInformers(t *testing.T) {
 	before := runtime.NumGoroutine()
 	h := NewHub(newFakeMeta(), nil, testResolver, Options{Logf: func(string, ...any) {}})
-	sub, err := h.Subscribe(1, []string{"pods", "deployments", "namespaces"})
+	sub, err := h.Subscribe(context.Background(), 1, []string{"pods", "deployments", "namespaces"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestCloseEndsSubscriptionsAndInformers(t *testing.T) {
 		t.Fatal("Done is not closed")
 	}
 	sub.Close() // after the hub closed
-	if _, err := h.Subscribe(1, []string{"pods"}); !errors.Is(err, ErrClosed) {
+	if _, err := h.Subscribe(context.Background(), 1, []string{"pods"}); !errors.Is(err, ErrClosed) {
 		t.Fatalf("Subscribe after Close: %v", err)
 	}
 	// Close waited for the informers; their goroutines are gone.
@@ -346,7 +346,7 @@ func TestLimits(t *testing.T) {
 	if len(st) != 2 || st[0].Topic != "deployments" || st[0].Mode != ModePolling || st[1].Mode != ModeStarting {
 		t.Fatalf("statuses = %v", st)
 	}
-	if _, err := h.Subscribe(1, []string{"pods"}); !errors.Is(err, ErrTooManySubscribers) {
+	if _, err := h.Subscribe(context.Background(), 1, []string{"pods"}); !errors.Is(err, ErrTooManySubscribers) {
 		t.Fatalf("second subscription: %v", err)
 	}
 }
@@ -397,14 +397,14 @@ func TestValidTopic(t *testing.T) {
 func TestTransientResolveFailureIsRetried(t *testing.T) {
 	var mu sync.Mutex
 	fails := 1
-	resolve := func(topic string) (schema.GroupVersionResource, error) {
+	resolve := func(_ context.Context, topic string) (schema.GroupVersionResource, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if fails > 0 {
 			fails--
 			return schema.GroupVersionResource{}, errors.New("cannot resolve pods: connection refused")
 		}
-		return testResolver(topic)
+		return testResolver(context.Background(), topic)
 	}
 	h := NewHub(newFakeMeta(), nil, resolve, Options{Retry: 10 * time.Millisecond, Logf: func(string, ...any) {}})
 	t.Cleanup(h.Close)
@@ -422,11 +422,11 @@ func TestTransientResolveFailureIsRetried(t *testing.T) {
 // The retry of a failed resolution ends with its subscription.
 func TestResolveRetryEndsWithSubscription(t *testing.T) {
 	before := runtime.NumGoroutine()
-	failing := func(string) (schema.GroupVersionResource, error) {
+	failing := func(context.Context, string) (schema.GroupVersionResource, error) {
 		return schema.GroupVersionResource{}, errors.New("connection refused")
 	}
 	h := NewHub(newFakeMeta(), nil, failing, Options{Retry: 5 * time.Millisecond, Logf: func(string, ...any) {}})
-	sub, err := h.Subscribe(1, []string{"pods"})
+	sub, err := h.Subscribe(context.Background(), 1, []string{"pods"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestResolveRetryEndsWithSubscription(t *testing.T) {
 // subscriptions; other owners are not limited by it.
 func TestOwnerTypeLimit(t *testing.T) {
 	h, _ := newTestHub(t, newFakeMeta(), Options{MaxOwnerTypes: 2})
-	first, err := h.Subscribe(1, []string{"pods", "deployments"})
+	first, err := h.Subscribe(context.Background(), 1, []string{"pods", "deployments"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestOwnerTypeLimit(t *testing.T) {
 	first.TakeStatuses()
 	// A second stream of the same owner: a type it watches already is
 	// fine, a third one is polled.
-	second, err := h.Subscribe(1, []string{"deployments.apps", "namespaces"})
+	second, err := h.Subscribe(context.Background(), 1, []string{"deployments.apps", "namespaces"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestOwnerTypeLimit(t *testing.T) {
 		st[1].Mode != ModePolling || st[1].Reason != "you watch too many resource types on this cluster at once" {
 		t.Fatalf("statuses = %v", st)
 	}
-	other, err := h.Subscribe(2, []string{"namespaces"})
+	other, err := h.Subscribe(context.Background(), 2, []string{"namespaces"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func TestOwnerTypeLimit(t *testing.T) {
 	// Closing a stream frees its types for the owner.
 	second.Close()
 	first.Close()
-	again, err := h.Subscribe(1, []string{"namespaces"})
+	again, err := h.Subscribe(context.Background(), 1, []string{"namespaces"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,26 +486,26 @@ func TestCountFromLiveInformer(t *testing.T) {
 		object(podsGVR, "Pod", "shop", "c"),
 	)
 	h, _ := newTestHub(t, m, Options{})
-	if _, ok := h.Count("pods", ""); ok {
+	if _, ok := h.Count(context.Background(), "pods", ""); ok {
 		t.Fatal("counted without an informer")
 	}
 	sub := subscribe(t, h, "pods")
 	waitStatus(t, sub, "pods", ModeLive)
 	for ns, want := range map[string]int{"": 3, "default": 2, "shop": 1, "none": 0} {
-		if n, ok := h.Count("pods", ns); !ok || n != want {
+		if n, ok := h.Count(context.Background(), "pods", ns); !ok || n != want {
 			t.Errorf("Count(pods, %q) = %d, %v; want %d", ns, n, ok, want)
 		}
 	}
 	create(t, m, namespacesGVR, object(namespacesGVR, "Namespace", "", "shop"))
 	nsSub := subscribe(t, h, "namespaces")
 	waitStatus(t, nsSub, "namespaces", ModeLive)
-	if n, ok := h.Count("namespaces", "shop"); !ok || n != 1 {
+	if n, ok := h.Count(context.Background(), "namespaces", "shop"); !ok || n != 1 {
 		t.Errorf("a cluster-scoped count ignores the namespace: %d, %v", n, ok)
 	}
-	if _, ok := h.Count("deployments", ""); ok {
+	if _, ok := h.Count(context.Background(), "deployments", ""); ok {
 		t.Error("counted deployments, which no informer watches")
 	}
-	if _, ok := h.Count("widgets", ""); ok {
+	if _, ok := h.Count(context.Background(), "widgets", ""); ok {
 		t.Error("counted an unknown topic")
 	}
 }

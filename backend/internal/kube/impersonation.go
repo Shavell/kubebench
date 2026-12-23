@@ -86,13 +86,15 @@ func (r *Runtime) buildView(id *Identity) (*Runtime, error) {
 	view := &Runtime{
 		Cluster: r.Cluster, Config: config,
 		CS: c.cs, Dyn: c.dyn, Metrics: c.metrics, meta: c.meta,
-		Sampler:  r.Sampler,
-		shared:   r.shared,
-		identity: id,
-		access:   newAccessCache(),
-		probed:   make(chan struct{}),
+		Sampler:   r.Sampler,
+		shared:    r.shared,
+		identity:  id,
+		access:    newAccessCache(),
+		probed:    make(chan struct{}),
+		probeWake: make(chan struct{}, 1),
+		probeStop: make(chan struct{}),
 	}
-	go view.probeCapabilities()
+	go view.probeLoop()
 	return view, nil
 }
 

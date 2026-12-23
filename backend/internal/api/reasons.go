@@ -56,6 +56,7 @@ var (
 	reasonRoleNoContribute = reason.Define("role.cannot_contribute", "your role on cluster \"{{cluster}}\" is {{role}}, which cannot change what every user of the cluster sees")
 	reasonRoleNoBrowse     = reason.Define("role.cannot_browse", "your role on cluster \"{{cluster}}\" is {{role}}, which cannot open services in the browser")
 	reasonClusterChanged   = reason.Define("cluster.changed", "The active cluster was changed in another window to {{cluster}}.")
+	reasonClusterUpdated   = reason.Define("cluster.updated", "cluster \"{{cluster}}\" was changed while the request was handled; try again")
 	reasonExpectedCluster  = reason.Define("cluster.expected_required", "The X-KubeBench-Cluster header is required.")
 	reasonInvalidClusterID = reason.Define("cluster.invalid_expected", "The expected cluster ID must be a single positive integer.")
 	reasonNoActive         = reason.Define("cluster.none_active", "no cluster is active; choose one in the Clusters view")

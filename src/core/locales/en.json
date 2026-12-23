@@ -35,6 +35,10 @@
         "title": "Not available on this cluster",
         "hint": "The cluster does not offer this capability, or the credentials KubeBench uses for it may not use it."
       },
+      "capabilityUnchecked": {
+        "title": "Not checked yet",
+        "hint": "KubeBench could not check this on the cluster yet because the cluster did not answer. It checks again in the background, and this page follows once it could."
+      },
       "pluginUnavailable": {
         "title": "Plugin unavailable",
         "hint": "The plugin's requirements are not met on the active cluster."
@@ -342,6 +346,11 @@
       "crds": "Your Kubernetes user {{user}} may not list CustomResourceDefinitions on this cluster.",
       "helm": "Your Kubernetes user {{user}} may not read Helm releases on this cluster.",
       "exec": "Your Kubernetes user {{user}} may not run commands in containers on this cluster."
+    },
+    "capabilityUnchecked": {
+      "crds": "KubeBench could not check yet whether CustomResourceDefinitions can be listed on this cluster.",
+      "helm": "KubeBench could not check yet whether Helm releases can be read on this cluster.",
+      "exec": "KubeBench could not check yet whether commands can be run in containers on this cluster."
     }
   },
   "workbench": {

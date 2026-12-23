@@ -97,7 +97,8 @@ const richKinds: ResourceKindContribution[] = RICH.map((r) => ({
 /**
  * Every other catalog resource (`generic-list` / `generic-detail`). The
  * optional (OpenShift) types are left out on clusters that do not serve
- * them; a cluster switch reloads the app, so the boot's capabilities hold.
+ * them, read on use from the session's current capabilities (a cluster
+ * switch reloads the app; a later probe can add types, design §7.16).
  */
 const catalogKinds = (): ResourceKindContribution[] => RESOURCE_CATALOG.filter(isServed).map((d) => ({
   kind: d.kind,

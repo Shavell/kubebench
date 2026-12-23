@@ -72,7 +72,7 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, c *call) {
 		return
 	}
 	defer release()
-	sub, err := c.rt.Watch().Subscribe(c.user.ID, resources)
+	sub, err := c.rt.Watch().Subscribe(r.Context(), c.user.ID, resources)
 	switch {
 	case errors.Is(err, watch.ErrClosed):
 		writeErr(w, fail(http.StatusServiceUnavailable, plugin.CodeCapabilityUnavailable, reasonRebuilding,

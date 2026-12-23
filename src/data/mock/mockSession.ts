@@ -9,6 +9,16 @@ import { activeMockCluster } from './mockInventory'
 import { mockOptionalResources } from './mockOpenShift'
 import { MOCK_USERNAME } from './mockUsers'
 
+let probeIncomplete = false
+
+/**
+ * Tests: makes the mock session report a capability probe that could not
+ * check everything (`capabilities.probeIncomplete`); false by default.
+ */
+export function setMockProbeIncomplete(value: boolean): void {
+  probeIncomplete = value
+}
+
 /**
  * The mock session: an administrator on the active mock cluster. The
  * cluster's environment and read-only flag come from the mock inventory,
@@ -54,6 +64,7 @@ export function mockServerInfo(): ServerInfo {
       defaultNamespace: '',
       execNamespaces: [],
       helmNamespaces: [],
+      probeIncomplete,
     },
     // The mock has no server side for runtime-loaded plugins.
     features: { pathKubeconfig: true, externalPlugins: false, ambientCloudIdentity: true },

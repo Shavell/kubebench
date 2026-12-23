@@ -83,7 +83,17 @@ func (s *Server) handleListPlugins(w http.ResponseWriter, r *http.Request, c *ca
 
 // statusRuntime is the runtime plugin availability is reported for.
 func (s *Server) statusRuntime(user *store.User, cluster *store.Cluster, role string) (*kube.Runtime, error) {
-	rt, err := s.manager.Runtime(cluster)
+	// A retry reads the active cluster and the role again; see runtimeFor.
+	_, rt, err := s.runtimeFor(cluster, func() (*store.Cluster, error) {
+		fresh, freshRole, err := s.activeCluster(user)
+		if err == nil {
+			role = freshRole
+		}
+		return fresh, err
+	})
+	if refusal, ok := rereadFailed(err); ok {
+		return nil, refusal
+	}
 	if err != nil {
 		return nil, err
 	}

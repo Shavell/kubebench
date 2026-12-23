@@ -2,15 +2,20 @@ package watch
 
 import (
 	"context"
+	"errors"
+	"io"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/dynamic/dynamicinformer"
-	"k8s.io/client-go/metadata/metadatainformer"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/utils/clock"
 
 	"kubebench/internal/reason"
 )
@@ -26,7 +31,7 @@ type informer struct {
 	// the informer is stopped (a later subscriber after that tries again).
 	denied bool
 	subs   map[*Subscription][]string // subscriber → its topics of gvr
-	idle   *time.Timer                // armed while there are no subscribers
+	idle   clock.Timer                // armed while there are no subscribers
 	// idleSince is when the last subscriber left, while subs is empty.
 	idleSince time.Time
 	// full is set when the resource cannot be listed as metadata only
@@ -103,34 +108,113 @@ func (h *Hub) dispatch(inf *informer, namespace string) {
 }
 
 // run checks access to inf's resource, then runs its informer until ctx
-// ends or access is denied.
+// ends or access is denied. An informer interrupted by failures that
+// retrying can fix (see watch) is stopped, and checked and started again
+// after a pause that doubles up to Options.MaxRetry.
 func (h *Hub) run(ctx context.Context, inf *informer) {
-	if !h.probe(ctx, inf) {
-		return
+	for attempt := 0; ; attempt++ {
+		if !h.probe(ctx, inf) {
+			return
+		}
+		interrupted, synced := h.watch(ctx, inf)
+		if !interrupted || ctx.Err() != nil {
+			return
+		}
+		if synced {
+			attempt = 0
+		}
+		if !h.pause(ctx, attempt) {
+			return
+		}
 	}
+}
+
+// An informer whose listing or watching keeps failing (other than by a
+// denial) is interrupted: after maxFailures failures in a row, or when
+// the first of them is failWindow old without a list or watch having
+// succeeded since. A 401 interrupts it at once.
+const (
+	maxFailures = 3
+	failWindow  = 30 * time.Second
+)
+
+// attempt is the state of one run of an informer, shared by its error
+// handler, its list and watch calls and the timers.
+type attempt struct {
+	mu          sync.Mutex
+	failures    int         // failed lists and watches in a row
+	window      clock.Timer // armed by the first of them
+	synced      bool
+	interrupted bool
+	ended       bool // watch returned: late timers do nothing
+}
+
+// watch runs inf's informer until ctx ends, access is denied or the
+// informer is interrupted, which it reports, with whether the informer
+// synced. An interrupted informer's topics are polled until a new one
+// synced; so are they while the informer has not synced within
+// Options.ProbeTimeout.
+func (h *Hub) watch(ctx context.Context, inf *informer) (interrupted, synced bool) {
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
-
-	// A metadata informer: change events need no more than names and
-	// versions, and e.g. Secret values never leave the API server.
-	var si cache.SharedIndexInformer
-	if inf.full {
-		si = dynamicinformer.NewFilteredDynamicInformer(h.dyn, inf.gvr, metav1.NamespaceAll, 0, cache.Indexers{}, nil).Informer()
-	} else {
-		si = metadatainformer.NewFilteredMetadataInformer(h.meta, inf.gvr, metav1.NamespaceAll, 0, cache.Indexers{}, nil).Informer()
+	a := &attempt{}
+	interrupt := func(why *reason.Error, err error) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.ended || a.interrupted {
+			return
+		}
+		a.interrupted = true
+		if a.window != nil {
+			a.window.Stop()
+		}
+		h.setMode(inf, ModePolling, why, false)
+		h.opts.Logf("[watch] cluster=%s informer %s: interrupted, restarting: %v", h.opts.Cluster, gvrName(inf.gvr), err)
+		stop()
 	}
+	// succeeded records a list or watch request that worked.
+	succeeded := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.failures = 0
+		if a.window != nil {
+			a.window.Stop()
+			a.window = nil
+		}
+	}
+	failed := func(err error) {
+		a.mu.Lock()
+		a.failures++
+		n := a.failures
+		if a.window == nil && !a.ended {
+			// Timer callbacks take a.mu on a goroutine of their own: the
+			// clock may run them while a.mu is held to stop a timer.
+			a.window = h.opts.Clock.AfterFunc(failWindow, func() { go interrupt(interruptedReason(inf.gvr, err), err) })
+		}
+		a.mu.Unlock()
+		if n >= maxFailures {
+			interrupt(interruptedReason(inf.gvr, err), err)
+		}
+	}
+
+	si := h.newInformer(inf, succeeded)
 	// Only names and versions are kept in the cache, not labels,
 	// annotations (kubectl's last-applied-configuration of a Secret holds
 	// its values) or managed fields.
 	_ = si.SetTransform(stripObject)
 	_ = si.SetWatchErrorHandlerWithContext(func(_ context.Context, _ *cache.Reflector, err error) {
-		if denied(err) {
+		switch {
+		case denied(err):
 			h.setMode(inf, ModePolling, deniedReason(inf.gvr, err), true)
 			h.opts.Logf("[watch] cluster=%s informer %s denied: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 			stop()
-			return
+		case apierrors.IsUnauthorized(err):
+			interrupt(unauthorizedReason(inf.gvr), err)
+		case benign(err):
+		default:
+			h.opts.Logf("[watch] cluster=%s informer %s: watch failed, retrying: %v", h.opts.Cluster, gvrName(inf.gvr), err)
+			failed(err)
 		}
-		h.opts.Logf("[watch] cluster=%s informer %s: watch failed, retrying: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 	})
 	_, _ = si.AddEventHandler(cache.ResourceEventHandlerDetailedFuncs{
 		AddFunc: func(obj any, initial bool) {
@@ -147,18 +231,122 @@ func (h *Hub) run(ctx context.Context, inf *informer) {
 		DeleteFunc: func(obj any) { h.dispatch(inf, namespaceOf(obj)) },
 	})
 
+	notSynced := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if !a.synced && !a.interrupted && !a.ended {
+			h.setMode(inf, ModePolling, reason.New(reasonNotSynced, reason.Params{"resource": inf.gvr.Resource}), false)
+		}
+	}
+	starting := h.opts.Clock.AfterFunc(h.opts.ProbeTimeout, func() { go notSynced() })
 	ran := make(chan struct{})
 	go func() {
 		defer close(ran)
 		si.RunWithContext(runCtx)
 	}()
 	if cache.WaitForCacheSync(runCtx.Done(), si.HasSynced) {
-		h.setStore(inf, si.GetStore())
-		h.setMode(inf, ModeLive, nil, false)
-		h.opts.Logf("[watch] cluster=%s informer %s synced", h.opts.Cluster, gvrName(inf.gvr))
+		a.mu.Lock()
+		if !a.interrupted {
+			a.synced = true
+			h.setStore(inf, si.GetStore())
+			// Only this informer's own sync makes the topics live.
+			h.setMode(inf, ModeLive, nil, false)
+			h.opts.Logf("[watch] cluster=%s informer %s synced", h.opts.Cluster, gvrName(inf.gvr))
+		}
+		a.mu.Unlock()
 	}
 	<-ran
+	starting.Stop()
 	h.setStore(inf, nil)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ended = true
+	if a.window != nil {
+		a.window.Stop()
+	}
+	return a.interrupted, a.synced
+}
+
+// newInformer builds the informer of inf's resource: a metadata informer
+// (change events need no more than names and versions, and e.g. Secret
+// values never leave the API server), or one of whole objects when the
+// resource cannot be listed as metadata. succeeded is called after every
+// list or watch request that worked.
+func (h *Hub) newInformer(inf *informer, succeeded func()) cache.SharedIndexInformer {
+	observe := func(err error) {
+		if err == nil {
+			succeeded()
+		}
+	}
+	if inf.full {
+		client := h.dyn.Resource(inf.gvr).Namespace(metav1.NamespaceAll)
+		return cache.NewSharedIndexInformerWithOptions(
+			cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
+				ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (k8sruntime.Object, error) {
+					obj, err := client.List(ctx, options)
+					observe(err)
+					return obj, err
+				},
+				WatchFuncWithContext: func(ctx context.Context, options metav1.ListOptions) (watch.Interface, error) {
+					w, err := client.Watch(ctx, options)
+					observe(err)
+					return w, err
+				},
+			}, h.dyn),
+			&unstructured.Unstructured{},
+			cache.SharedIndexInformerOptions{ObjectDescription: inf.gvr.String()},
+		)
+	}
+	client := h.meta.Resource(inf.gvr).Namespace(metav1.NamespaceAll)
+	return cache.NewSharedIndexInformerWithOptions(
+		cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
+			ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (k8sruntime.Object, error) {
+				obj, err := client.List(ctx, options)
+				observe(err)
+				return obj, err
+			},
+			WatchFuncWithContext: func(ctx context.Context, options metav1.ListOptions) (watch.Interface, error) {
+				w, err := client.Watch(ctx, options)
+				observe(err)
+				return w, err
+			},
+		}, h.meta),
+		&metav1.PartialObjectMetadata{},
+		cache.SharedIndexInformerOptions{ObjectDescription: inf.gvr.String()},
+	)
+}
+
+// benign reports a watch error that is part of normal operation: an
+// expired resource version (the informer lists again) or a watch the
+// server closed.
+func benign(err error) bool {
+	return apierrors.IsResourceExpired(err) || apierrors.IsGone(err) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// pause waits retryDelay(attempt) before the next attempt of an
+// informer. It reports false when ctx ended first.
+func (h *Hub) pause(ctx context.Context, attempt int) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-h.opts.Clock.After(h.retryDelay(attempt)):
+		return true
+	}
+}
+
+// retryDelay is the pause before an informer's next attempt after
+// attempt failed (the first is attempt 0): Options.Retry, doubled per
+// attempt up to Options.MaxRetry.
+func (h *Hub) retryDelay(attempt int) time.Duration {
+	d := h.opts.Retry
+	for range attempt {
+		if d >= h.opts.MaxRetry {
+			break
+		}
+		d *= 2
+	}
+	return min(d, h.opts.MaxRetry)
 }
 
 func (h *Hub) setStore(inf *informer, store cache.Store) {
@@ -168,11 +356,12 @@ func (h *Hub) setStore(inf *informer, store cache.Store) {
 }
 
 // probe lists the metadata of one object of inf's resource: a denial
-// makes the topic polled for good, other failures until a retry succeeds.
-// A resource that cannot be listed as metadata is probed again, and then
-// watched, as whole objects. It reports whether the informer may start.
+// makes the topic polled for good, other failures until a retry succeeds
+// (after a pause, see pause). A resource that cannot be listed as
+// metadata is probed again, and then watched, as whole objects. It
+// reports whether the informer may start.
 func (h *Hub) probe(ctx context.Context, inf *informer) bool {
-	for {
+	for attempt := 0; ; attempt++ {
 		pctx, cancel := context.WithTimeout(ctx, h.opts.ProbeTimeout)
 		var err error
 		if !inf.full {
@@ -197,12 +386,13 @@ func (h *Hub) probe(ctx context.Context, inf *informer) bool {
 			h.opts.Logf("[watch] cluster=%s informer %s denied: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 			return false
 		}
-		h.setMode(inf, ModePolling, reason.Wrap(err, reasonCannotList,
-			reason.Params{"resource": inf.gvr.Resource, "detail": err.Error()}), false)
-		select {
-		case <-ctx.Done():
+		why := reason.Wrap(err, reasonCannotList, reason.Params{"resource": inf.gvr.Resource, "detail": err.Error()})
+		if apierrors.IsUnauthorized(err) {
+			why = unauthorizedReason(inf.gvr)
+		}
+		h.setMode(inf, ModePolling, why, false)
+		if !h.pause(ctx, attempt) {
 			return false
-		case <-time.After(h.opts.Retry):
 		}
 	}
 }
@@ -215,16 +405,26 @@ func noMetadata(err error) bool {
 
 // denied reports a failure that retrying with the same credential does
 // not fix: no permission, or a resource that cannot be listed or watched.
+// A credential the cluster does not accept (401) is not one: cloud tokens
+// are renewed after it, and a clock skew passes.
 func denied(err error) bool {
-	return apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) ||
+	return apierrors.IsForbidden(err) ||
 		apierrors.IsNotFound(err) || apierrors.IsMethodNotSupported(err) || meta.IsNoMatchError(err)
 }
 
 func deniedReason(gvr schema.GroupVersionResource, err error) *reason.Error {
-	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+	if apierrors.IsForbidden(err) {
 		return reason.Wrap(err, reasonDenied, reason.Params{"resource": gvr.Resource})
 	}
 	return reason.Wrap(err, reasonCannotWatch, reason.Params{"resource": gvr.Resource, "detail": err.Error()})
+}
+
+func interruptedReason(gvr schema.GroupVersionResource, err error) *reason.Error {
+	return reason.Wrap(err, reasonInterrupted, reason.Params{"resource": gvr.Resource, "detail": err.Error()})
+}
+
+func unauthorizedReason(gvr schema.GroupVersionResource) *reason.Error {
+	return reason.New(reasonUnauthorized, reason.Params{"resource": gvr.Resource})
 }
 
 // stripObject keeps what change events need of an object: its name,

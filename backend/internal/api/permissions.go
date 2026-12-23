@@ -140,23 +140,83 @@ func checkExpectedCluster(r *http.Request, cluster *store.Cluster, required bool
 
 // resolveCluster fills c with the active cluster, the role and the runtime.
 func (s *Server) resolveCluster(r *http.Request, c *call, required bool) error {
-	cluster, role, err := s.activeCluster(c.user)
+	read := func() (*store.Cluster, error) {
+		cluster, role, err := s.activeCluster(c.user)
+		if err != nil {
+			return nil, err
+		}
+		c.cluster, c.role = cluster, role
+		return cluster, checkExpectedCluster(r, cluster, required)
+	}
+	cluster, err := read()
 	if err != nil {
 		return err
 	}
-	c.cluster, c.role = cluster, role
-	if err := checkExpectedCluster(r, cluster, required); err != nil {
-		return err
+	cluster, rt, err := s.runtimeFor(cluster, read)
+	if refusal, ok := rereadFailed(err); ok {
+		return refusal
 	}
-	rt, err := s.manager.Runtime(cluster)
 	if errors.Is(err, kube.ErrClusterRemoved) {
 		return fail(http.StatusConflict, plugin.CodeNoCluster, reasonActiveRemoved, nil)
+	}
+	if isAPIError(err) {
+		return err
 	}
 	if err != nil {
 		return fail(http.StatusServiceUnavailable, plugin.CodeNoCluster, reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()})
 	}
 	c.rt = rt
 	return nil
+}
+
+// runtimeFor returns the runtime of cluster, the record the caller read
+// with read. When an admin saved the cluster after that read
+// (kube.ErrClusterChanged), it reads again with read, which repeats the
+// caller's own checks (role, pin) and must return the same cluster, and
+// tries once more with the fresh record, which it returns. A request is
+// never moved to another cluster: a record that changes again meanwhile
+// is a 409 conflict to retry, and a refusal of read (the cluster removed,
+// the access revoked) is returned as is.
+func (s *Server) runtimeFor(cluster *store.Cluster, read func() (*store.Cluster, error)) (*store.Cluster, *kube.Runtime, error) {
+	rt, err := s.manager.Runtime(cluster)
+	if !errors.Is(err, kube.ErrClusterChanged) {
+		return cluster, rt, err
+	}
+	fresh, err := read()
+	if err != nil {
+		return cluster, nil, rereadError{err}
+	}
+	if fresh.ID != cluster.ID {
+		return cluster, nil, fail(http.StatusConflict, plugin.CodeConflict, reasonClusterChanged, reason.Params{"cluster": fresh.Name})
+	}
+	rt, err = s.manager.Runtime(fresh)
+	if errors.Is(err, kube.ErrClusterChanged) {
+		return fresh, nil, fail(http.StatusConflict, plugin.CodeConflict, reasonClusterUpdated, reason.Params{"cluster": fresh.Name})
+	}
+	return fresh, rt, err
+}
+
+// rereadError is runtimeFor's error when the caller's read refused the
+// retry; see rereadFailed.
+type rereadError struct{ error }
+
+func (e rereadError) Unwrap() error { return e.error }
+
+// rereadFailed returns the error of the caller's own read when runtimeFor
+// failed with it: the caller answers it as it answers a first read.
+func rereadFailed(err error) (error, bool) {
+	var re rereadError
+	if errors.As(err, &re) {
+		return re.error, true
+	}
+	return nil, false
+}
+
+// isAPIError reports an error that already is an answer (status, code
+// and reason).
+func isAPIError(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae)
 }
 
 // impersonate replaces c's runtime with the caller's view of it when the

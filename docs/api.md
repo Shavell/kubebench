@@ -91,6 +91,13 @@ activation ignore the header.
   Stop and ask the user which cluster to use. Never retry a mutation
   automatically with a new ID.
 
+When an administrator saves the cluster while a request on it is being
+handled, the server reads the cluster and the caller's role again and
+retries once on the same cluster (a role removed meanwhile refuses the
+request as usual). A cluster saved again during that retry returns `409
+conflict` (`cluster.updated`); the request can be sent again with the same
+ID.
+
 ### Access levels
 
 | Level | Needs | Audited |
@@ -234,6 +241,13 @@ those namespaces, `execNamespaces` / `helmNamespaces` list them (absent =
 cluster-wide), e.g. for a ServiceAccount bound to `edit` in `team-a`:
 `{"exec": true, "execNamespaces": ["team-a"], "helm": true, "helmNamespaces": ["team-a"],
 "listNamespaces": false, "namespaces": ["team-a"], "defaultNamespace": "team-a"}`.
+
+`capabilities.probeIncomplete` (present only when true) says that the
+capability probe could not check some capabilities because the cluster
+did not answer or failed (not because it refused): those are `false` for
+now, the probe is retried in the background, and a later `/api/info`
+reports its result (design §7.16). The UI reads `/api/info` again while
+it is set and shows those capabilities as not checked yet.
 
 On OpenShift (§7.15) `capabilities.optionalResources` lists the OpenShift
 catalog keys the cluster serves (`routes`, `projects`,

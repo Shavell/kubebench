@@ -105,7 +105,8 @@
     "read_only": "Der Cluster \"{{cluster}}\" ist schreibgeschützt; ein Administrator kann die Markierung in der Cluster-Ansicht aufheben",
     "rebuilding": "Die Verbindung zum Cluster \"{{cluster}}\" wird neu aufgebaut; versuchen Sie es erneut",
     "removed": "Der Cluster \"{{cluster}}\" wurde entfernt",
-    "unavailable": "Der Cluster \"{{cluster}}\" ist nicht verfügbar: {{detail}}"
+    "unavailable": "Der Cluster \"{{cluster}}\" ist nicht verfügbar: {{detail}}",
+    "updated": "Der Cluster \"{{cluster}}\" wurde geändert, während die Anfrage bearbeitet wurde; versuchen Sie es erneut"
   },
   "clusters": {
     "address_only": "Einträge, die nur eine Adresse enthalten, können nicht aktiviert werden",
@@ -514,12 +515,15 @@
     "closed": "Die Verbindung zum Cluster wurde geschlossen",
     "connection_rebuilt": "Die Verbindung zum Cluster wurde neu aufgebaut",
     "denied": "Die Anmeldedaten des Clusters dürfen {{resource}} nicht auflisten und beobachten",
+    "interrupted": "Das Beobachten von {{resource}} schlägt wiederholt fehl, neuer Versuch folgt: {{detail}}",
     "invalid_topic": "Ungültiges Thema \"{{topic}}\": nennen Sie eine Ressource wie pods oder applications.argoproj.io",
     "not_served": "Der Cluster stellt {{topic}} nicht bereit",
+    "not_synced": "{{resource}} konnten nicht rechtzeitig aufgelistet werden; der Versuch läuft weiter",
     "too_many_own_types": "Sie beobachten auf diesem Cluster zu viele Ressourcentypen gleichzeitig",
     "too_many_subscribers": "Zu viele Live-Update-Abonnenten auf diesem Cluster",
     "too_many_topics": "Höchstens {{max}} Themen pro Stream",
-    "too_many_types": "Auf diesem Cluster werden zu viele Ressourcentypen gleichzeitig beobachtet"
+    "too_many_types": "Auf diesem Cluster werden zu viele Ressourcentypen gleichzeitig beobachtet",
+    "unauthorized": "Der Cluster hat die Anmeldedaten für {{resource}} nicht akzeptiert; neuer Versuch folgt"
   },
   "workload": {
     "replicas_negative": "replicas muss mindestens 0 sein",

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -611,7 +612,7 @@ func TestImpersonatedWatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rt.SetWatchForTest(watch.NewHub(meta, nil, func(topic string) (schema.GroupVersionResource, error) {
+		rt.SetWatchForTest(watch.NewHub(meta, nil, func(_ context.Context, topic string) (schema.GroupVersionResource, error) {
 			return watchPodsGVR, nil
 		}, watch.Options{Logf: func(string, ...any) {}}))
 		srv := httptest.NewServer(ie.handler)

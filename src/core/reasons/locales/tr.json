@@ -105,7 +105,8 @@
     "read_only": "\"{{cluster}}\" cluster'ı salt okunur; bir yönetici bu işareti Cluster'lar görünümünden kaldırabilir",
     "rebuilding": "\"{{cluster}}\" cluster'ına bağlantı yeniden kuruluyor; tekrar deneyin",
     "removed": "\"{{cluster}}\" cluster'ı kaldırıldı",
-    "unavailable": "\"{{cluster}}\" cluster'ı kullanılamıyor: {{detail}}"
+    "unavailable": "\"{{cluster}}\" cluster'ı kullanılamıyor: {{detail}}",
+    "updated": "\"{{cluster}}\" cluster'ı istek işlenirken değiştirildi; tekrar deneyin"
   },
   "clusters": {
     "address_only": "Yalnızca adres içeren kayıtlar etkinleştirilemez",
@@ -514,12 +515,15 @@
     "closed": "Cluster bağlantısı kapandı",
     "connection_rebuilt": "Cluster bağlantısı yeniden kuruldu",
     "denied": "Cluster kimlik bilgisi {{resource}} kaynağını listeleyip izleyemiyor",
+    "interrupted": "{{resource}} izlenirken sürekli hata oluşuyor, yeniden deneniyor: {{detail}}",
     "invalid_topic": "Geçersiz konu \"{{topic}}\": pods veya applications.argoproj.io gibi bir kaynak belirtin",
     "not_served": "Cluster {{topic}} kaynağını sunmuyor",
+    "not_synced": "{{resource}} zamanında listelenemedi; denemeye devam ediliyor",
     "too_many_own_types": "Bu cluster'da aynı anda çok fazla kaynak türünü izliyorsunuz",
     "too_many_subscribers": "Bu cluster'da çok fazla canlı güncelleme abonesi var",
     "too_many_topics": "Akış başına en fazla {{max}} konu",
-    "too_many_types": "Bu cluster'da aynı anda çok fazla kaynak türü izleniyor"
+    "too_many_types": "Bu cluster'da aynı anda çok fazla kaynak türü izleniyor",
+    "unauthorized": "Cluster, {{resource}} için kimlik bilgisini kabul etmedi; yeniden deneniyor"
   },
   "workload": {
     "replicas_negative": "replicas en az 0 olmalı",

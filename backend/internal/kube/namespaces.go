@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	authv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
@@ -87,10 +88,14 @@ func candidateNamespaces(c *store.Cluster) []string {
 // may list namespaces, the namespaces to offer without that, the default
 // namespace, and, for exec and Helm when they are not allowed cluster-wide,
 // the namespaces where they are. helmClusterWide is the result of the
-// cluster-wide Helm probe.
-func probeNamespaces(ctx context.Context, cs kubernetes.Interface, c *store.Cluster, helmClusterWide bool, caps *Capabilities) {
+// cluster-wide Helm probe. It returns the capabilities it could not check
+// (see probeKey): those stay false.
+func probeNamespaces(ctx context.Context, cs kubernetes.Interface, c *store.Cluster, helmClusterWide bool, caps *Capabilities) (incomplete []string) {
 	_, err := cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{Limit: 1})
 	caps.ListNamespaces = err == nil
+	if err != nil && !refused(err) {
+		incomplete = append(incomplete, probeListNamespaces)
+	}
 	caps.Namespaces = candidateNamespaces(c)
 	caps.DefaultNamespace = ContextNamespace(c)
 	if caps.DefaultNamespace == "" && !caps.ListNamespaces && len(caps.Namespaces) > 0 {
@@ -104,40 +109,66 @@ func probeNamespaces(ctx context.Context, cs kubernetes.Interface, c *store.Clus
 	}
 
 	exec := authv1.ResourceAttributes{Verb: "create", Resource: "pods", Subresource: "exec"}
-	if allowed(ctx, cs, exec, "") {
+	if ok, err := allowed(ctx, cs, exec, ""); ok {
 		caps.Exec = true
-	} else if names := allowedIn(ctx, cs, exec, probe); len(names) > 0 {
-		caps.Exec, caps.ExecNamespaces = true, names
+	} else {
+		names, nsErr := allowedIn(ctx, cs, exec, probe)
+		if len(names) > 0 {
+			caps.Exec, caps.ExecNamespaces = true, names
+		}
+		if err != nil || nsErr != nil {
+			incomplete = append(incomplete, probeExec)
+		}
 	}
 	// Helm keeps releases in Secrets labelled owner=helm.
 	if helmClusterWide {
 		caps.Helm = true
-	} else if names := allowedIn(ctx, cs, authv1.ResourceAttributes{Verb: "list", Resource: "secrets"}, probe); len(names) > 0 {
-		caps.Helm, caps.HelmNamespaces = true, names
+	} else {
+		names, err := allowedIn(ctx, cs, authv1.ResourceAttributes{Verb: "list", Resource: "secrets"}, probe)
+		if len(names) > 0 {
+			caps.Helm, caps.HelmNamespaces = true, names
+		}
+		if err != nil {
+			incomplete = append(incomplete, probeHelm)
+		}
 	}
+	return incomplete
 }
 
 // allowedIn returns the namespaces of names in which the credential may
-// do what attrs describe.
-func allowedIn(ctx context.Context, cs kubernetes.Interface, attrs authv1.ResourceAttributes, names []string) []string {
+// do what attrs describe, and the first error of a check that failed
+// (the namespace then counts as not allowed).
+func allowedIn(ctx context.Context, cs kubernetes.Interface, attrs authv1.ResourceAttributes, names []string) ([]string, error) {
 	var out []string
+	var first error
 	for _, ns := range names {
-		if allowed(ctx, cs, attrs, ns) {
+		ok, err := allowed(ctx, cs, attrs, ns)
+		if ok {
 			out = append(out, ns)
+		} else if err != nil && first == nil {
+			first = err
 		}
 	}
-	return out
+	return out, first
 }
 
 // allowed asks the API server (SelfSubjectAccessReview) whether the
 // credential may do what attrs describe in namespace ("" = in all
-// namespaces, or cluster-wide for cluster-scoped resources).
-func allowed(ctx context.Context, cs kubernetes.Interface, attrs authv1.ResourceAttributes, namespace string) bool {
-	attrs.Namespace = namespace
-	review := &authv1.SelfSubjectAccessReview{Spec: authv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &attrs}}
-	res, err := cs.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, review, metav1.CreateOptions{})
-	return err == nil && res.Status.Allowed
+// namespaces, or cluster-wide for cluster-scoped resources). Only an
+// answer counts as a refusal (also a 403 to the review itself); a review
+// that failed otherwise (the network, a 5xx, a timeout, a 401) is an
+// error: the probe could not tell.
+func allowed(ctx context.Context, cs kubernetes.Interface, attrs authv1.ResourceAttributes, namespace string) (bool, error) {
+	ok, err := review(ctx, cs, attrs, namespace)
+	if err != nil && refused(err) {
+		return false, nil
+	}
+	return ok, err
 }
+
+// refused reports a probe request the cluster answered with no (403),
+// unlike one that failed and may succeed when retried.
+func refused(err error) bool { return apierrors.IsForbidden(err) }
 
 func contains(list []string, s string) bool {
 	for _, v := range list {

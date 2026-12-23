@@ -106,7 +106,7 @@ func TestCredentialsAreRedactedOnEveryReadPath(t *testing.T) {
 func TestEditObjectCredentialPlaceholders(t *testing.T) {
 	rt := openShiftRuntime(t, credentialObjects()...)
 	ctx := context.Background()
-	route, err := rt.ResolveObject("route.openshift.io/v1", "Route", "shop", "web")
+	route, err := rt.ResolveObject(context.Background(), "route.openshift.io/v1", "Route", "shop", "web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestEditObjectCredentialPlaceholders(t *testing.T) {
 		t.Fatalf("the edit changed the TLS key to %q", key)
 	}
 
-	bc, err := rt.ResolveObject("build.openshift.io/v1", "BuildConfig", "shop", "api")
+	bc, err := rt.ResolveObject(context.Background(), "build.openshift.io/v1", "BuildConfig", "shop", "api")
 	if err != nil {
 		t.Fatal(err)
 	}

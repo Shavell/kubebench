@@ -11,7 +11,10 @@ import (
 // removed (Manager.Remove) while a request still held its record.
 var ErrClusterRemoved = errors.New("the cluster was removed")
 
-var errClusterChanged = errors.New("the cluster changed, retry the request")
+// ErrClusterChanged is Manager.Runtime's error for a record that is no
+// longer the stored one (an admin saved the cluster after the caller read
+// it): the caller reads the record again, repeats its checks and retries.
+var ErrClusterChanged = errors.New("the cluster changed, retry the request")
 
 // Manager caches one Runtime per cluster id, building them lazily.
 //
@@ -48,7 +51,7 @@ func NewManagerWith(getCluster func(int64) (*store.Cluster, error), build func(s
 // environment flag) the runtime is rebuilt, so Runtime.Cluster always
 // matches the database. Such edits are rare admin actions; the price is a
 // fresh metrics-server sample history. A removed cluster gets
-// ErrClusterRemoved.
+// ErrClusterRemoved, a record older than the stored one ErrClusterChanged.
 func (m *Manager) Runtime(cluster *store.Cluster) (*Runtime, error) {
 	m.mu.Lock()
 	if _, gone := m.removed[cluster.ID]; gone {
@@ -67,7 +70,7 @@ func (m *Manager) Runtime(cluster *store.Cluster) (*Runtime, error) {
 	if errors.Is(err, store.ErrNotFound) {
 		err = ErrClusterRemoved
 	} else if err == nil && *current != *cluster {
-		err = errClusterChanged
+		err = ErrClusterChanged
 	}
 	if err != nil {
 		m.mu.Unlock()

@@ -91,6 +91,7 @@ function parseServerInfo(body: unknown): ServerInfo {
       defaultNamespace: str(capabilities.defaultNamespace),
       execNamespaces: strings(capabilities.execNamespaces),
       helmNamespaces: strings(capabilities.helmNamespaces),
+      probeIncomplete: bool(capabilities.probeIncomplete),
     },
     features: {
       pathKubeconfig: bool(features.pathKubeconfig),

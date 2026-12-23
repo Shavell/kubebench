@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -63,7 +64,7 @@ func TestDetectCloudWithoutClusterVersion(t *testing.T) {
 func TestServedOptional(t *testing.T) {
 	cs := fake.NewClientset()
 	disco := cs.Discovery().(*fakediscovery.FakeDiscovery)
-	if got := servedOptional(disco); len(got) != 0 {
+	if got, err := servedOptional(context.Background(), disco); err != nil || len(got) != 0 {
 		t.Fatalf("plain cluster serves %v", got)
 	}
 	disco.Resources = []*metav1.APIResourceList{
@@ -71,7 +72,10 @@ func TestServedOptional(t *testing.T) {
 		{GroupVersion: "image.openshift.io/v1"},
 		{GroupVersion: "apps/v1"},
 	}
-	got := servedOptional(disco)
+	got, err := servedOptional(context.Background(), disco)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if want := []string{"routes", "imagestreams", "imagestreamtags"}; !slices.Equal(got, want) {
 		t.Fatalf("served = %v, want %v", got, want)
 	}

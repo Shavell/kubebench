@@ -42,7 +42,7 @@ func (f *changeFilter) keep(ctx context.Context, changes []watch.Change) []watch
 		resolved, ok := f.resources[ch.Topic]
 		if !ok {
 			resource, group := watch.SplitTopic(ch.Topic)
-			gvr, ns, err := f.rt.ResolveResource(group, resource)
+			gvr, ns, err := f.rt.ResolveResource(ctx, group, resource)
 			if err != nil {
 				continue // cannot tell what the change reveals
 			}

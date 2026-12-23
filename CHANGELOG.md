@@ -86,6 +86,29 @@ those commits.
 - Plugins: An external plugin whose script takes longer than 5 seconds to
   load (e.g. over a slow connection) may still register until 60 seconds
   have passed, instead of being refused and reported as timed out.
+- Clusters: An API server or proxy that does not answer discovery no longer
+  holds up that cluster's requests, live updates and counts indefinitely;
+  discovery requests time out after 30 seconds.
+- Live updates: A rejected credential (`401`), e.g. while a cloud token is
+  renewed, no longer stops live updates of a resource type or the tracking of
+  CustomResourceDefinitions until the cluster connection is rebuilt; they
+  are polled meanwhile and retried with backoff.
+- Live updates: A resource type whose watch keeps failing (an aggregated API
+  or the network down) no longer shows as live with stale counts; it is
+  reported as polled with the reason and restarted, and shows as live again
+  once it has caught up. One that takes long to list the first time is
+  polled meanwhile instead of staying in "starting".
+- Clusters: Requests that arrive while an administrator saves a cluster are
+  retried with the saved settings instead of failing with "cluster
+  unavailable" (`503`) or, when activating it, "cannot connect" (`400`); a
+  cluster saved again meanwhile is a `409` conflict to retry.
+- Clusters: A capability check that fails because the cluster does not answer
+  (network, server error, timeout) no longer turns off the terminal, custom
+  resources, Helm or OpenShift resources until the cluster connection is
+  rebuilt. The check is retried in the background, `/api/info` reports
+  `capabilities.probeIncomplete` meanwhile, and open pages pick up the
+  recovered capabilities without a reload; until then they show these
+  capabilities as not checked yet instead of not permitted.
 
 ## [0.12.0] - 2026-12-23
 

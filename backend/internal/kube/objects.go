@@ -49,8 +49,8 @@ func (o Object) Target() string {
 // ResolveObject maps apiVersion ("apps/v1", "v1") and kind to the
 // object's resource through the RESTMapper. A namespaced kind needs a
 // namespace (a *RequestError otherwise); a cluster-scoped kind ignores it.
-func (r *Runtime) ResolveObject(apiVersion, kind, namespace, name string) (Object, error) {
-	gvr, namespaced, err := r.ResolveKind(apiVersion, kind)
+func (r *Runtime) ResolveObject(ctx context.Context, apiVersion, kind, namespace, name string) (Object, error) {
+	gvr, namespaced, err := r.ResolveKind(ctx, apiVersion, kind)
 	if err != nil {
 		return Object{}, err
 	}
@@ -112,7 +112,7 @@ func (r *Runtime) ObjectYAMLVersion(ctx context.Context, ref ObjectRef, neat boo
 	var obj map[string]any
 	if ref.APIVersion != "" {
 		var o Object
-		if o, err = r.ResolveObject(ref.APIVersion, ref.Kind, ref.Namespace, ref.Name); err != nil {
+		if o, err = r.ResolveObject(ctx, ref.APIVersion, ref.Kind, ref.Namespace, ref.Name); err != nil {
 			return "", "", err
 		}
 		obj, err = r.getObject(ctx, o)
