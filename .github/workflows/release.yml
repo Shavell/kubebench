@@ -59,6 +59,12 @@ env:
   HELM_VERSION: v3.22.1
   GOVULNCHECK_VERSION: v1.10.0
 
+defaults:
+  run:
+    # bash -eo pipefail: a failing command is not hidden by a pipe
+    # (scripts/workflows.test.mjs).
+    shell: bash
+
 jobs:
   # Every other job waits for this one: it resolves the tag to its commit
   # and refuses branches and tags on commits that are not on main.
@@ -119,8 +125,13 @@ jobs:
     uses: ./.github/workflows/trivy.yml
     with:
       ref: ${{ needs.verify-source.outputs.sha }}
+    # GitHub checks the permissions of every job in a called workflow, also
+    # of jobs that are skipped: trivy.yml's scan jobs (skipped when a ref is
+    # given) upload results. The job that runs here asks for contents: read
+    # only, so its token cannot write security events.
     permissions:
       contents: read
+      security-events: write
 
   # The suites that need real clusters and are not pull-request checks:
   # end-to-end on two k3d clusters (identity-provider scenarios included)

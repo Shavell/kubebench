@@ -40,6 +40,12 @@ env:
   ACTIONLINT_VERSION: v1.7.12
   GOVULNCHECK_VERSION: v1.10.0
 
+defaults:
+  run:
+    # bash -eo pipefail: a failing command is not hidden by a pipe
+    # (scripts/workflows.test.mjs).
+    shell: bash
+
 jobs:
   frontend:
     name: frontend
@@ -74,7 +80,7 @@ jobs:
       - name: End-to-end self-tests
         run: node --test e2e/safety.test.mjs
       - name: Release script and installer self-tests
-        run: node --test scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
+        run: node --test scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs scripts/workflows.test.mjs
       - name: Documentation links
         run: node scripts/check-doc-links.mjs
 
