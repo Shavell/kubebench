@@ -76,6 +76,11 @@ those commits.
 - Clusters: After editing the active cluster (e.g. a new credential), the
   terminal and custom resource pages follow its new capabilities at once
   instead of after a reload.
+- Namespaces: Favourite and hidden namespaces and the last namespace filter
+  are kept per cluster ID instead of per name, so renaming a cluster keeps
+  them and a new cluster with an old name does not inherit them. Values
+  saved by earlier versions move over the next time their cluster is
+  active.
 
 ## [0.12.0] - 2026-12-23
 
