@@ -106,6 +106,12 @@
       "source": "Provider",
       "grants": "Grants",
       "actions": "Actions"
+    },
+    "drift": {
+      "changed": "KUBEBENCH_AUTH_GROUP_MAPPINGS changed after the group mappings were seeded from it on {{date}}. The change is ignored: manage the group mappings here.",
+      "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS names group mappings that are not stored (it was seeded on {{date}}; later changes are ignored). Manage the group mappings here.",
+      "counts": "Configured: {{configured}}, stored: {{stored}}.",
+      "missing": "Configured but not stored: {{list}}"
     }
   },
   "dialog": {

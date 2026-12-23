@@ -40,6 +40,15 @@
   color: var(--vscode-editorInfo-foreground);
 }
 
+/* KUBEBENCH_AUTH_GROUP_MAPPINGS changed after the seeding (ignored). */
+.auth__notice--warning {
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground) 12%, transparent);
+  border-color: var(--vscode-editorWarning-foreground);
+}
+.auth__notice--warning .codicon {
+  color: var(--vscode-editorWarning-foreground);
+}
+
 .auth__toolbar {
   display: flex;
   justify-content: flex-end;

@@ -1,10 +1,16 @@
 package store
 
 import (
+	"cmp"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"kubebench/internal/reason"
 )
@@ -29,6 +35,12 @@ const maxGroupLen = 512
 // settingMappingsSeeded records that the configured mappings were seeded,
 // so that mappings an admin deleted later stay deleted.
 const settingMappingsSeeded = "auth.mappings.seeded"
+
+// settingMappingsSeededHash is the fingerprint (MappingsFingerprint) of
+// the configured mappings that were seeded, so that a later change of the
+// configuration, which is ignored, can be reported. Databases seeded
+// before v0.13 have none.
+const settingMappingsSeededHash = "auth.mappings.seededHash"
 
 // Normalize trims the group and cluster names.
 func (m GroupMapping) Normalize() GroupMapping {
@@ -172,12 +184,94 @@ func (s *Store) SeedGroupMappings(mappings []GroupMapping) (bool, error) {
 				return err
 			}
 		}
-		if _, err := tx.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, 'true', ?)`,
-			settingMappingsSeeded, now()); err != nil {
+		t := now()
+		if _, err := tx.Exec(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, 'true', ?), (?, ?, ?)
+		                      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+			settingMappingsSeeded, t, settingMappingsSeededHash, MappingsFingerprint(mappings), t); err != nil {
 			return err
 		}
 		seeded = true
 		return nil
 	})
 	return seeded, err
+}
+
+// mappingKey identifies a mapping as the store's uniqueness does: the
+// group ignoring case, the source, the role and the cluster.
+func mappingKey(m GroupMapping) [4]string {
+	m = m.Normalize()
+	return [4]string{strings.ToLower(m.Group), m.Source, m.Role, m.Cluster}
+}
+
+// MappingsFingerprint identifies a set of configured mappings, whatever
+// their order, spacing, group case or repetitions.
+func MappingsFingerprint(mappings []GroupMapping) string {
+	keys := make([][4]string, 0, len(mappings))
+	for _, m := range mappings {
+		keys = append(keys, mappingKey(m))
+	}
+	slices.SortFunc(keys, func(a, b [4]string) int { return slices.Compare(a[:], b[:]) })
+	data, _ := json.Marshal(slices.Compact(keys))
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// MappingsDrift tells how the configured mappings differ from those that
+// were seeded, which they no longer change (§3.6).
+type MappingsDrift struct {
+	// SeededAt is when the configured mappings were seeded.
+	SeededAt time.Time
+	// Changed is true when the configured set is not the seeded one;
+	// false for databases seeded before the fingerprint was kept, whose
+	// drift is only that configured mappings are missing.
+	Changed bool
+	// Configured and Stored count the configured and stored mappings.
+	Configured, Stored int
+	// Missing are the configured mappings the store lacks, normalized and
+	// ordered by group.
+	Missing []GroupMapping
+}
+
+// GroupMappingsDrift compares the configured mappings with what was seeded
+// from them: nil before the first seeding and while they are unchanged.
+// Mappings added, changed or deleted by admins are not a drift.
+func (s *Store) GroupMappingsDrift(configured []GroupMapping) (*MappingsDrift, error) {
+	var seededAt time.Time
+	err := s.db.QueryRow(`SELECT updated_at FROM app_settings WHERE key = ?`, settingMappingsSeeded).Scan(&seededAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	hash, known, err := s.AppSetting(settingMappingsSeededHash)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := s.ListGroupMappings()
+	if err != nil {
+		return nil, err
+	}
+	have := map[[4]string]bool{}
+	for _, m := range stored {
+		have[mappingKey(m)] = true
+	}
+	d := &MappingsDrift{SeededAt: seededAt, Configured: len(configured), Stored: len(stored)}
+	d.Changed = known && hash != MappingsFingerprint(configured)
+	for _, m := range configured {
+		if k := mappingKey(m); !have[k] {
+			have[k] = true // once
+			n := m.Normalize()
+			n.ID = 0
+			d.Missing = append(d.Missing, n)
+		}
+	}
+	slices.SortFunc(d.Missing, func(a, b GroupMapping) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Group), strings.ToLower(b.Group)),
+			cmp.Compare(a.Source, b.Source), cmp.Compare(a.Role, b.Role), cmp.Compare(a.Cluster, b.Cluster))
+	})
+	if !d.Changed && (known || len(d.Missing) == 0) {
+		return nil, nil
+	}
+	return d, nil
 }

@@ -838,6 +838,20 @@ export interface AuthSettings {
   publicUrlConfigured: boolean
   requireGroup: boolean
   providers: AuthProviderInfo[]
+  /** KUBEBENCH_AUTH_GROUP_MAPPINGS changed after it was seeded (the change is ignored); null otherwise. */
+  mappingsDrift: MappingsDrift | null
+}
+
+/** How KUBEBENCH_AUTH_GROUP_MAPPINGS differs from the mappings seeded from it (design §3.6). */
+export interface MappingsDrift {
+  /** When the mappings were seeded (RFC 3339). */
+  seededAt: string
+  /** False for databases seeded before the configured set was recorded: only `missing` is known. */
+  changed: boolean
+  configured: number
+  stored: number
+  /** Configured mappings that are not stored. */
+  missing: GroupMappingInput[]
 }
 
 /** The role a group mapping grants: global admin, or a role on one cluster. */

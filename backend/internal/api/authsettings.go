@@ -50,6 +50,40 @@ type authSettingsView struct {
 	PublicURLConfigured bool           `json:"publicUrlConfigured"`
 	RequireGroup        bool           `json:"requireGroup"`
 	Providers           []providerView `json:"providers"`
+	// MappingsDrift says that KUBEBENCH_AUTH_GROUP_MAPPINGS changed after
+	// it was seeded (the change is ignored); null otherwise.
+	MappingsDrift *mappingsDriftView `json:"mappingsDrift"`
+}
+
+type mappingsDriftView struct {
+	SeededAt string `json:"seededAt"`
+	// Changed is false for databases seeded before the configured set was
+	// recorded: then only the configured mappings not stored are known.
+	Changed    bool          `json:"changed"`
+	Configured int           `json:"configured"`
+	Stored     int           `json:"stored"`
+	Missing    []mappingBody `json:"missing"`
+}
+
+// mappingsDrift compares KUBEBENCH_AUTH_GROUP_MAPPINGS with what was
+// seeded from it.
+func (s *Server) mappingsDrift() (*mappingsDriftView, error) {
+	configured := make([]store.GroupMapping, 0, len(s.cfg.Auth.Mappings))
+	for _, m := range s.cfg.Auth.Mappings {
+		configured = append(configured, store.GroupMapping{Group: m.Group, Source: m.Source, Role: m.Role, Cluster: m.Cluster})
+	}
+	d, err := s.store.GroupMappingsDrift(configured)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	v := &mappingsDriftView{
+		SeededAt: d.SeededAt.UTC().Format(time.RFC3339), Changed: d.Changed,
+		Configured: d.Configured, Stored: d.Stored, Missing: []mappingBody{},
+	}
+	for _, m := range d.Missing {
+		v.Missing = append(v.Missing, mappingBody{Group: m.Group, Source: m.Source, Role: m.Role, Cluster: m.Cluster})
+	}
+	return v, nil
 }
 
 func (s *Server) handleAuthSettings(w http.ResponseWriter, r *http.Request, _ *call) {
@@ -59,6 +93,12 @@ func (s *Server) handleAuthSettings(w http.ResponseWriter, r *http.Request, _ *c
 		RequireGroup:        s.ident.service.RequireGroup(),
 		Providers:           []providerView{},
 	}
+	drift, err := s.mappingsDrift()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	view.MappingsDrift = drift
 	if p := s.ident.oidc; p != nil {
 		view.Providers = append(view.Providers, s.oidcView(r))
 	}

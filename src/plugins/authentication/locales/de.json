@@ -106,6 +106,12 @@
       "source": "Anbieter",
       "grants": "Gewährt",
       "actions": "Aktionen"
+    },
+    "drift": {
+      "changed": "KUBEBENCH_AUTH_GROUP_MAPPINGS wurde geändert, nachdem die Gruppenzuordnungen am {{date}} daraus angelegt wurden. Die Änderung wird ignoriert: Verwalten Sie die Gruppenzuordnungen hier.",
+      "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS nennt Gruppenzuordnungen, die nicht gespeichert sind (sie wurden am {{date}} daraus angelegt; spätere Änderungen werden ignoriert). Verwalten Sie die Gruppenzuordnungen hier.",
+      "counts": "Konfiguriert: {{configured}}, gespeichert: {{stored}}.",
+      "missing": "Konfiguriert, aber nicht gespeichert: {{list}}"
     }
   },
   "dialog": {
