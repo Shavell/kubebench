@@ -84,6 +84,9 @@ those commits.
 - Metrics: Charts that are already open load their series again when the
   metrics source changes in Settings, instead of keeping the previous
   source's data under the new source's name.
+- Plugins: An external plugin whose script takes longer than 5 seconds to
+  load (e.g. over a slow connection) may still register until 60 seconds
+  have passed, instead of being refused and reported as timed out.
 
 ## [0.12.0] - 2026-12-23
 

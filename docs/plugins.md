@@ -213,9 +213,11 @@ sudo cp dist/* /var/lib/kubebench/plugins/hello-cluster/
 The folder name must equal `id` (`^[a-z0-9][a-z0-9-]{0,39}$`). The server
 serves only `.js`, `.mjs`, `.css`, `.json`, `.map`, `.svg` and `.png` files
 from it, without directory listings or symlink escapes. At boot the app
-loads each enabled plugin's `entry` (5 s timeout); the script must call
-`KubeBench.registerPlugin(manifest)` once, synchronously. Extensions reports
-plugins that failed to load. An external plugin whose id belongs to a
+loads each enabled plugin's `entry`; the script must call
+`KubeBench.registerPlugin(manifest)` once, synchronously. Boot waits 5 s for
+a script; one that loads later may still register until 60 s have passed,
+which clears its timeout in Extensions. Extensions reports plugins that
+failed to load. An external plugin whose id belongs to a
 built-in plugin is never loaded.
 
 Every contribution that renders a component (side bar view, editor tab,
