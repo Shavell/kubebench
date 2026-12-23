@@ -81,6 +81,9 @@ those commits.
   them and a new cluster with an old name does not inherit them. Values
   saved by earlier versions move over the next time their cluster is
   active.
+- Metrics: Charts that are already open load their series again when the
+  metrics source changes in Settings, instead of keeping the previous
+  source's data under the new source's name.
 
 ## [0.12.0] - 2026-12-23
 

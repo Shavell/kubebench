@@ -1,5 +1,5 @@
 import { ResourceActionButtons } from '@/core/plugin/ResourceActionButtons'
-import { useSettingsStore } from '@/core/store/settingsStore'
+import { useMetricsSource, useSettingsStore } from '@/core/store/settingsStore'
 import { useProviderQuery } from '@/data/DataContext'
 import type { K8sNode } from '@/data/types'
 import { formatNumber } from '@/i18n/format'
@@ -22,14 +22,15 @@ import '@/shared/tabPage.css'
 export function NodeDetail({ node, onDeleted }: { node: K8sNode; onDeleted: () => void }) {
   const { t } = useWorkloadsTranslation()
   const windowMinutes = useSettingsStore((s) => s.metricsWindow)
+  const source = useMetricsSource()
 
   const cpu = useProviderQuery(
     (p) => p.metrics.nodeSeries(node.name, 'cpu', windowMinutes),
-    [node.name, windowMinutes],
+    [node.name, windowMinutes, source],
   )
   const memory = useProviderQuery(
     (p) => p.metrics.nodeSeries(node.name, 'memory', windowMinutes),
-    [node.name, windowMinutes],
+    [node.name, windowMinutes, source],
   )
   // Only this node's Pods (a spec.nodeName field selector), bounded like the lists.
   const { limit, loadMore } = useListLimit(`node-pods/${node.name}`)
