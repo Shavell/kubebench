@@ -134,7 +134,7 @@ func (ie *impersonationEnv) view(user string) *fake.Clientset {
 func (ie *impersonationEnv) addExternal(t *testing.T, name string, groups ...string) string {
 	t.Helper()
 	u, err := ie.store.SignInExternal(store.ExternalAccount{Source: store.UserSourceOIDC, Subject: "sub-" + name, Username: name,
-		Role: store.RoleUser, Groups: groups, ClusterRoles: map[string]string{"test": store.ClusterRoleOperator}})
+		Role: store.RoleUser, Groups: groups, ClusterRoles: map[int64]string{ie.cluster: store.ClusterRoleOperator}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -72,9 +72,13 @@ function PreviewResult({ preview }: { preview: SignInPreview }) {
             ) : (
               <span className="auth__chips">
                 {preview.clusters.map((c) => (
-                  <span key={c.cluster} className="auth__chip" title={c.exists ? undefined : t('mappings.unknownClusterHint')}>
+                  <span
+                    key={`${c.cluster}/${c.pending}`}
+                    className="auth__chip"
+                    title={c.pending ? t('preview.pendingHint') : undefined}
+                  >
                     {c.cluster} · {t(roleKey(c.role))}
-                    {!c.exists && <Icon name="warning" size={12} />}
+                    {c.pending && <Icon name="warning" size={12} />}
                   </span>
                 ))}
               </span>

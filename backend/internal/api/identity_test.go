@@ -353,7 +353,7 @@ func TestGroupMappingRoutes(t *testing.T) {
 	e := newTestEnv(t, nil)
 	body := map[string]string{"group": "kb-ops", "role": "operator", "cluster": "test"}
 	expect(t, e.do(http.MethodPost, "/api/settings/auth/mappings", "alice", body), http.StatusForbidden, plugin.CodeAdminRequired)
-	created := decode[map[string]int64](t, e.do(http.MethodPost, "/api/settings/auth/mappings", "admin", body))
+	created := decode[map[string]any](t, e.do(http.MethodPost, "/api/settings/auth/mappings", "admin", body))
 	expect(t, e.do(http.MethodPost, "/api/settings/auth/mappings", "admin", body), http.StatusConflict, plugin.CodeConflict)
 	expect(t, e.do(http.MethodPost, "/api/settings/auth/mappings", "admin",
 		map[string]string{"group": "x", "role": "viewer"}), http.StatusBadRequest, plugin.CodeBadRequest)
@@ -361,10 +361,11 @@ func TestGroupMappingRoutes(t *testing.T) {
 		map[string]string{"group": "future", "role": "viewer", "cluster": "not-yet"}), http.StatusOK, "")
 
 	list := decode[[]mappingView](t, e.do(http.MethodGet, "/api/settings/auth/mappings", "admin", nil))
-	if len(list) != 2 || list[0].Group != "future" || list[0].ClusterExists || !list[1].ClusterExists {
+	if len(list) != 2 || list[0].Group != "future" || list[0].ClusterExists || !list[0].Pending ||
+		!list[1].ClusterExists || list[1].Pending || list[1].ClusterID == nil || *list[1].ClusterID != e.cluster {
 		t.Fatalf("list = %+v", list)
 	}
-	path := fmt.Sprintf("/api/settings/auth/mappings/%d", created["id"])
+	path := fmt.Sprintf("/api/settings/auth/mappings/%v", created["id"])
 	expect(t, e.do(http.MethodPut, path, "admin", map[string]string{"group": "kb-admins", "role": "admin"}), http.StatusOK, "")
 	expect(t, e.do(http.MethodDelete, path, "admin", nil), http.StatusOK, "")
 	expect(t, e.do(http.MethodDelete, path, "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
@@ -377,7 +378,8 @@ func TestGroupMappingRoutes(t *testing.T) {
 	}
 	want := []string{
 		`POST /api/settings/auth/mappings mapping 403 admin_required: this action needs an administrator`,
-		`POST /api/settings/auth/mappings mapping/kb-ops 200 {"cluster":"test","role":"operator","source":""}`,
+		fmt.Sprintf(`POST /api/settings/auth/mappings mapping/kb-ops 200 {"cluster":"test","clusterId":%d,"role":"operator","source":""}`, e.cluster),
+		`POST /api/settings/auth/mappings mapping/future 200 {"cluster":"not-yet","pending":true,"role":"viewer","source":""}`,
 		`PUT /api/settings/auth/mappings/{id} mapping/kb-admins 200 {"cluster":"","role":"admin","source":""}`,
 		`DELETE /api/settings/auth/mappings/{id} mapping/kb-admins 200 {"cluster":"","role":"admin","source":""}`,
 	}
@@ -397,7 +399,8 @@ func TestPreviewSignIn(t *testing.T) {
 	p := decode[previewView](t, e.do(http.MethodPost, "/api/settings/auth/preview", "admin",
 		map[string]any{"source": "oidc", "username": "carol"}))
 	if p.GroupsFrom != identity.GroupsFromLastSignIn || p.Admin || len(p.Clusters) != 1 ||
-		p.Clusters[0] != (previewGrant{Cluster: "test", Role: "operator", Exists: true}) || !p.Allowed || p.ExistingSource != "oidc" {
+		p.Clusters[0].Cluster != "test" || p.Clusters[0].ClusterID == nil || *p.Clusters[0].ClusterID != e.cluster ||
+		p.Clusters[0].Role != "operator" || !p.Clusters[0].Exists || p.Clusters[0].Pending || !p.Allowed || p.ExistingSource != "oidc" {
 		t.Fatalf("preview = %+v", p)
 	}
 	p = decode[previewView](t, e.do(http.MethodPost, "/api/settings/auth/preview", "admin",

@@ -232,7 +232,7 @@ func (e *testEnv) mutations() []k8stesting.Action {
 
 func (e *testEnv) audit() []store.AuditEntry {
 	e.t.Helper()
-	rows, err := e.store.ListAudit(store.AuditQuery{Limit: 100})
+	rows, err := e.store.ListAudit(e.t.Context(), store.AuditQuery{Limit: 100})
 	if err != nil {
 		e.t.Fatal(err)
 	}

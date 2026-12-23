@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
-import type { GroupMapping } from '@/data/types'
+import type { ClusterEntry, GroupMapping } from '@/data/types'
 import { Badge } from '@/shared/Badge'
 import { Button } from '@/shared/Button'
 import { ConfirmDialog } from '@/shared/ConfirmDialog'
@@ -14,7 +14,11 @@ import { roleKey, sourceKey } from './labels'
 import { MappingDialog } from './MappingDialog'
 import { AUTH_NS } from './namespace'
 
-type DialogState = { kind: 'create' } | { kind: 'edit'; mapping: GroupMapping } | { kind: 'delete'; mapping: GroupMapping }
+type DialogState =
+  | { kind: 'create' }
+  | { kind: 'edit'; mapping: GroupMapping }
+  | { kind: 'delete'; mapping: GroupMapping }
+  | { kind: 'bind'; mapping: GroupMapping; cluster: ClusterEntry }
 
 function GrantCell({ mapping }: { mapping: GroupMapping }) {
   const { t } = useTranslation(AUTH_NS)
@@ -22,10 +26,10 @@ function GrantCell({ mapping }: { mapping: GroupMapping }) {
   return (
     <span className="auth__grant">
       <span>{t('mappings.onCluster', { role: t(roleKey(mapping.role)), cluster: mapping.cluster })}</span>
-      {!mapping.clusterExists && (
-        <span className="auth__warning" title={t('mappings.unknownClusterHint')}>
+      {mapping.pending && (
+        <span className="auth__warning" title={t(mapping.clusterExists ? 'mappings.pendingHint' : 'mappings.unknownClusterHint')}>
           <Icon name="warning" size={12} />
-          {t('mappings.unknownCluster')}
+          {t(mapping.clusterExists ? 'mappings.pending' : 'mappings.unknownCluster')}
         </span>
       )}
     </span>
@@ -35,7 +39,8 @@ function GrantCell({ mapping }: { mapping: GroupMapping }) {
 /**
  * The group mappings. They are applied at every external sign-in and
  * replace the role and cluster access of external users, overriding
- * manual edits in Users.
+ * manual edits in Users. A pending mapping names a cluster it is not
+ * bound to; once a cluster of that name exists, an admin binds it here.
  */
 export function MappingsSection() {
   const { t } = useTranslation(AUTH_NS)
@@ -51,6 +56,15 @@ export function MappingsSection() {
     notify.success(t('mappings.deleted', { group: mapping.group }))
   }
 
+  const bind = async (mapping: GroupMapping, cluster: ClusterEntry) => {
+    const { group, source, role } = mapping
+    await identity.updateMapping(mapping.id, { group, source, role, cluster: cluster.name, clusterId: cluster.id })
+    refreshData()
+    notify.success(t('mappings.bound', { group, cluster: cluster.name }))
+  }
+  /** The cluster a pending mapping can be bound to: the one of its name. */
+  const bindable = (m: GroupMapping) => (m.pending ? clusters.data?.find((c) => c.name === m.cluster) : undefined)
+
   const columns: Column<GroupMapping>[] = [
     {
       key: 'group',
@@ -64,24 +78,37 @@ export function MappingsSection() {
       key: 'actions',
       header: t('mappings.columns.actions'),
       width: '1%',
-      render: (m) => (
-        <span className="auth__actions">
-          <Button variant="secondary" icon="edit" onClick={() => setDialog({ kind: 'edit', mapping: m })}>
-            {t('actions.edit')}
-          </Button>
-          <Button
-            variant="danger"
-            icon="trash"
-            aria-label={t('actions.deleteNamed', { group: m.group })}
-            title={t('actions.deleteNamed', { group: m.group })}
-            onClick={() => setDialog({ kind: 'delete', mapping: m })}
-          />
-        </span>
-      ),
+      render: (m) => {
+        const target = bindable(m)
+        return (
+          <span className="auth__actions">
+            {target && (
+              <Button
+                variant="secondary"
+                icon="link"
+                title={t('actions.bindNamed', { group: m.group, cluster: target.name })}
+                onClick={() => setDialog({ kind: 'bind', mapping: m, cluster: target })}
+              >
+                {t('actions.bind')}
+              </Button>
+            )}
+            <Button variant="secondary" icon="edit" onClick={() => setDialog({ kind: 'edit', mapping: m })}>
+              {t('actions.edit')}
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              aria-label={t('actions.deleteNamed', { group: m.group })}
+              title={t('actions.deleteNamed', { group: m.group })}
+              onClick={() => setDialog({ kind: 'delete', mapping: m })}
+            />
+          </span>
+        )
+      },
     },
   ]
 
-  const clusterNames = (clusters.data ?? []).map((c) => c.name)
+  const clusterList = (clusters.data ?? []).map((c) => ({ id: c.id, name: c.name }))
   const renderBody = () => {
     if (mappings.error) return <Unavailable compact code={mappings.errorCode} reasonCode={mappings.errorReason} reason={mappings.error} onRetry={refreshData} />
     if (!mappings.data) return <div className="auth__loading">{t('page.loading')}</div>
@@ -101,8 +128,22 @@ export function MappingsSection() {
         </Button>
       </div>
       {renderBody()}
-      {dialog?.kind === 'create' && <MappingDialog clusters={clusterNames} onClose={close} />}
-      {dialog?.kind === 'edit' && <MappingDialog mapping={dialog.mapping} clusters={clusterNames} onClose={close} />}
+      {dialog?.kind === 'create' && <MappingDialog clusters={clusterList} onClose={close} />}
+      {dialog?.kind === 'edit' && <MappingDialog mapping={dialog.mapping} clusters={clusterList} onClose={close} />}
+      <ConfirmDialog
+        open={dialog?.kind === 'bind'}
+        title={t('mappings.bindTitle', {
+          group: dialog?.kind === 'bind' ? dialog.mapping.group : '',
+          cluster: dialog?.kind === 'bind' ? dialog.cluster.name : '',
+        })}
+        message={t('mappings.bindMessage', {
+          role: dialog?.kind === 'bind' ? t(roleKey(dialog.mapping.role)) : '',
+          cluster: dialog?.kind === 'bind' ? dialog.cluster.name : '',
+        })}
+        confirmLabel={t('actions.bind')}
+        onConfirm={() => (dialog?.kind === 'bind' ? bind(dialog.mapping, dialog.cluster) : undefined)}
+        onClose={close}
+      />
       <ConfirmDialog
         open={dialog?.kind === 'delete'}
         danger

@@ -275,7 +275,7 @@ func TestStreamAccessAfterExternalSignIn(t *testing.T) {
 			}
 			reviews := e.impersonationReviews()
 			account := store.ExternalAccount{Source: user.Source, Subject: "sub-" + name, Role: store.RoleUser,
-				ClusterRoles: map[string]string{c.cluster.Name: store.ClusterRoleOperator}}
+				ClusterRoles: map[int64]string{c.cluster.ID: store.ClusterRoleOperator}}
 			for _, tc := range []struct {
 				name    string
 				groups  []string

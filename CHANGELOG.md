@@ -16,6 +16,29 @@ those commits.
 
 ## [Unreleased]
 
+### Security
+
+- Authentication: Group mappings are bound to their cluster by ID instead of
+  by name: a mapping keeps a renamed cluster, goes with a deleted one and
+  never applies to another cluster that later takes the name. The upgrade
+  binds existing mappings to the cluster of their name; mappings that name no
+  cluster become pending and grant nothing until an admin binds them
+  ("Bind" in Settings > Authentication).
+
+### Changed
+
+- API: Group mappings carry `clusterId` and `pending` and accept an optional
+  `clusterId`; a cluster name in a request binds the cluster of that name at
+  that moment. A mapping to a name without a cluster no longer starts
+  granting when such a cluster is added. Renames no longer record
+  `groupMappingsMoved` nor refuse a name that pending mappings use
+  (`clusters.rename_mapping_conflict` is gone).
+- Audit: Filtering the audit log by user or cluster uses an index. The first
+  start after the upgrade builds the indexes, which takes longer on a large
+  audit log. A page of the audit log that takes longer than 10 s (an action
+  filter on a large log) ends with `503` instead of holding up other
+  requests.
+
 ## [0.13.0] - 2026-12-23
 
 ### Added

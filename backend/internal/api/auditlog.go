@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +17,14 @@ const (
 	defaultAuditPage = 100
 	maxAuditPage     = 500
 )
+
+// auditQueryTimeout bounds a page of GET /api/audit: a filter without an
+// index (the action substring) scans the log on the store's only
+// connection, which every other request waits for meanwhile.
+var auditQueryTimeout = 10 * time.Second
+
+var reasonAuditTimeout = reason.Define("audit.query_timeout",
+	"the audit log query took longer than {{seconds}} s: narrow it down with a user or cluster filter")
 
 type auditView struct {
 	ID      int64  `json:"id"`
@@ -51,10 +61,16 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request, _ *call
 	}
 	limit = min(limit, maxAuditPage)
 	// One extra row tells whether another page exists.
-	rows, err := s.store.ListAudit(store.AuditQuery{
+	ctx, cancel := context.WithTimeout(r.Context(), auditQueryTimeout)
+	defer cancel()
+	rows, err := s.store.ListAudit(ctx, store.AuditQuery{
 		Limit: limit + 1, Before: int64(before),
 		User: q.Get("user"), Cluster: q.Get("cluster"), Action: q.Get("action"),
 	})
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = fail(http.StatusServiceUnavailable, plugin.CodeInternal, reasonAuditTimeout,
+			reason.Params{"seconds": max(1, int(auditQueryTimeout.Seconds()))})
+	}
 	if err != nil {
 		writeErr(w, err)
 		return

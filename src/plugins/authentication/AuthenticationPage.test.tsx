@@ -1,6 +1,6 @@
-import { screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import type { AuthSettings, MappingsDrift } from '@/data/types'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import type { AuthSettings, ClusterEntry, GroupMapping, MappingsDrift } from '@/data/types'
 import { renderWithApp } from '@/test/render'
 import { AuthenticationPage } from './AuthenticationPage'
 
@@ -40,5 +40,37 @@ describe('Settings > Authentication: configured group mappings', () => {
     open(null)
     await screen.findByText('No group mappings yet. External users can sign in but see no cluster.')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Settings > Authentication: pending group mappings', () => {
+  const pending = (id: number, cluster: string, clusterExists: boolean): GroupMapping => ({
+    id, group: `group-${id}`, source: '', role: 'viewer', cluster, clusterId: null, pending: true, clusterExists,
+  })
+
+  it('binds a pending mapping to the cluster of its name by ID, after confirming', async () => {
+    const updateMapping = vi.fn(async () => {})
+    renderWithApp(<AuthenticationPage />, {
+      providers: {
+        identity: {
+          settings: async () => settings(null),
+          listMappings: async () => [pending(1, 'prod', true), pending(2, 'later', false)],
+          updateMapping,
+        },
+        inventory: { listClusters: async () => [{ id: 7, name: 'prod' } as ClusterEntry] },
+      },
+    })
+    await screen.findByText('pending')
+    expect(screen.getByText('unknown cluster')).toBeTruthy()
+    // Only the mapping whose name has a cluster can be bound.
+    const bind = await screen.findAllByRole('button', { name: 'Bind' })
+    expect(bind).toHaveLength(1)
+    fireEvent.click(bind[0])
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog.textContent).toContain('Bind the mapping of group-1 to prod?')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bind' }))
+    await waitFor(() =>
+      expect(updateMapping).toHaveBeenCalledWith(1, { group: 'group-1', source: '', role: 'viewer', cluster: 'prod', clusterId: 7 }),
+    )
   })
 })

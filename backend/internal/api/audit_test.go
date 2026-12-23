@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"kubebench/internal/plugin"
 	"kubebench/internal/store"
@@ -105,6 +106,21 @@ func TestListAuditPages(t *testing.T) {
 		t.Fatalf("item = %+v", page.Items[0])
 	}
 	expect(t, e.do(http.MethodGet, "/api/audit?limit=0", "admin", nil), http.StatusBadRequest, plugin.CodeBadRequest)
+}
+
+// A filtered audit query that outlives its time limit ends, so it cannot
+// hold the database for the other requests; the answer says how to narrow
+// it.
+func TestListAuditGivesUpAfterItsTimeLimit(t *testing.T) {
+	e := newTestEnv(t, nil)
+	old := auditQueryTimeout
+	auditQueryTimeout = time.Nanosecond
+	t.Cleanup(func() { auditQueryTimeout = old })
+	rec := e.do(http.MethodGet, "/api/audit?action=scale", "admin", nil)
+	expect(t, rec, http.StatusServiceUnavailable, plugin.CodeInternal)
+	if !strings.Contains(rec.Body.String(), `"reason":"audit.query_timeout"`) {
+		t.Fatalf("body = %s", rec.Body)
+	}
 }
 
 // hijackableWriter is a ResponseWriter that supports Hijack, like the

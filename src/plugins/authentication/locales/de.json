@@ -18,7 +18,9 @@
     "edit": "Bearbeiten",
     "delete": "Löschen",
     "deleteNamed": "Zuordnung von {{group}} löschen",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "bind": "Binden",
+    "bindNamed": "Zuordnung von {{group}} an den Cluster {{cluster}} binden"
   },
   "settings": {
     "title": "Authentifizierung",
@@ -97,7 +99,7 @@
     "globalAdmin": "Administrator (alle Cluster)",
     "onCluster": "{{role}} auf {{cluster}}",
     "unknownCluster": "unbekannter Cluster",
-    "unknownClusterHint": "Kein Cluster dieses Namens ist registriert. Die Zuordnung gewährt nichts, bis einer hinzugefügt wird.",
+    "unknownClusterHint": "Kein Cluster dieses Namens ist registriert. Die Zuordnung gewährt nichts, bis ein Cluster dieses Namens hinzugefügt und die Zuordnung an ihn gebunden wird.",
     "deleted": "Zuordnung von {{group}} gelöscht.",
     "deleteTitle": "Zuordnung von {{group}} löschen?",
     "deleteMessage": "Mitglieder der Gruppe verlieren diesen Zugriff bei ihrer nächsten Anmeldung. Bestehende Sitzungen behalten ihn bis dahin.",
@@ -112,7 +114,12 @@
       "missingOnly": "KUBEBENCH_AUTH_GROUP_MAPPINGS nennt Gruppenzuordnungen, die nicht gespeichert sind (sie wurden am {{date}} daraus angelegt; spätere Änderungen werden ignoriert). Verwalten Sie die Gruppenzuordnungen hier.",
       "counts": "Konfiguriert: {{configured}}, gespeichert: {{stored}}.",
       "missing": "Konfiguriert, aber nicht gespeichert: {{list}}"
-    }
+    },
+    "pending": "ausstehend",
+    "pendingHint": "Ein Cluster dieses Namens ist registriert, aber die Zuordnung ist nicht an ihn gebunden und gewährt nichts. Binden Sie sie, um den Zugriff zu gewähren.",
+    "bindTitle": "Zuordnung von {{group}} an {{cluster}} binden?",
+    "bindMessage": "Mitglieder der Gruppe erhalten bei ihrer nächsten Anmeldung {{role}}-Zugriff auf den Cluster {{cluster}}. Die Zuordnung bleibt beim Cluster, wenn er umbenannt wird, und wird mit ihm gelöscht.",
+    "bound": "Zuordnung von {{group}} an {{cluster}} gebunden."
   },
   "dialog": {
     "createTitle": "Gruppenzuordnung hinzufügen",
@@ -126,7 +133,7 @@
     "roleHelp": "Administratoren verwalten KubeBench und haben vollen Zugriff auf alle Cluster. Betrachter lesen einen Cluster; Operatoren dürfen ihn auch ändern.",
     "cluster": "Cluster",
     "clusterHelp": "Der Name des Clusters in KubeBench.",
-    "unknownCluster": "Noch ist kein Cluster dieses Namens registriert; die Zuordnung gewährt nichts, bis einer hinzugefügt wird.",
+    "unknownCluster": "Kein Cluster dieses Namens ist registriert; die Zuordnung wird als ausstehend gespeichert und gewährt nichts, bis sie an einen Cluster gebunden wird.",
     "submit": "Speichern",
     "created": "Zuordnung von {{group}} hinzugefügt.",
     "updated": "Zuordnung von {{group}} aktualisiert.",
@@ -169,7 +176,8 @@
       "username": "Geben Sie einen Benutzernamen ein (Buchstaben, Ziffern, '.', '_', '@' oder '-').",
       "login": "Geben Sie den Anmeldenamen ein."
     },
-    "loginHelp": "So, wie der Benutzer ihn eingibt: benutzer, DOMÄNE\\benutzer oder benutzer@domäne."
+    "loginHelp": "So, wie der Benutzer ihn eingibt: benutzer, DOMÄNE\\benutzer oder benutzer@domäne.",
+    "pendingHint": "Eine ausstehende Zuordnung: Sie gewährt nichts, bis sie an einen Cluster gebunden wird."
   },
   "failures": {
     "invalid_credentials": "Ungültiger Benutzername oder ungültiges Kennwort, oder kein solcher Benutzer im Verzeichnis.",

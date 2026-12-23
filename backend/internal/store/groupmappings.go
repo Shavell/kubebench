@@ -16,7 +16,11 @@ import (
 )
 
 // GroupMapping grants the members of an identity provider group the
-// global admin role or a role on one cluster (§3.6).
+// global admin role or a role on one cluster (§3.6). An operator or viewer
+// mapping holds its cluster's ID, so it follows the cluster through
+// renames and goes with it when it is deleted. A mapping that names a
+// cluster it is not bound to is pending: it grants nothing until an admin
+// binds it to a cluster.
 type GroupMapping struct {
 	ID    int64
 	Group string
@@ -24,10 +28,21 @@ type GroupMapping struct {
 	// (UserSourceOIDC or UserSourceLDAP); "" applies to every provider.
 	Source string
 	// Role is RoleAdmin (global) or ClusterRoleOperator/ClusterRoleViewer
-	// on Cluster.
-	Role    string
-	Cluster string // cluster name; "" for RoleAdmin
+	// on the cluster.
+	Role string
+	// ClusterID is the cluster of an operator or viewer mapping; 0 for
+	// RoleAdmin and for a pending mapping. Given when storing a mapping,
+	// it wins over Cluster.
+	ClusterID int64
+	// Cluster is the current name of cluster ClusterID, or the name a
+	// pending mapping was given; "" for RoleAdmin. When storing a mapping
+	// without ClusterID, the cluster of this name is bound, if any.
+	Cluster string
 }
+
+// Pending reports whether the mapping names a cluster without being bound
+// to one: it grants nothing.
+func (m GroupMapping) Pending() bool { return m.Role != RoleAdmin && m.ClusterID == 0 }
 
 // maxGroupLen bounds a mapping's group (LDAP DNs can be long).
 const maxGroupLen = 512
@@ -57,7 +72,11 @@ var (
 	reasonMappingRole       = reason.Define("mappings.invalid_role", "invalid role \"{{role}}\": use admin, operator or viewer")
 	reasonMappingCluster    = reason.Define("mappings.cluster_required", "an operator or viewer mapping needs a cluster")
 	reasonMappingDuplicated = reason.Define("mappings.exists", "group \"{{group}}\" already has a mapping for this cluster")
+	reasonMappingNoCluster  = reason.Define("mappings.no_such_cluster", "cluster {{id}} does not exist")
 )
+
+// ErrNoSuchCluster refuses a mapping to a cluster ID that does not exist.
+var ErrNoSuchCluster = errors.New("no such cluster")
 
 // Validate checks a normalized mapping's fields; the error carries its
 // reason code.
@@ -69,21 +88,24 @@ func (m GroupMapping) Validate() error {
 		return reason.New(reasonMappingGroupLong, reason.Params{"max": maxGroupLen})
 	case m.Source != "" && !ValidExternalSource(m.Source):
 		return reason.New(reasonMappingSource, reason.Params{"source": m.Source})
-	case m.Role == RoleAdmin && m.Cluster != "":
+	case m.Role == RoleAdmin && (m.Cluster != "" || m.ClusterID != 0):
 		return reason.New(reasonMappingAdmin, nil)
 	case m.Role != RoleAdmin && !ValidClusterRole(m.Role):
 		return reason.New(reasonMappingRole, reason.Params{"role": m.Role})
-	case m.Role != RoleAdmin && m.Cluster == "":
+	case m.Role != RoleAdmin && m.Cluster == "" && m.ClusterID <= 0:
 		return reason.New(reasonMappingCluster, nil)
 	}
 	return nil
 }
 
-const mappingColumns = `id, group_name, source, role, cluster`
+// mappingSelect reads mappings with their cluster's current name.
+const mappingSelect = `SELECT m.id, m.group_name, m.source, m.role, COALESCE(m.cluster_id, 0),
+  COALESCE(c.name, m.pending_cluster) AS cluster_name
+  FROM auth_group_mappings m LEFT JOIN clusters c ON c.id = m.cluster_id`
 
 func scanMapping(row interface{ Scan(...any) error }) (*GroupMapping, error) {
 	var m GroupMapping
-	if err := row.Scan(&m.ID, &m.Group, &m.Source, &m.Role, &m.Cluster); err != nil {
+	if err := row.Scan(&m.ID, &m.Group, &m.Source, &m.Role, &m.ClusterID, &m.Cluster); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -94,8 +116,7 @@ func scanMapping(row interface{ Scan(...any) error }) (*GroupMapping, error) {
 
 // ListGroupMappings returns every mapping, ordered by group.
 func (s *Store) ListGroupMappings() ([]GroupMapping, error) {
-	rows, err := s.db.Query(`SELECT ` + mappingColumns + ` FROM auth_group_mappings
-	                         ORDER BY group_name COLLATE NOCASE, source, role, cluster`)
+	rows, err := s.db.Query(mappingSelect + ` ORDER BY m.group_name COLLATE NOCASE, m.source, m.role, cluster_name, m.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -112,29 +133,74 @@ func (s *Store) ListGroupMappings() ([]GroupMapping, error) {
 }
 
 func (s *Store) GetGroupMapping(id int64) (*GroupMapping, error) {
-	return scanMapping(s.db.QueryRow(`SELECT `+mappingColumns+` FROM auth_group_mappings WHERE id = ?`, id))
+	return scanMapping(s.db.QueryRow(mappingSelect+` WHERE m.id = ?`, id))
 }
 
-// CreateGroupMapping stores a mapping; one that repeats the group (in any
-// case), source and cluster of another fails with ErrConflict.
-func (s *Store) CreateGroupMapping(m GroupMapping) (int64, error) {
+// CreateGroupMapping stores a mapping, bound to its cluster (see
+// GroupMapping), and returns it as stored. One that repeats the group (in
+// any case) and source of another on the same cluster, or under the same
+// pending name, fails with ErrConflict; a ClusterID that does not exist
+// with ErrNoSuchCluster.
+func (s *Store) CreateGroupMapping(m GroupMapping) (GroupMapping, error) {
 	m = m.Normalize()
 	if err := m.Validate(); err != nil {
-		return 0, err
+		return m, err
 	}
-	return insertMapping(s.db, m)
+	err := s.withTx(func(tx *sql.Tx) error {
+		if err := bindCluster(tx, &m); err != nil {
+			return err
+		}
+		id, err := insertMapping(tx, m)
+		m.ID = id
+		return err
+	})
+	return m, err
 }
 
-type execer interface {
+type queryExecer interface {
 	Exec(query string, args ...any) (sql.Result, error)
+	QueryRow(query string, args ...any) *sql.Row
 }
 
-func insertMapping(db execer, m GroupMapping) (int64, error) {
+// bindCluster resolves the cluster of m: its ClusterID, which must exist,
+// or else the cluster named Cluster, if any (otherwise m stays pending).
+func bindCluster(tx queryExecer, m *GroupMapping) error {
+	if m.Role == RoleAdmin {
+		return nil
+	}
+	if m.ClusterID != 0 {
+		err := tx.QueryRow(`SELECT name FROM clusters WHERE id = ?`, m.ClusterID).Scan(&m.Cluster)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reason.Wrap(ErrNoSuchCluster, reasonMappingNoCluster, reason.Params{"id": m.ClusterID})
+		}
+		return err
+	}
+	err := tx.QueryRow(`SELECT id FROM clusters WHERE name = ?`, m.Cluster).Scan(&m.ClusterID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+// storedCluster is how m's cluster is stored: the cluster ID, or the
+// pending name.
+func storedCluster(m GroupMapping) (any, string) {
+	if m.ClusterID != 0 {
+		return m.ClusterID, ""
+	}
+	if m.Role == RoleAdmin {
+		return nil, ""
+	}
+	return nil, m.Cluster
+}
+
+func insertMapping(db queryExecer, m GroupMapping) (int64, error) {
 	t := now()
+	clusterID, pending := storedCluster(m)
 	res, err := db.Exec(
-		`INSERT INTO auth_group_mappings (group_name, source, role, cluster, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		m.Group, m.Source, m.Role, m.Cluster, t, t,
+		`INSERT INTO auth_group_mappings (group_name, source, role, cluster_id, pending_cluster, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		m.Group, m.Source, m.Role, clusterID, pending, t, t,
 	)
 	if err != nil {
 		return 0, conflictErr(err, reasonMappingDuplicated, reason.Params{"group": m.Group})
@@ -142,18 +208,27 @@ func insertMapping(db execer, m GroupMapping) (int64, error) {
 	return res.LastInsertId()
 }
 
-// UpdateGroupMapping replaces the fields of mapping m.ID.
-func (s *Store) UpdateGroupMapping(m GroupMapping) error {
+// UpdateGroupMapping replaces the fields of mapping m.ID, binding it like
+// CreateGroupMapping, and returns it as stored.
+func (s *Store) UpdateGroupMapping(m GroupMapping) (GroupMapping, error) {
 	m = m.Normalize()
 	if err := m.Validate(); err != nil {
-		return err
+		return m, err
 	}
-	err := affectedOne(s.db.Exec(
-		`UPDATE auth_group_mappings SET group_name = ?, source = ?, role = ?, cluster = ?, updated_at = ?
-		 WHERE id = ?`,
-		m.Group, m.Source, m.Role, m.Cluster, now(), m.ID,
-	))
-	return conflictErr(err, reasonMappingDuplicated, reason.Params{"group": m.Group})
+	err := s.withTx(func(tx *sql.Tx) error {
+		if err := bindCluster(tx, &m); err != nil {
+			return err
+		}
+		clusterID, pending := storedCluster(m)
+		err := affectedOne(tx.Exec(
+			`UPDATE auth_group_mappings SET group_name = ?, source = ?, role = ?, cluster_id = ?, pending_cluster = ?,
+			                                updated_at = ?
+			 WHERE id = ?`,
+			m.Group, m.Source, m.Role, clusterID, pending, now(), m.ID,
+		))
+		return conflictErr(err, reasonMappingDuplicated, reason.Params{"group": m.Group})
+	})
+	return m, err
 }
 
 func (s *Store) DeleteGroupMapping(id int64) error {
@@ -162,7 +237,9 @@ func (s *Store) DeleteGroupMapping(id int64) error {
 
 // SeedGroupMappings stores the configured mappings once per database and
 // reports whether it did: after the first time it does nothing, so that
-// later edits by admins win. Mappings that already exist are skipped.
+// later edits by admins win. Mappings that already exist are skipped. A
+// mapping is bound to the cluster of its name if the inventory has one
+// now, and is pending otherwise.
 func (s *Store) SeedGroupMappings(mappings []GroupMapping) (bool, error) {
 	for i, m := range mappings {
 		mappings[i] = m.Normalize()
@@ -180,6 +257,9 @@ func (s *Store) SeedGroupMappings(mappings []GroupMapping) (bool, error) {
 			return nil
 		}
 		for _, m := range mappings {
+			if err := bindCluster(tx, &m); err != nil {
+				return err
+			}
 			if _, err := insertMapping(tx, m); err != nil && !errors.Is(err, ErrConflict) {
 				return err
 			}

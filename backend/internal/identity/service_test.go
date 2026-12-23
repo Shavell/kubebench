@@ -23,43 +23,48 @@ func openStore(t *testing.T) *store.Store {
 }
 
 func TestResolve(t *testing.T) {
+	const prod, dev = 10, 20
 	mappings := []store.GroupMapping{
 		{ID: 1, Group: "KB-Admins", Role: store.RoleAdmin},
-		{ID: 2, Group: "devs", Role: store.ClusterRoleViewer, Cluster: "prod"},
-		{ID: 3, Group: "ops", Role: store.ClusterRoleOperator, Cluster: "prod"},
-		{ID: 4, Group: "devs", Role: store.ClusterRoleOperator, Cluster: "dev"},
+		{ID: 2, Group: "devs", Role: store.ClusterRoleViewer, ClusterID: prod, Cluster: "prod"},
+		{ID: 3, Group: "ops", Role: store.ClusterRoleOperator, ClusterID: prod, Cluster: "prod"},
+		{ID: 4, Group: "devs", Role: store.ClusterRoleOperator, ClusterID: dev, Cluster: "dev"},
 		{ID: 5, Group: "ldap-only", Source: store.UserSourceLDAP, Role: store.RoleAdmin},
+		// Pending: names a cluster it is not bound to.
+		{ID: 6, Group: "future", Role: store.ClusterRoleOperator, Cluster: "prod"},
 	}
 	cases := []struct {
 		name     string
 		source   string
 		groups   []string
 		admin    bool
-		clusters map[string]string
+		clusters map[int64]string
+		pending  map[string]string
 		matched  []int64
 	}{
-		{"no groups", "oidc", nil, false, map[string]string{}, nil},
-		{"case-insensitive admin", "oidc", []string{"kb-admins"}, true, map[string]string{}, []int64{1}},
+		{"no groups", "oidc", nil, false, map[int64]string{}, map[string]string{}, nil},
+		{"case-insensitive admin", "oidc", []string{"kb-admins"}, true, map[int64]string{}, map[string]string{}, []int64{1}},
 		{"strongest role wins", "oidc", []string{"ops", "devs"},
-			false, map[string]string{"prod": "operator", "dev": "operator"}, []int64{2, 3, 4}},
+			false, map[int64]string{prod: "operator", dev: "operator"}, map[string]string{}, []int64{2, 3, 4}},
 		{"viewer stays below operator", "oidc", []string{"devs"},
-			false, map[string]string{"prod": "viewer", "dev": "operator"}, []int64{2, 4}},
-		{"source-scoped mapping skipped", "oidc", []string{"ldap-only"}, false, map[string]string{}, nil},
-		{"source-scoped mapping applies", "ldap", []string{"ldap-only"}, true, map[string]string{}, []int64{5}},
-		{"no substring matches", "oidc", []string{"dev", "admins"}, false, map[string]string{}, nil},
+			false, map[int64]string{prod: "viewer", dev: "operator"}, map[string]string{}, []int64{2, 4}},
+		{"source-scoped mapping skipped", "oidc", []string{"ldap-only"}, false, map[int64]string{}, map[string]string{}, nil},
+		{"source-scoped mapping applies", "ldap", []string{"ldap-only"}, true, map[int64]string{}, map[string]string{}, []int64{5}},
+		{"no substring matches", "oidc", []string{"dev", "admins"}, false, map[int64]string{}, map[string]string{}, nil},
+		{"pending mapping grants nothing", "oidc", []string{"future"}, false, map[int64]string{}, map[string]string{"prod": "operator"}, []int64{6}},
 	}
 	for _, tc := range cases {
 		g := Resolve(tc.source, tc.groups, mappings)
-		if g.Admin != tc.admin || !maps.Equal(g.Clusters, tc.clusters) || !slices.Equal(g.Matched, tc.matched) {
+		if g.Admin != tc.admin || !maps.Equal(g.Clusters, tc.clusters) || !maps.Equal(g.Pending, tc.pending) || !slices.Equal(g.Matched, tc.matched) {
 			t.Errorf("%s: got %+v", tc.name, g)
 		}
-		inventory := map[string]bool{"prod": true, "dev": true}
-		if g.Any(inventory) != (tc.admin || len(tc.clusters) > 0) {
-			t.Errorf("%s: Any = %v", tc.name, g.Any(inventory))
+		if g.Any() != (tc.admin || len(tc.clusters) > 0) {
+			t.Errorf("%s: Any = %v", tc.name, g.Any())
 		}
-		// Grants on clusters that are not in the inventory give nothing.
-		if g.Any(map[string]bool{"staging": true}) != tc.admin {
-			t.Errorf("%s: Any without the clusters = %v", tc.name, g.Any(map[string]bool{}))
+		for id := range g.Clusters {
+			if g.Names[id] == "" {
+				t.Errorf("%s: no name for cluster %d", tc.name, id)
+			}
 		}
 	}
 }
@@ -205,7 +210,7 @@ func TestPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.GroupsFrom != GroupsFromLastSignIn || !p.Allowed || p.Grants.Clusters["prod"] != "operator" || p.LastSignIn == nil {
+	if p.GroupsFrom != GroupsFromLastSignIn || !p.Allowed || p.Grants.Clusters[1] != "operator" || p.LastSignIn == nil {
 		t.Fatalf("last sign-in preview: %+v", p)
 	}
 	p, _ = svc.Preview(ctx, "oidc", "newbie", []string{"kb-admins"}, nil)
@@ -222,7 +227,7 @@ func TestPreview(t *testing.T) {
 	}
 	// The directory names the account a login form belongs to.
 	p, _ = svc.Preview(ctx, "ldap", `CORP\Carol`, nil, fakeLookup{username: "carol", groups: []string{"ops"}})
-	if p.Username != "carol" || !p.Allowed || p.Grants.Clusters["prod"] != "operator" {
+	if p.Username != "carol" || !p.Allowed || p.Grants.Clusters[1] != "operator" {
 		t.Fatalf("directory preview of DOMAIN\\user: %+v", p)
 	}
 	p, _ = svc.Preview(ctx, "ldap", "ghost", nil, fakeLookup{})

@@ -26,9 +26,9 @@ type ExternalAccount struct {
 	Groups      []string
 	// Role is the global role the groups grant (RoleAdmin or RoleUser).
 	Role string
-	// ClusterRoles maps cluster names to ClusterRoleViewer or
-	// ClusterRoleOperator; names not in the inventory are skipped.
-	ClusterRoles map[string]string
+	// ClusterRoles maps cluster IDs to ClusterRoleViewer or
+	// ClusterRoleOperator; IDs no longer in the inventory are skipped.
+	ClusterRoles map[int64]string
 }
 
 // ExternalUser is an external account as KubeBench last saw it.
@@ -52,7 +52,7 @@ func (s *Store) SignInExternal(a ExternalAccount) (*User, error) {
 	}
 	for cluster, role := range a.ClusterRoles {
 		if !ValidClusterRole(role) {
-			return nil, fmt.Errorf("invalid cluster role %q for %q", role, cluster)
+			return nil, fmt.Errorf("invalid cluster role %q for cluster %d", role, cluster)
 		}
 	}
 	groups, err := json.Marshal(nonNil(a.Groups))
@@ -99,7 +99,7 @@ func (s *Store) SignInExternal(a ExternalAccount) (*User, error) {
 				return err
 			}
 		}
-		return replaceAssignmentsByName(tx, id, a.ClusterRoles)
+		return replaceAssignments(tx, id, a.ClusterRoles)
 	})
 	if err != nil {
 		return nil, err
@@ -107,16 +107,16 @@ func (s *Store) SignInExternal(a ExternalAccount) (*User, error) {
 	return s.GetUser(id)
 }
 
-// replaceAssignmentsByName sets a user's assignments to roles, keyed by
-// cluster name; names without a cluster are skipped.
-func replaceAssignmentsByName(tx *sql.Tx, userID int64, roles map[string]string) error {
+// replaceAssignments sets a user's assignments to roles, keyed by cluster
+// ID; IDs without a cluster (deleted meanwhile) are skipped.
+func replaceAssignments(tx *sql.Tx, userID int64, roles map[int64]string) error {
 	if _, err := tx.Exec(`DELETE FROM user_clusters WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
 	for cluster, role := range roles {
 		_, err := tx.Exec(
 			`INSERT INTO user_clusters (user_id, cluster_id, role)
-			 SELECT ?, id, ? FROM clusters WHERE name = ?`,
+			 SELECT ?, id, ? FROM clusters WHERE id = ?`,
 			userID, role, cluster,
 		)
 		if err != nil {

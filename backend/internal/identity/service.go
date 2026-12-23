@@ -42,11 +42,7 @@ func (s *Service) SignIn(id *Identity) (*store.User, error) {
 		return nil, err
 	}
 	grants := Resolve(id.Source, id.Groups, mappings)
-	inventory, err := s.store.ClusterNames()
-	if err != nil {
-		return nil, err
-	}
-	if s.requireGroup && !grants.Any(inventory) {
+	if s.requireGroup && !grants.Any() {
 		return nil, s.refuse(id, Fail(ClassNoMatchingGroup, "no group of %q is mapped to a role", id.Username))
 	}
 	user, err := s.store.SignInExternal(store.ExternalAccount{
@@ -136,15 +132,11 @@ func (s *Service) Preview(ctx context.Context, source, username string, groups [
 		return nil, err
 	}
 	p.Grants = Resolve(source, p.Groups, mappings)
-	inventory, err := s.store.ClusterNames()
-	if err != nil {
-		return nil, err
-	}
 	switch {
 	case p.Reason != "":
 	case p.Existing != nil && p.Existing.Source != source:
 		p.Reason = ClassUsernameConflict
-	case s.requireGroup && !p.Grants.Any(inventory):
+	case s.requireGroup && !p.Grants.Any():
 		p.Reason = ClassNoMatchingGroup
 	}
 	p.Allowed = p.Reason == ""
