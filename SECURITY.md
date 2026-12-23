@@ -92,7 +92,9 @@ The full threat model and a hardening checklist for operators are in
   signatures of the container image and (from 0.14.0) of the Helm chart in
   the registry, and GitHub build provenance attestations for the binaries,
   packages, chart, manifests, installer, offline bundle, image and
-  registry chart. Verify a download before you install it:
+  registry chart. `install.sh` checks the signature or the attestation of
+  its download when `cosign` or a signed-in `gh` is installed. Verify a
+  download before you install it:
 
   ```bash
   cosign verify-blob --bundle checksums.txt.sigstore.json \

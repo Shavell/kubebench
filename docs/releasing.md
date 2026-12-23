@@ -286,6 +286,11 @@ gh attestation verify oci://ghcr.io/shavell/kubebench:0.8.2 --repo Shavell/kubeb
 gh attestation verify oci://ghcr.io/shavell/charts/kubebench:0.14.0 --repo Shavell/kubebench
 ```
 
+`install.sh` runs these checks itself when the host has `cosign` (the
+signature of `checksums.txt`) or a signed-in `gh` (the attestation of the
+package) and stops when they fail; `--require-signature` makes it refuse
+to install without either ([deployment](deployment.md#installer)).
+
 Add `--signer-workflow Shavell/kubebench/.github/workflows/release.yml` to
 insist on the release workflow. The same attestations are attached to each
 release as `kubebench-<version>.intoto.jsonl` (one Sigstore bundle per

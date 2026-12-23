@@ -1,12 +1,14 @@
-// Self-tests of install.sh's version checks: node --test scripts/install.test.mjs
+// Self-tests of install.sh: node --test scripts/install.test.mjs
 //
-// Only the "versions" section of the installer is loaded (it touches
-// nothing on the host), with log, warn and die stubbed and the constants
-// it uses from the top of the installer set.
+// Only sections of the installer are loaded (they touch nothing on the
+// host), with log, warn and die stubbed and the constants they use from
+// the top of the installer set.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -92,4 +94,110 @@ test('upgrades, reinstalls and unknown versions go ahead', () => {
     const r = run(`check_downgrade '${installed}' '${target}'`)
     assert.equal(r.status, 0, `${installed} -> ${target}: ${r.stderr}`)
   }
+})
+
+// --- downloads from a release: signature and attestation checks ----------
+//
+// The "downloads and checksums", "signatures" and "locating the artifact"
+// sections run against a fake release directory: fetch copies files from
+// it, and cosign and gh are stubs that log their arguments and succeed or
+// fail on demand. `have` sees only the stubs a test installs.
+const online = ['downloads and checksums', 'signatures', 'locating the artifact']
+  .map((name) => installer.match(new RegExp(`^# --- ${name} -+\\n[\\s\\S]*?(?=^# --- )`, 'm'))?.[0])
+
+function release({ cosign, gh, ghAuth = true, bundle = true, args = '' } = {}) {
+  for (const s of online) assert.ok(s, 'install.sh has the download, signature and artifact sections')
+  const dir = mkdtempSync(join(tmpdir(), 'install-online-'))
+  const files = join(dir, 'release')
+  const stubs = join(dir, 'stubs')
+  mkdirSync(files)
+  mkdirSync(stubs)
+  const deb = 'kubebench_1.2.3_amd64.deb'
+  writeFileSync(join(files, deb), 'package')
+  const sum = createHash('sha256').update('package').digest('hex')
+  writeFileSync(join(files, 'checksums.txt'), `${sum}  ${deb}\n`)
+  if (bundle) writeFileSync(join(files, 'checksums.txt.sigstore.json'), '{}')
+  const tools = []
+  if (cosign !== undefined) {
+    tools.push('cosign')
+    writeFileSync(join(stubs, 'cosign'), `#!/bin/sh\necho "cosign $*" >>"${dir}/calls"\n${cosign ? 'exit 0' : 'echo "error: none of the expected identities matched" >&2; exit 1'}\n`)
+  }
+  if (gh !== undefined) {
+    tools.push('gh')
+    writeFileSync(join(stubs, 'gh'), `#!/bin/sh\necho "gh $*" >>"${dir}/calls"\nif [ "$1" = auth ]; then exit ${ghAuth ? 0 : 1}; fi\n${gh ? 'exit 0' : 'echo "verification failed" >&2; exit 1'}\n`)
+  }
+  for (const t of tools) chmodSync(join(stubs, t), 0o755)
+  const script = `set -Eeuo pipefail
+opt_version=v1.2.3 opt_offline="" opt_dry_run=false opt_require_signature=false
+arch=amd64 rpm_arch=x86_64 artifact="" artifact_method=""
+workdir="${dir}/work"; mkdir -p "$workdir"
+REPO=Shavell/kubebench RELEASES=https://github.com/Shavell/kubebench/releases
+${args}
+log() { printf 'log: %s\\n' "$*" >&2; }
+warn() { printf 'warning: %s\\n' "$*" >&2; }
+die() { printf 'error: %s\\n' "$*" >&2; exit 1; }
+have() { case "$1" in cosign|gh) [[ " ${tools.join(' ')} " == *" $1 "* ]] ;; *) command -v "$1" >/dev/null 2>&1 ;; esac; }
+${online.join('\n')}
+fetch() { cp "${files}/\${1##*/}" "$2" 2>/dev/null; }
+resolve_artifact deb
+echo "artifact=$(basename "$artifact")"
+`
+  const r = spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${process.env.PATH}` } })
+  const calls = existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8') : ''
+  return { ...r, calls }
+}
+
+test('cosign verifies the signature of checksums.txt before the download', () => {
+  const r = release({ cosign: true, gh: true })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /artifact=kubebench_1\.2\.3_amd64\.deb/)
+  assert.match(r.stderr, /verified the signature of checksums\.txt/)
+  assert.match(r.calls, /^cosign verify-blob --bundle \S+checksums\.txt\.sigstore\.json --certificate-identity-regexp \^https:\/\/github\\\.com\/Shavell\/kubebench\/\\\.github\/workflows\/release\\\.yml@ --certificate-oidc-issuer https:\/\/token\.actions\.githubusercontent\.com \S+checksums\.txt$/m)
+  assert.doesNotMatch(r.calls, /^gh /m)
+})
+
+test('a signature that does not verify stops the install', () => {
+  const r = release({ cosign: false, gh: true })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /signature of checksums\.txt for v1\.2\.3 does not verify/)
+  assert.doesNotMatch(r.stdout, /artifact=/)
+})
+
+test('a release without a signature stops the install when cosign is there', () => {
+  const r = release({ cosign: true, bundle: false })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /has no signature/)
+})
+
+test('without cosign, an authenticated gh checks the attestation of the package', () => {
+  let r = release({ gh: true })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.calls, /^gh attestation verify \S+kubebench_1\.2\.3_amd64\.deb --repo Shavell\/kubebench --signer-workflow Shavell\/kubebench\/\.github\/workflows\/release\.yml$/m)
+  assert.match(r.stderr, /verified the build provenance of kubebench_1\.2\.3_amd64\.deb/)
+  r = release({ gh: false })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /attestation of kubebench_1\.2\.3_amd64\.deb does not verify/)
+})
+
+test('without cosign or an authenticated gh, checksums alone go ahead with a warning', () => {
+  for (const opts of [{}, { gh: true, ghAuth: false }]) {
+    const r = release(opts)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stderr, /warning: .*only the SHA-256 checksums are verified/)
+    assert.doesNotMatch(r.calls, /attestation/)
+  }
+})
+
+test('--require-signature refuses to install without a way to verify', () => {
+  const r = release({ args: 'opt_require_signature=true' })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /--require-signature/)
+  assert.doesNotMatch(r.stdout, /artifact=/)
+})
+
+test('--require-signature is an option', () => {
+  const r = spawnSync('bash', [join(dirname(fileURLToPath(import.meta.url)), '..', 'install.sh'), '--help'], { encoding: 'utf8' })
+  assert.match(r.stdout, /--require-signature/)
+  assert.match(r.stdout, /releases\/latest\/download\/install\.sh/)
+  assert.doesNotMatch(r.stdout, /raw\.githubusercontent\.com/)
 })
