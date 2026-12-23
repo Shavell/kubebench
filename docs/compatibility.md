@@ -58,7 +58,8 @@ OIDC cannot do that. API tokens are not part of 1.0.
 | What | Class |
 |---|---|
 | `window.KubeBench` at `apiVersion` `1` with the members of [`src/core/plugin/sdk/kubebench.d.ts`](../src/core/plugin/sdk/kubebench.d.ts), including the React major version it shares through `React` and `jsxRuntime` | stable ([plugins.md](plugins.md#sdk-reference)) |
-| `plugin.json` fields (`id`, `name`, `version`, `description`, `category`, `entry`), the plugin folder layout and the loading rules | stable |
+| `apiVersion` itself: version `1` includes React 19; a new React major version or another breaking SDK change makes it `2`, in a major release only ([SDK versions](plugins.md#sdk-versions)) | stable |
+| `plugin.json` fields (`id`, `name`, `version`, `description`, `category`, `entry`), the reserved `sdk` field, the plugin folder layout and the loading rules | stable |
 | The backend plugin routes a plugin calls through `api.pluginApi(id)` | experimental, as above; `api.pluginApi` itself is stable |
 | Built-in UI plugins, their tab kinds and the frontend's own modules | not covered, except the tab kinds `plugins.md` names as stable |
 | Backend plugins (`internal/plugin`) | not covered: they are linked into the binary |

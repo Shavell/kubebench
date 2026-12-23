@@ -1121,8 +1121,9 @@ instead (`terminal/shell/scale.ts`); log views use
 ### 6.8 External (runtime) plugins
 
 - Layout on disk: `$KUBEBENCH_PLUGINS_DIR/<id>/plugin.json`
-  (`{"id","name","version","description","entry":"index.js"}`) + the IIFE
-  bundle.
+  (`{"id","name","version","description","entry":"index.js"}`; `sdk`, an
+  integer, is reserved for the SDK version the plugin is built for, not
+  read yet) + the IIFE bundle.
 - Boot: after `/api/info`, the app fetches `/api/plugins`, injects
   `<script src="/plugins/<id>/index.js">` for each enabled external plugin
   (5 s timeout each, failures reported in Extensions), then renders.
@@ -1130,7 +1131,9 @@ instead (`terminal/shell/scale.ts`); log views use
   `window.KubeBench` (`src/core/plugin/globalSdk.ts`) exposes
   `{ apiVersion: 1, version, React, jsxRuntime, registerPlugin, i18n: {t, registerTranslations, useTranslation}, api: {apiFetch, pluginApi, k8sGet}, data: {usePluginQuery, refreshData}, layout: {openTab}, permissions: {usePermissions}, ui: {Table, Badge, EmptyState, Toolbar, Dialog, ConfirmDialog, CodeEditor, notify} }`.
   `i18n.useTranslation(ns)` is a hook returning `t` bound to the namespace
-  that re-renders on language changes. Types for plugin authors:
+  that re-renders on language changes. `apiVersion` 1 includes React 19
+  and its JSX runtime; a React major version or another breaking SDK
+  change makes it 2 (docs/plugins.md, "SDK versions"). Types for plugin authors:
   `src/core/plugin/sdk/kubebench.d.ts`, type-checked against the
   implementation.
 - Example: `examples/plugins/hello-cluster` (Vite library build, IIFE,

@@ -12,6 +12,13 @@
  * A plugin is an IIFE bundle. It must not bundle React: map `react` and
  * `react/jsx-runtime` to `KubeBench.React` and `KubeBench.jsxRuntime`, so
  * the plugin renders with the app's React instance.
+ *
+ * API version 1 includes React 19 and its JSX runtime: a new React major
+ * version, or any other change that breaks plugins built for this file,
+ * makes it API version 2. Additions keep version 1. `plugin.json` reserves
+ * an optional integer `sdk` field for the version a plugin is built for
+ * (absent = 1); KubeBench does not read it yet (docs/plugins.md, "SDK
+ * versions").
  */
 import type * as ReactModule from 'react'
 import type * as JsxRuntimeModule from 'react/jsx-runtime'
