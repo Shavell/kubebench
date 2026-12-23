@@ -9,7 +9,7 @@
 //
 // Usage: node scripts/check-doc-links.mjs   (from anywhere in the repo)
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -23,8 +23,13 @@ const anchorCache = new Map();
 // GitHub's heading anchors: inline markup dropped, punctuation removed,
 // lowercase, spaces to hyphens, repeated headings numbered.
 function slug(heading) {
-  return heading
-    .replace(/<[^>]+>/g, '')
+  // Strip tags until none is left, so nested or split tags cannot survive.
+  let text = heading;
+  for (let before = ''; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^>]*>/g, '');
+  }
+  return text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M}\p{Pc} -]/gu, '')
@@ -69,8 +74,9 @@ for (const f of files) {
   const abs = join(root, f);
   let text;
   try {
-    if (statSync(abs).size > 2_000_000) continue;
-    text = readFileSync(abs, 'utf8');
+    const data = readFileSync(abs);
+    if (data.length > 2_000_000) continue;
+    text = data.toString('utf8');
   } catch {
     continue;
   }
