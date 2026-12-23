@@ -62,7 +62,8 @@
     "constraints_other": "{{count}} constraint",
     "scoped": "Seçilen nesneler",
     "everything": "Policy'nin eşleştiği her şey",
-    "clusterScope": "Cluster kapsamlı"
+    "clusterScope": "Cluster kapsamlı",
+    "constraintsUnknown": "Constraint sayısı bilinmiyor"
   },
   "results": {
     "pass": "Geçti",
@@ -83,7 +84,9 @@
     "bindings": "Binding'ler · {{count}}",
     "reports": "Policy raporları",
     "webhooks": "Webhook yapılandırmaları · {{count}}",
-    "noWebhooks": "Yapılandırılmış admission webhook'u yok."
+    "noWebhooks": "Yapılandırılmış admission webhook'u yok.",
+    "webhooksPartial": "Webhook yapılandırmaları",
+    "webhooksUnavailable": "Webhook yapılandırmalarının hepsi listelenemedi"
   },
   "webhooks": {
     "lists": {

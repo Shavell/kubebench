@@ -31,6 +31,7 @@ export interface AdmissionPolicy {
   targets: string[]
   bindings: number | null
   violations: number | null
+  /** A ConstraintTemplate's constraints; null for other policies, and for a template whose constraints could not be listed. */
   constraints: number | null
   age: string
 }
@@ -75,6 +76,10 @@ export interface AdmissionOverview {
   policies: AdmissionPolicy[]
   bindings: AdmissionBinding[]
   webhooks: AdmissionWebhook[]
+  /** Why a webhook configuration list failed; the webhooks of the other kind are still listed. */
+  webhooksError?: string
+  webhooksErrorReason?: string
+  webhooksErrorParams?: Record<string, unknown>
   reports: ReportSummary[]
 }
 

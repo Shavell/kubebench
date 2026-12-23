@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { reasonText } from '@/core/reasons'
 import { usePluginQuery } from '@/data/pluginData'
 import { formatBytes, formatNumber } from '@/i18n/format'
 import { chartColor } from '@/shared/charts/chartTheme'
@@ -74,66 +75,97 @@ export function OverviewPage() {
   }
 
   const { pvcs, pvs, capacity } = data
+  // A count whose list failed is unknown: never shown as 0.
+  const unknown = t('common.unknown')
+  const unknownHint = t('overview.unknownHint')
+  const { requestedBytes: requested, provisionedBytes: provisioned, availableBytes: available } = capacity
   return (
     <div className="page">
       <Toolbar title={t('overview.title')}>{actions}</Toolbar>
       <div className="page__scroll storage-overview">
+        {data.errors.map((e) => (
+          <Unavailable
+            key={e.section}
+            compact
+            reasonCode={e.errorReason}
+            reason={reasonText(e.errorReason, e.errorParams, e.error)}
+            title={t(`overview.sectionUnavailable.${e.section}`)}
+          />
+        ))}
         <div className="storage-tiles">
           <StatTile
             icon="save"
             label={t('overview.tiles.pvcs')}
-            value={formatNumber(pvcs.total)}
-            detail={t('overview.tiles.pvcsDetail', { bound: pvcs.bound, pending: pvcs.pending, lost: pvcs.lost })}
+            value={pvcs ? formatNumber(pvcs.total) : unknown}
+            detail={pvcs ? t('overview.tiles.pvcsDetail', { bound: pvcs.bound, pending: pvcs.pending, lost: pvcs.lost }) : unknownHint}
           />
           <StatTile
             icon="save-all"
             label={t('overview.tiles.pvs')}
-            value={formatNumber(pvs.total)}
-            detail={t('overview.tiles.pvsDetail', { available: pvs.available, bound: pvs.bound, released: pvs.released })}
+            value={pvs ? formatNumber(pvs.total) : unknown}
+            detail={pvs ? t('overview.tiles.pvsDetail', { available: pvs.available, bound: pvs.bound, released: pvs.released }) : unknownHint}
           />
           <StatTile
             icon="layers"
             label={t('overview.tiles.classes')}
-            value={formatNumber(data.classes.length)}
-            detail={data.defaultClass ? t('overview.tiles.defaultClass', { name: data.defaultClass }) : t('overview.tiles.noDefault')}
+            value={data.classes ? formatNumber(data.classes.length) : unknown}
+            detail={
+              !data.classes ? unknownHint : data.defaultClass ? t('overview.tiles.defaultClass', { name: data.defaultClass }) : t('overview.tiles.noDefault')
+            }
           />
           <StatTile
             icon="plug"
             label={t('overview.tiles.csiDrivers')}
-            value={formatNumber(data.csiDrivers)}
-            detail={data.snapshotsAvailable ? t('overview.tiles.snapshotsOn') : t('overview.tiles.snapshotsOff')}
+            value={data.csiDrivers === null ? unknown : formatNumber(data.csiDrivers)}
+            detail={
+              data.snapshotsAvailable === null
+                ? t('overview.tiles.snapshotsUnknown')
+                : data.snapshotsAvailable
+                  ? t('overview.tiles.snapshotsOn')
+                  : t('overview.tiles.snapshotsOff')
+            }
           />
         </div>
 
         <section>
           <h2 className="storage-section-title">{t('overview.capacity')}</h2>
-          <div className="storage-capacity">
-            <UsageBar
-              label={t('overview.bars.requested')}
-              value={gib(capacity.requestedBytes)}
-              total={gib(capacity.provisionedBytes)}
-              unit="GiB"
-              color={chartColor('blue')}
-            />
-            <UsageBar
-              label={t('overview.bars.available')}
-              value={gib(capacity.availableBytes)}
-              total={gib(capacity.provisionedBytes)}
-              unit="GiB"
-              color={chartColor('green')}
-            />
-          </div>
-          <div className="storage-muted">
-            {t('overview.capacityDetail', {
-              requested: formatBytes(capacity.requestedBytes),
-              provisioned: formatBytes(capacity.provisionedBytes),
-            })}
-          </div>
+          {requested !== null && provisioned !== null && available !== null ? (
+            <>
+              <div className="storage-capacity">
+                <UsageBar
+                  label={t('overview.bars.requested')}
+                  value={gib(requested)}
+                  total={gib(provisioned)}
+                  unit="GiB"
+                  color={chartColor('blue')}
+                />
+                <UsageBar
+                  label={t('overview.bars.available')}
+                  value={gib(available)}
+                  total={gib(provisioned)}
+                  unit="GiB"
+                  color={chartColor('green')}
+                />
+              </div>
+              <div className="storage-muted">
+                {t('overview.capacityDetail', { requested: formatBytes(requested), provisioned: formatBytes(provisioned) })}
+              </div>
+            </>
+          ) : (
+            <div className="storage-muted">
+              {t('overview.capacityDetail', {
+                requested: requested === null ? unknown : formatBytes(requested),
+                provisioned: provisioned === null ? unknown : formatBytes(provisioned),
+              })}
+            </div>
+          )}
         </section>
 
         <section>
           <h2 className="storage-section-title">{t('classes.title')}</h2>
-          {data.classes.length ? (
+          {data.classes === null ? (
+            <div className="storage-muted">{unknownHint}</div>
+          ) : data.classes.length ? (
             <ClassesTable classes={data.classes} defaultClass={data.defaultClass} />
           ) : (
             <EmptyState icon="layers" title={t('classes.empty')} hint={t('classes.emptyHint')} />

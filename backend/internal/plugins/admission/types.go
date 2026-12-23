@@ -27,7 +27,8 @@ const (
 // nothing) or Unknown; Message explains a state that is not Ready.
 // Actions are what a violation does (Deny, Warn, Audit; Enforce, Audit;
 // deny, dryrun, warn). Bindings, Violations and Constraints are null where
-// they do not apply.
+// they do not apply; a template's Constraints is also null when the
+// constraints of its kind could not be listed.
 type Policy struct {
 	Engine      string   `json:"engine"`
 	Group       string   `json:"group"`
@@ -85,13 +86,18 @@ type ReportSummary struct {
 	Skip      int64  `json:"skip"`
 }
 
-// Overview is GET /overview.
+// Overview is GET /overview. WebhooksError explains a webhook
+// configuration list that failed (the webhooks of the other kind are
+// still listed); WebhooksErrorReason and WebhooksErrorParams translate it.
 type Overview struct {
-	Engines  []Engine        `json:"engines"`
-	Policies []Policy        `json:"policies"`
-	Bindings []Binding       `json:"bindings"`
-	Webhooks []Webhook       `json:"webhooks"`
-	Reports  []ReportSummary `json:"reports"`
+	Engines             []Engine        `json:"engines"`
+	Policies            []Policy        `json:"policies"`
+	Bindings            []Binding       `json:"bindings"`
+	Webhooks            []Webhook       `json:"webhooks"`
+	WebhooksError       string          `json:"webhooksError,omitempty"`
+	WebhooksErrorReason string          `json:"webhooksErrorReason,omitempty"`
+	WebhooksErrorParams reason.Params   `json:"webhooksErrorParams,omitempty"`
+	Reports             []ReportSummary `json:"reports"`
 }
 
 // Violation is one object a policy reported as violating it.

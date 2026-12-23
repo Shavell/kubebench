@@ -87,7 +87,9 @@
     "title": "GatewayClass'lar",
     "loading": "GatewayClass'lar yükleniyor…",
     "unavailable": "GatewayClass'lar kullanılamıyor",
-    "empty": "GatewayClass yok"
+    "empty": "GatewayClass yok",
+    "gatewaysUnknown": "Bilinmiyor",
+    "gatewaysUnknownHint": "Gateway'ler listelenemedi, bu yüzden sayılmadı."
   },
   "gateways": {
     "title": "Gateway'ler",
@@ -95,7 +97,9 @@
     "unavailable": "Gateway'ler kullanılamıyor",
     "empty": "Bu namespace'te Gateway yok",
     "routes": "{{attached}} bağlı · {{total}} referans veren",
-    "routesHint": "Bağlı: controller'ın bildirdiği. Referans veren: parentRefs'inde bu Gateway'i adlandıran route'lar, kabul edilmiş olsun ya da olmasın."
+    "routesHint": "Bağlı: controller'ın bildirdiği. Referans veren: parentRefs'inde bu Gateway'i adlandıran route'lar, kabul edilmiş olsun ya da olmasın.",
+    "routesUnknown": "{{attached}} bağlı · referans veren bilinmiyor",
+    "routesUnknownHint": "Bağlı: controller'ın bildirdiği. Route'lar listelenemedi, bu yüzden parentRefs'inde bu Gateway'i adlandıran route'lar sayılmadı."
   },
   "gateway": {
     "title": "Gateway {{name}}",

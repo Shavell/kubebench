@@ -36,33 +36,34 @@ func TestOverview(t *testing.T) {
 	if got.DefaultClass != "fast" {
 		t.Errorf("default class = %q, want the newest default", got.DefaultClass)
 	}
-	if got.PVCs != (ClaimCounts{Total: 3, Bound: 1, Pending: 1, Lost: 1}) {
+	if got.PVCs == nil || *got.PVCs != (ClaimCounts{Total: 3, Bound: 1, Pending: 1, Lost: 1}) {
 		t.Errorf("claims = %+v", got.PVCs)
 	}
-	if got.PVs != (VolumeCounts{Total: 2, Available: 1, Bound: 1}) {
+	if got.PVs == nil || *got.PVs != (VolumeCounts{Total: 2, Available: 1, Bound: 1}) {
 		t.Errorf("volumes = %+v", got.PVs)
 	}
 	const gi = int64(1) << 30
-	if got.Capacity != (Capacity{RequestedBytes: 13 * gi, ProvisionedBytes: 15 * gi, AvailableBytes: 5 * gi}) {
+	if c := got.Capacity; c.RequestedBytes == nil || *c.RequestedBytes != 13*gi || c.ProvisionedBytes == nil || *c.ProvisionedBytes != 15*gi ||
+		c.AvailableBytes == nil || *c.AvailableBytes != 5*gi {
 		t.Errorf("capacity = %+v", got.Capacity)
 	}
-	if got.CSIDrivers != 1 || !got.SnapshotsAvailable {
-		t.Errorf("drivers = %d, snapshots = %v", got.CSIDrivers, got.SnapshotsAvailable)
+	if got.CSIDrivers == nil || *got.CSIDrivers != 1 || got.SnapshotsAvailable == nil || !*got.SnapshotsAvailable || len(got.Errors) != 0 {
+		t.Errorf("drivers = %v, snapshots = %v, errors = %v", got.CSIDrivers, got.SnapshotsAvailable, got.Errors)
 	}
 	byName := map[string]ClassSummary{}
 	for _, c := range got.Classes {
 		byName[c.Name] = c
 	}
 	std := byName["standard"]
-	if std.PVCs != 1 || std.PVs != 2 || std.RequestedBytes != 10*gi || !std.IsDefault || std.ReclaimPolicy != "Delete" || std.VolumeBindingMode != "Immediate" {
+	if *std.PVCs != 1 || *std.PVs != 2 || *std.RequestedBytes != 10*gi || !std.IsDefault || std.ReclaimPolicy != "Delete" || std.VolumeBindingMode != "Immediate" {
 		t.Errorf("standard = %+v", std)
 	}
-	if fast := byName["fast"]; !fast.AllowVolumeExpansion || fast.PVCs != 1 {
+	if fast := byName["fast"]; !fast.AllowVolumeExpansion || *fast.PVCs != 1 {
 		t.Errorf("fast = %+v", fast)
 	}
 
 	e = newEnv(t, envOptions{})
-	if got := decode[Overview](t, expect(t, e.do(http.MethodGet, "/overview", nil), http.StatusOK, "")); got.SnapshotsAvailable || got.Classes == nil {
+	if got := decode[Overview](t, expect(t, e.do(http.MethodGet, "/overview", nil), http.StatusOK, "")); got.SnapshotsAvailable == nil || *got.SnapshotsAvailable || got.Classes == nil || got.PVCs == nil || got.PVs == nil {
 		t.Errorf("empty overview = %+v", got)
 	}
 }

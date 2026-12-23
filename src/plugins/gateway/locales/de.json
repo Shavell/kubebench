@@ -87,7 +87,9 @@
     "title": "GatewayClasses",
     "loading": "GatewayClasses werden geladen…",
     "unavailable": "GatewayClasses sind nicht verfügbar",
-    "empty": "Keine GatewayClasses"
+    "empty": "Keine GatewayClasses",
+    "gatewaysUnknown": "Unbekannt",
+    "gatewaysUnknownHint": "Die Gateways konnten nicht aufgelistet werden und wurden daher nicht gezählt."
   },
   "gateways": {
     "title": "Gateways",
@@ -95,7 +97,9 @@
     "unavailable": "Gateways sind nicht verfügbar",
     "empty": "Keine Gateways in diesem Namespace",
     "routes": "{{attached}} angebunden · {{total}} verweisend",
-    "routesHint": "Angebunden: wie vom Controller gemeldet. Verweisend: Routes, deren parentRefs dieses Gateway nennen, ob angenommen oder nicht."
+    "routesHint": "Angebunden: wie vom Controller gemeldet. Verweisend: Routes, deren parentRefs dieses Gateway nennen, ob angenommen oder nicht.",
+    "routesUnknown": "{{attached}} angebunden · verweisend unbekannt",
+    "routesUnknownHint": "Angebunden: wie vom Controller gemeldet. Die Routes konnten nicht aufgelistet werden; Routes, deren parentRefs dieses Gateway nennen, wurden daher nicht gezählt."
   },
   "gateway": {
     "title": "Gateway {{name}}",

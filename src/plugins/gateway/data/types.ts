@@ -25,7 +25,8 @@ export interface GatewayClass {
   description: string
   accepted: ConditionStatus
   conditions: GatewayCondition[]
-  gateways: number
+  /** The Gateways of this class; null (unknown) when they could not be listed. */
+  gateways: number | null
   age: string
 }
 
@@ -55,8 +56,8 @@ export interface Gateway {
   conditions: GatewayCondition[]
   /** As reported by the controller (sum over the listeners). */
   attachedRoutes: number
-  /** Routes whose parentRefs name this Gateway, accepted or not. */
-  routes: number
+  /** Routes whose parentRefs name this Gateway, accepted or not; null (unknown) when they could not be listed. */
+  routes: number | null
   age: string
 }
 

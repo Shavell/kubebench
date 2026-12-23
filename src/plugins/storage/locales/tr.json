@@ -27,7 +27,8 @@
   "common": {
     "yes": "Evet",
     "no": "Hayır",
-    "cancel": "İptal"
+    "cancel": "İptal",
+    "unknown": "Bilinmiyor"
   },
   "actions": {
     "newPvc": "Yeni PVC",
@@ -88,14 +89,23 @@
       "noDefault": "Varsayılan sınıf yok",
       "csiDrivers": "CSI sürücüleri",
       "snapshotsOn": "VolumeSnapshot'lar kullanılabilir",
-      "snapshotsOff": "VolumeSnapshot'lar kurulu değil"
+      "snapshotsOff": "VolumeSnapshot'lar kurulu değil",
+      "snapshotsUnknown": "VolumeSnapshot'lar: bilinmiyor"
     },
     "capacity": "Kapasite",
     "bars": {
       "requested": "Claim'lerin istediği / sağlanan",
       "available": "Claim edilmemiş volume'lar / sağlanan"
     },
-    "capacityDetail": "Claim'ler {{requested}} istiyor; PersistentVolume'lar {{provisioned}} tutuyor."
+    "capacityDetail": "Claim'ler {{requested}} istiyor; PersistentVolume'lar {{provisioned}} tutuyor.",
+    "unknownHint": "Sayılmadı: liste okunamadı.",
+    "sectionUnavailable": {
+      "classes": "StorageClass'lar listelenemedi",
+      "pvcs": "PersistentVolumeClaim'ler listelenemedi",
+      "pvs": "PersistentVolume'lar listelenemedi",
+      "csiDrivers": "CSI sürücüleri listelenemedi",
+      "snapshots": "VolumeSnapshot desteği denetlenemedi"
+    }
   },
   "classes": {
     "title": "StorageClass'lar",

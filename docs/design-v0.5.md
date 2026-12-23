@@ -1597,7 +1597,9 @@ clusters) before it is sent; a plain or dry-run sync is sent at once.
 ### 7.6 Storage plugin (backend plugin `storage`, new) — PV/PVC creator
 
 Detect: always available. `GET /overview` (storage classes incl. default
-marker, counts, capacity), `GET /csidrivers`, `GET /snapshots?ns=` (when
+marker, counts, capacity; a list the credential cannot read leaves what
+depends on it `null`, never 0, and is named in `errors`; the overview fails
+only when every list failed or the request ended), `GET /csidrivers`, `GET /snapshots?ns=` (when
 snapshot CRDs exist), `POST /pvcs?dryRun=`, `POST /pvs?dryRun=`,
 `POST /storageclasses?dryRun=`, `PATCH /pvcs/{ns}/{name}/resize {size}`.
 Bodies are validated server-side (DNS-1123 names, quantities, access modes).
@@ -2830,7 +2832,9 @@ Unavailable otherwise (`gateway.not_installed`); the plugin is then hidden.
 - A Gateway's `attachedRoutes` is its controller's count; `routes` counts
   the routes of all namespaces that name it (routes may attach across
   namespaces). A credential that may not list routes cluster-wide gets the
-  Gateway's namespace (§7.16).
+  Gateway's namespace (§7.16). In `GET /gateways`, `routes` is `null`
+  (unknown) when the routes cannot be listed; a GatewayClass's `gateways`
+  is `null` when the Gateways cannot. Counts are never 0 for "unknown".
 - Service backends (`group ""`, kind `Service`) are checked against the
   Services of their namespaces (one list per namespace, at most 10, else
   one cluster-wide list); `exists` stays `null` when the list fails.
@@ -2869,8 +2873,13 @@ serves.
   `map`: `mutatingadmissionpolicies` at the version served, `kyverno`:
   `clusterpolicies`/`policies`, `gatekeeper`: `constrainttemplates`). An
   engine whose list fails reports the error (with its reason, e.g.
-  `kubernetes.forbidden_cluster`) and the others are still shown; only a
-  failing discovery or webhook list fails the overview.
+  `kubernetes.forbidden_cluster`) and the others are still shown. The
+  mutating and validating webhook configurations are listed separately:
+  one that fails is explained by `webhooksError` (`webhooksErrorReason`,
+  `webhooksErrorParams`) while the other is still listed. Only a failing
+  discovery, or a request that ended (timeout), fails the overview. A
+  ConstraintTemplate whose constraints could not be listed has
+  `constraints: null` (unknown), never 0.
 - Policy states: `Ready`, `NotReady` (Kyverno's `Ready` condition False, a
   template that failed to compile, a constraint not enforced by every
   Gatekeeper pod), `Unbound` (an admission policy without a binding: it
