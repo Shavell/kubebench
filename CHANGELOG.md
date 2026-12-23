@@ -25,8 +25,33 @@ those commits.
   cluster become pending and grant nothing until an admin binds them
   ("Bind" in Settings > Authentication).
 
+### Added
+
+- The Helm chart in `oci://ghcr.io/shavell/charts` is signed with cosign and
+  has a build provenance attestation, like the image (`docs/releasing.md`,
+  Verifying a release).
+- `install.sh` checks where a download comes from when the host has the
+  tools: the cosign signature of the release's `checksums.txt`, or else the
+  build provenance of the package with a signed-in `gh`; a check that fails
+  stops the install. `--require-signature` refuses to install without
+  either tool.
+
 ### Changed
 
+- The documented one-line install and the installer's upgrade command in
+  Updates download `install.sh` from the release
+  (`https://github.com/Shavell/kubebench/releases/latest/download/install.sh`
+  or `/releases/download/vX.Y.Z/install.sh`) instead of from `main`, so it
+  is the installer that was released with that version.
+- The container image is built with the Go release of `backend/go.mod`'s
+  toolchain line and with Node 24, the versions CI tests (Node 26 before);
+  other base images fail the build, and a release scans the image's binary
+  for known vulnerabilities before it is published.
+- Releases: the image tags (`X.Y.Z`, `X.Y`, `latest`) and the Helm chart are
+  published only when a release is published, after it was tested as a
+  draft, and the chart only once its image is tagged. `latest` and `X.Y` move
+  only to the highest release, so a later patch of an older line no longer
+  takes `latest` back.
 - API: Group mappings carry `clusterId` and `pending` and accept an optional
   `clusterId`; a cluster name in a request binds the cluster of that name at
   that moment. A mapping to a name without a cluster no longer starts
@@ -68,6 +93,9 @@ those commits.
   /api/clusters?name=` (use `DELETE /api/clusters/{id}`) and `POST
   /api/clusters/activate?name=` (use `?id=`). They are refused now; no
   response carries `Deprecation: true` any more.
+- Releases are built only from a release tag whose commit is on `main`, after
+  the CI and Trivy checks run again on that commit; the documented signature
+  checks accept only signatures made for a release tag.
 
 ## [0.13.0] - 2026-12-23
 

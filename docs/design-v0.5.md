@@ -3109,7 +3109,7 @@ impersonated.
 - **VM**: `.deb` (and `.rpm`) via nfpm/GoReleaser — binary `/usr/bin/kubebench`,
   systemd unit `kubebench.service`, config `/etc/kubebench/kubebench.env`,
   data `/var/lib/kubebench`, system user `kubebench`.
-- **Installer**: `install.sh` — `curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash`
+- **Installer**: `install.sh` — `curl -fsSL https://github.com/Shavell/kubebench/releases/latest/download/install.sh | sudo bash`
   (online: downloads the release for the detected arch, verifies
   SHA-256) or `sudo bash install.sh --offline ./kubebench-offline-<ver>.tar.gz`.
 - **Offline bundle** `kubebench-offline-<version>.tar.gz`: binaries,
@@ -3118,7 +3118,8 @@ impersonated.
 - **Container image** `ghcr.io/shavell/kubebench:<version>` (multi-arch).
 - **GitHub Actions**: `ci.yml`, `codeql.yml`, `trivy.yml`, `scorecard.yml`
   and `dependency-review.yml` run on pushes to `main`, pull requests and
-  weekly schedules; `release.yml` runs on pushed `v*` tags (or by hand),
+  weekly schedules; `release.yml` runs on pushed `v*` tags (a draft and an
+  untagged candidate image) and on published releases (image tags, chart),
   `docker-image.yml` builds without pushing for pull requests that touch
   the image, and `helm-chart.yml` stays manual. Releases carry SBOMs, a keyless cosign
   signature of `checksums.txt` and build provenance attestations

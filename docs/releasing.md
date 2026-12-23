@@ -87,46 +87,86 @@ sections become the GitHub release notes (`scripts/extract-changelog.sh`).
 
 ### 2. Release with GitHub Actions
 
-Push the tag of the merged release commit:
+The **Release** workflow runs in two stages, so that nothing users pull
+changes before you have tested the release:
 
-```bash
-git tag -a vX.Y.Z -m "KubeBench vX.Y.Z" && git push origin vX.Y.Z
-```
+| Stage | Starts on | Public afterwards |
+|---|---|---|
+| 1. draft | the pushed `v*` tag | only the tag. The draft release is visible to maintainers only; the candidate image is in the registry by digest, without any tag |
+| 2. promote | publishing the draft | the release and its assets, then the image tags (`X.Y.Z`, and `X.Y` / `latest` when it is the highest release), then the chart |
 
-The **Release** workflow starts on every pushed `v*` tag and then also
-pushes the image and the chart; a tag with a suffix (`v0.9.0-rc.1`) becomes
-a pre-release. To release without a tag push, or without pushing the image
-or the chart, run it by hand instead (Actions > Release > Run workflow) on
-`main` with:
+Steps, in this order:
+
+1. Push the tag of the merged release commit:
+
+   ```bash
+   git tag -a vX.Y.Z -m "KubeBench vX.Y.Z" && git push origin vX.Y.Z
+   ```
+
+2. Stage 1 runs by itself. It releases only a tag whose commit is on
+   `main` (`scripts/release-source.sh`): a run on a branch, or on a tag of
+   a commit that `main` does not contain, fails before anything is built.
+   It runs the required checks of `main` again on that commit (the
+   `ci.yml` jobs and Trivy's failing check, as reusable workflows),
+   because documentation-only commits do not run CI on `main`. Then it
+   checks versions and the CHANGELOG (`scripts/check-release.sh`), runs
+   `make test`, builds the frontend, runs GoReleaser (binaries, archives,
+   `.deb`/`.rpm`, an SPDX SBOM per archive and package, `checksums.txt`
+   and its keyless cosign signature, a **draft** release whose notes are
+   the CHANGELOG section), attaches the chart `.tgz`, the manifests and
+   `install.sh`, builds the image tarballs and the offline bundle, scans
+   the binaries inside the images with `govulncheck -mode=binary`, uploads
+   everything to the draft and records build provenance attestations for
+   all of it. It pushes the multi-arch **candidate image** by digest only
+   (no tag points at it), attests it, scans it the same way and writes its
+   digest into the draft's notes ("Container image: ...@sha256:..."). A
+   tag with a suffix (`v0.9.0-rc.1`) becomes a pre-release.
+3. Test the draft: download its binary (or a package) and try it on a
+   disposable cluster. Review the draft on GitHub: the notes must be the
+   CHANGELOG section plus the "Container image" line, and every artifact
+   of [What a release contains](#what-a-release-contains) must be there.
+4. Publish the draft. The repository uses GitHub's immutable releases:
+   from now on the release's tag and assets can no longer change or be
+   added to, so a missing or wrong asset needs a new patch release. Only
+   published releases are visible to `install.sh` ("latest") and to users.
+5. Publishing starts stage 2, `promote`. It refuses a release that is
+   still a draft, reads the digest from the notes, verifies the
+   candidate's attestation (this workflow, this tag, this commit), scans
+   its binaries again (advisories published since stage 1 count), signs
+   it with cosign and tags it `X.Y.Z` (`scripts/promote-image.sh`), then
+   `X.Y` when it is the highest stable release of its minor line and
+   `latest` when it is the highest stable release overall, so an older
+   patch never pulls them back; pre-releases get only `X.Y.Z`. Only when
+   the image is tagged does it download the chart from the release,
+   verify its attestation and push it to `oci://ghcr.io/shavell/charts`
+   (`scripts/publish-chart.sh`). Check the job summary for the tags and the
+   chart digest.
+
+Until stage 2 has finished, the published release's manifests and chart
+point at an image tag that does not exist yet, so publish when you can
+watch it finish (a few minutes).
+
+Re-running is safe at every point; each step checks what is already
+done. Use **Re-run failed jobs** on the failed run, or run the workflow by
+hand on the tag (Actions > Release > Run workflow, Use workflow from >
+Tags > `vX.Y.Z`, or `gh workflow run release.yml --ref vX.Y.Z -f
+stage=promote`):
 
 | Input | Meaning |
 |---|---|
-| `version` | `vX.Y.Z`; the tag is created on the selected commit when it does not exist yet, an existing tag is released as it is |
-| `prerelease` | mark the GitHub release as a pre-release (versions with `-rc.N` and the like are marked anyway) |
-| `push_image` | also push the multi-arch image `ghcr.io/shavell/kubebench:X.Y.Z` (+ `X.Y`, and `latest` for final releases) |
-| `push_chart` | also push the chart to `oci://ghcr.io/shavell/charts/kubebench` |
+| `stage` | `draft`: stage 1 (refused once the release is published); `promote`: stage 2 (refused while it is a draft) |
+| `prerelease` | stage 1: mark the GitHub release as a pre-release (versions with `-rc.N` and the like are marked anyway) |
 
-The workflow checks versions and the CHANGELOG (`scripts/check-release.sh`),
-runs `make test`, tags, builds the frontend, runs GoReleaser (binaries,
-archives, `.deb`/`.rpm`, an SPDX SBOM per archive and package,
-`checksums.txt` and its keyless cosign signature, a **draft** release whose
-notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
-and `install.sh`, builds the image tarballs and the offline bundle, uploads
-them to the draft and records build provenance attestations for all of
-them. With `push_image`, the pushed image is signed with cosign and gets
-an attestation in the registry too, and its digest is added to the job
-summary and the draft's notes ("Container image: ...@sha256:..."). With
-`push_chart`, a chart version that is already in the registry is never
-replaced: the job succeeds when the registry holds this very package (a
-re-run) and fails otherwise. Review the draft on GitHub (its notes
-must be the CHANGELOG section), then publish it: only published releases are visible to `install.sh` ("latest")
-and to users.
-
-The repository uses GitHub's immutable releases: once published, a
-release's tag and assets can no longer change or be added to. Check the
-draft carefully before publishing (every artifact of
-[What a release contains](#what-a-release-contains), the notes); a missing
-or wrong asset needs a new patch release.
+What a re-run does with what exists: the draft is replaced
+(GoReleaser), a rebuilt candidate replaces the "Container image" line, a
+signature that verifies is kept, the `X.Y.Z` tag is kept when it already
+names the candidate and is never moved when it names another image (the
+job fails), and a chart version that is already in the registry is never
+replaced: the job succeeds when the registry holds this very package and
+fails otherwise. Promotions run one at a time, so `X.Y` and `latest`
+follow the highest release even when two are published together. If you
+turn on tag immutability for the `ghcr.io/shavell/kubebench` package,
+leave `latest` and the `X.Y` tags out of it: they move with every release.
 
 Only this workflow writes to `ghcr.io/shavell/kubebench` and
 `oci://ghcr.io/shavell/charts`. The other manual workflows never push:
@@ -170,6 +210,9 @@ gh release upload v0.8.2 build/extra/kubebench-offline-0.8.2.tar.gz{,.sha256}
 ```
 
 Upload everything while the release is still a draft, then publish it.
+A workstation release pushes no image and no chart. Publishing it still
+starts the workflow's promote stage, which fails without a candidate image
+from stage 1; push the image and the chart by hand if you need them.
 
 ### Dry runs
 
@@ -191,8 +234,8 @@ packages, and `make offline-bundle` assembles a bundle from that output.
 | build provenance attestations of the binaries, archives, packages, SBOMs, chart, manifests, `install.sh`, offline bundle and image | release workflow (`actions/attest-build-provenance`) |
 | `kubebench-<v>.tgz` (Helm chart), `kubebench.yaml` (manifests), `install.sh` | release workflow, via `build/extra/` |
 | `kubebench-offline-<v>.tar.gz` + `.sha256` | `scripts/offline-bundle.sh` |
-| `ghcr.io/shavell/kubebench:<v>` (linux/amd64, linux/arm64, BuildKit SBOM and provenance, cosign signature, GitHub attestation) | release workflow (`push_image`) |
-| `oci://ghcr.io/shavell/charts/kubebench:<v>` | release workflow (`push_chart`) |
+| `ghcr.io/shavell/kubebench:<v>` (linux/amd64, linux/arm64, BuildKit SBOM and provenance, cosign signature, GitHub attestation) | release workflow: pushed by digest in stage 1, signed and tagged in stage 2 |
+| `oci://ghcr.io/shavell/charts/kubebench:<v>` (cosign signature, GitHub attestation) | release workflow, stage 2 (after the image) |
 
 Every artifact carries the GPL-3.0 text: the archives and the offline
 bundle as `LICENSE`, the packages as noted above, the image as `/LICENSE`
@@ -212,29 +255,41 @@ SBOMs):
 ```bash
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-The container image is signed with cosign:
+The container image is signed with cosign, and so is the Helm chart in
+the registry (from 0.14.0 on; check it before `helm install`, or let Flux
+or a policy engine check it):
 
 ```bash
 cosign verify ghcr.io/shavell/kubebench:0.8.2 \
-  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/shavell/charts/kubebench:0.14.0 \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 Build provenance attestations (SLSA provenance, signed through Sigstore)
 cover the binaries, archives, packages, SBOMs, chart, manifests,
-`install.sh`, the offline bundle and the image:
+`install.sh`, the offline bundle, the image and (from 0.14.0 on) the chart
+in the registry:
 
 ```bash
 gh attestation verify kubebench_0.8.2_linux_amd64.tar.gz --repo Shavell/kubebench
 gh attestation verify kubebench-offline-0.8.2.tar.gz --repo Shavell/kubebench
 gh attestation verify oci://ghcr.io/shavell/kubebench:0.8.2 --repo Shavell/kubebench
+gh attestation verify oci://ghcr.io/shavell/charts/kubebench:0.14.0 --repo Shavell/kubebench
 ```
+
+`install.sh` runs these checks itself when the host has `cosign` (the
+signature of `checksums.txt`) or a signed-in `gh` (the attestation of the
+package) and stops when they fail; `--require-signature` makes it refuse
+to install without either ([deployment](deployment.md#installer)).
 
 Add `--signer-workflow Shavell/kubebench/.github/workflows/release.yml` to
 insist on the release workflow. The same attestations are attached to each
@@ -246,8 +301,11 @@ gh attestation verify kubebench_0.8.2_linux_amd64.tar.gz --repo Shavell/kubebenc
   --bundle kubebench-0.8.2.intoto.jsonl
 ```
 
-0.8.1 is the first release with signatures, SBOMs and attestations; the
-releases before it were withdrawn.
+Releases are made only from tags, so the identity names the tag
+(`release.yml@refs/tags/vX.Y.Z`). 0.8.1 is the first release with
+signatures, SBOMs and attestations, and the only one made from `main`:
+verify it with `@refs/heads/main$` in the identity instead. The releases
+before it were withdrawn.
 
 ## Continuous integration
 
@@ -258,9 +316,9 @@ pull request; scheduled runs are weekly, on Mondays.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
+| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only); called by Release on the release commit (all but `fuzz`) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check, base image toolchains), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
 | `codeql.yml` (CodeQL) | push to `main`, pull requests, weekly | `security-extended` queries for Go and TypeScript |
-| `trivy.yml` (Trivy) | push to `main`, pull requests: job `trivy (repo)`; weekly: job `trivy (image)` | repo: misconfigurations of the Dockerfile, the chart and `deploy/`, and vulnerabilities in `backend/go.mod` and `package-lock.json` (CRITICAL and HIGH reported, only CRITICAL misconfigurations fail); image: the image of the latest published release |
+| `trivy.yml` (Trivy) | push to `main`, pull requests: job `trivy (repo)`; weekly: job `trivy (image)`; called by Release: job `trivy (release)` (the failing check of `trivy (repo)`, nothing uploaded) | repo: misconfigurations of the Dockerfile, the chart and `deploy/`, and vulnerabilities in `backend/go.mod` and `package-lock.json` (CRITICAL and HIGH reported, only CRITICAL misconfigurations fail); image: the image of the latest published release |
 | `dependency-review.yml` | pull requests | fails when a pull request adds a runtime dependency with a high or critical advisory |
 | `scorecard.yml` (Scorecard) | push to `main`, weekly, branch protection changes | [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Shavell/kubebench), published for the README badge |
 
@@ -274,7 +332,9 @@ Scorecard's process alerts (CII Best Practices, Code-Review,
 Branch-Protection) stay open as reminders. The `main` ruleset blocks
 merging while a CodeQL alert of high severity or worse is open.
 
-Only **Release** publishes, on a pushed `v*` tag or by hand. **Helm
+Only **Release** publishes: the draft and the candidate image on a pushed
+`v*` tag, the image tags and the chart when the draft is published (or by
+hand on the tag). **Helm
 chart** runs by hand and only lints and packages. **Container image**
 builds a `linux/amd64` image for pull requests that touch the image and
 smoke-tests it (`--version`, `/healthz`); by hand it builds any ref. Neither
@@ -298,9 +358,12 @@ Two repository rulesets protect what a release is built from:
   may bypass: with a single maintainer, who cannot approve their own pull
   request, that is how pull requests are merged (`gh pr merge --admin`, or
   "Merge without waiting for requirements").
-- **`release-tags`** (`v*`): a release tag cannot be deleted or moved to
-  another commit, so a published version always points at the source it
-  was built from.
+- **`release-tags`** (`v*`): only maintainers (repository
+  administrators) can create a release tag (restricted creations, with
+  the administrators as the only bypass), and a release tag cannot be
+  deleted or moved to another commit, so a published version always
+  points at the source it was built from. The release workflow never
+  creates tags.
 
 Accepted Trivy findings go into `.trivyignore`, each with its reason (there
 are none). Known MEDIUM findings, below the reported severities:
@@ -310,9 +373,25 @@ workbench needs; `read-only` and `custom` exist, see
 trusted registries).
 
 CI, CodeQL and the release build with the Go toolchain of the `toolchain`
-line in `backend/go.mod` (`actions/setup-go` reads it), kept equal to the
-Dockerfile's `golang` image. govulncheck reports the standard library
-advisories of that toolchain: bump the line and the image when it fails.
+line in `backend/go.mod` (`actions/setup-go` reads it;
+`scripts/go-toolchain.sh` prints it), and the image is built with the same
+one: the Dockerfile's `golang` image is pinned to that patch release
+(`golang:X.Y.Z-alpine@sha256:...`) and its `node` image to the Node major
+version of the workflows' `NODE_VERSION`. CI (`packaging`), the Container
+image workflow, the release and `make image` pass both as build arguments
+(`GO_VERSION`, `NODE_MAJOR`), and the Dockerfile fails when its base images
+do not match them. govulncheck reports the standard library advisories of
+that toolchain, and the release scans the binaries inside the built image
+too (`govulncheck -mode=binary`). Toolchain updates move together, in one
+pull request:
+
+- **Go**: the `toolchain` line in `backend/go.mod`, the `golang` image tag
+  and digest, and the Dockerfile's `GO_VERSION` default. Dependabot's
+  `golang` image pull requests fail CI until the maintainer adds the other
+  two to them; Dependabot's Go module updates never touch the toolchain.
+- **Node**: `NODE_VERSION` in `ci.yml` and `release.yml`, the `node` image
+  tag and digest, and the Dockerfile's `NODE_MAJOR` default. Dependabot
+  does not propose new Node major versions.
 
 Actions are pinned by full commit SHA with the version as a comment
 (`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both.

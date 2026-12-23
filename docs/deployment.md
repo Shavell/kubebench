@@ -179,16 +179,27 @@ allows egress to the `thanos-querier` pods on port 9091
 ### Installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash
-curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash -s -- --version v0.8.2
+curl -fsSL https://github.com/Shavell/kubebench/releases/latest/download/install.sh | sudo bash
+curl -fsSL https://github.com/Shavell/kubebench/releases/download/v0.8.2/install.sh | sudo bash -s -- --version v0.8.2
 ```
 
-The installer picks the `.deb` (dpkg), `.rpm` (rpm) or the tarball for the
+The installer is a release asset, so it is the one that was released and
+tested with that version (the copy on `main` may be newer than any
+release). It picks the `.deb` (dpkg), `.rpm` (rpm) or the tarball for the
 host's architecture (amd64, arm64), verifies it against the release's
 `checksums.txt`, installs it, writes `/etc/kubebench/kubebench.env` and
 starts `kubebench.service`. On a fresh install it generates a 20-character
 admin password and prints it once. Running it again upgrades in place and
 keeps the configuration and the data.
+
+It also checks that the download comes from the release workflow when the
+host has the tools: with `cosign`, the keyless signature of
+`checksums.txt` (before downloading anything else); otherwise with `gh`
+signed in (`gh auth login`), the build provenance attestation of the
+package. A signature or attestation that does not verify stops the
+install. Without either tool it warns and relies on the checksums only;
+`--require-signature` turns that into an error. `--offline` installs check
+the checksums only.
 
 | Option | Effect |
 |---|---|
@@ -201,6 +212,7 @@ keeps the configuration and the data.
 | `--data-dir DIR` | data directory other than `/var/lib/kubebench` (writes a systemd drop-in) |
 | `--no-start` | install and configure without starting |
 | `--force` | install a release older than the installed one ([rolling back](#rolling-back)); refused otherwise |
+| `--require-signature` | refuse a download that cannot be checked with `cosign` or a signed-in `gh` (see above) |
 | `--uninstall [--purge] [--yes]` | remove; `--purge` also deletes configuration, data and the user |
 | `--dry-run` | print the steps without changing anything |
 

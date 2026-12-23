@@ -88,24 +88,28 @@ The full threat model and a hardening checklist for operators are in
   updates (npm, Go modules, GitHub Actions pinned by commit SHA, Docker base
   images). `main` is protected and needs the CI checks to pass.
 - **Signed releases** (from 0.8.1 on): SPDX SBOMs for every archive and
-  package, a keyless cosign signature of `checksums.txt`, a cosign
-  signature of the container image, and GitHub build provenance
-  attestations for the binaries, packages, chart, manifests, installer,
-  offline bundle and image. Verify a download before you install it:
+  package, a keyless cosign signature of `checksums.txt`, cosign
+  signatures of the container image and (from 0.14.0) of the Helm chart in
+  the registry, and GitHub build provenance attestations for the binaries,
+  packages, chart, manifests, installer, offline bundle, image and
+  registry chart. `install.sh` checks the signature or the attestation of
+  its download when `cosign` or a signed-in `gh` is installed. Verify a
+  download before you install it:
 
   ```bash
   cosign verify-blob --bundle checksums.txt.sigstore.json \
-    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     checksums.txt
   sha256sum --check --ignore-missing checksums.txt
 
   cosign verify ghcr.io/shavell/kubebench:<version> \
-    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   gh attestation verify kubebench_<version>_linux_amd64.tar.gz --repo Shavell/kubebench
   gh attestation verify oci://ghcr.io/shavell/kubebench:<version> --repo Shavell/kubebench
+  gh attestation verify oci://ghcr.io/shavell/charts/kubebench:<version> --repo Shavell/kubebench
   ```
 
   [docs/releasing.md](docs/releasing.md#verifying-a-release) has the details.

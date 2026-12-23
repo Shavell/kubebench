@@ -27,7 +27,7 @@ export const UPGRADE_METHODS: UpgradeMethod[] = [
   {
     id: 'installer',
     commands: (v) => [
-      `curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash -s -- --version v${v}`,
+      `curl -fsSL https://github.com/Shavell/kubebench/releases/download/v${v}/install.sh | sudo bash -s -- --version v${v}`,
     ],
   },
   {

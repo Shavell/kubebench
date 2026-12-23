@@ -160,7 +160,7 @@ view. Chart values: [charts/kubebench/README.md](charts/kubebench/README.md).
 
 ```bash
 # installer: picks .deb, .rpm or the tarball, verifies checksums, starts the service
-curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash
+curl -fsSL https://github.com/Shavell/kubebench/releases/latest/download/install.sh | sudo bash
 
 # or the packages
 sudo apt install ./kubebench_0.8.2_amd64.deb

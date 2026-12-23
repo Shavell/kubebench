@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # KubeBench installer for Linux servers and VMs.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash
-#   curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash -s -- --version v0.8.2
+#   curl -fsSL https://github.com/Shavell/kubebench/releases/latest/download/install.sh | sudo bash
+#   curl -fsSL https://github.com/Shavell/kubebench/releases/download/v0.8.2/install.sh | sudo bash -s -- --version v0.8.2
 #   sudo bash install.sh --offline ./kubebench-offline-0.8.2.tar.gz
 #
 # Installs the .deb or .rpm package (the tarball where neither fits) from a
-# GitHub release or from local files, verifies SHA-256 checksums, writes
+# GitHub release or from local files, verifies SHA-256 checksums (and, for
+# a download, the release's signature with cosign or its build provenance
+# with gh, when either is installed), writes
 # /etc/kubebench/kubebench.env and starts kubebench.service. Running it again
 # upgrades in place and keeps the configuration and the data. See --help.
 set -Eeuo pipefail
@@ -39,6 +41,7 @@ opt_purge=false
 opt_dry_run=false
 opt_yes=false
 opt_force=false
+opt_require_signature=false
 
 arch=""               # amd64 | arm64
 rpm_arch=""           # x86_64 | aarch64
@@ -75,12 +78,16 @@ Usage: install.sh [options]
   --force                    install a release older than the installed one;
                              restore the database backup taken before the
                              upgrade first (docs/deployment.md, Rolling back)
+  --require-signature        refuse a download whose release signature (cosign)
+                             or build provenance (an authenticated gh) cannot
+                             be checked; without it, a host with neither tool
+                             gets a warning and the SHA-256 checks only
   --dry-run                  print what would happen; change nothing
   -y, --yes                  do not ask for confirmation
   -h, --help                 show this help
 
 Examples:
-  curl -fsSL https://raw.githubusercontent.com/Shavell/kubebench/main/install.sh | sudo bash
+  curl -fsSL https://github.com/Shavell/kubebench/releases/latest/download/install.sh | sudo bash
   curl -fsSL .../install.sh | sudo bash -s -- --version v0.8.2 --port 8080
   sudo bash install.sh --offline ./kubebench-offline-0.8.2.tar.gz
   sudo bash install.sh --uninstall --purge --yes
@@ -140,6 +147,7 @@ parse_args() {
       --uninstall) opt_uninstall=true ;;
       --purge) opt_purge=true ;;
       --force) opt_force=true ;;
+      --require-signature) opt_require_signature=true ;;
       --dry-run) opt_dry_run=true ;;
       -y | --yes) opt_yes=true ;;
       -h | --help)
@@ -390,6 +398,54 @@ verify() { # file sums
   log "verified SHA-256 of $name"
 }
 
+# --- signatures --------------------------------------------------------------
+
+# The release workflow signs checksums.txt keylessly (cosign, Sigstore) and
+# attests every archive and package (GitHub build provenance); either proves
+# that a download comes from this repository's release workflow.
+readonly SIGNER_IDENTITY_REGEXP='^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@'
+readonly SIGNER_ISSUER=https://token.actions.githubusercontent.com
+
+# signature_tool prints how to check a download: cosign, gh (installed and
+# signed in) or none.
+signature_tool() {
+  if have cosign; then
+    echo cosign
+  elif have gh && gh auth status >/dev/null 2>&1; then
+    echo gh
+  else
+    echo none
+  fi
+}
+
+# verify_checksums_signature TAG SUMS checks the cosign signature of SUMS,
+# the checksums.txt of release TAG.
+verify_checksums_signature() {
+  local tag="$1" sums="$2" bundle="$2.sigstore.json"
+  fetch "${RELEASES}/download/${tag}/checksums.txt.sigstore.json" "$bundle" ||
+    die "release $tag has no signature for checksums.txt (checksums.txt.sigstore.json); not installing"
+  if ! cosign verify-blob --bundle "$bundle" \
+    --certificate-identity-regexp "$SIGNER_IDENTITY_REGEXP" \
+    --certificate-oidc-issuer "$SIGNER_ISSUER" "$sums" >"$workdir/cosign.log" 2>&1; then
+    cat "$workdir/cosign.log" >&2
+    die "the signature of checksums.txt for $tag does not verify; not installing"
+  fi
+  log "verified the signature of checksums.txt (cosign)"
+}
+
+# verify_attestation FILE checks the build provenance of a downloaded
+# archive or package.
+verify_attestation() {
+  local name
+  name="$(basename "$1")"
+  if ! gh attestation verify "$1" --repo "$REPO" \
+    --signer-workflow "$REPO/.github/workflows/release.yml" >"$workdir/gh.log" 2>&1; then
+    cat "$workdir/gh.log" >&2
+    die "the attestation of $name does not verify; not installing"
+  fi
+  log "verified the build provenance of $name (gh)"
+}
+
 # --- locating the artifact ---------------------------------------------------
 
 # resolve_artifact METHOD sets artifact and artifact_method, downloading and
@@ -403,7 +459,7 @@ resolve_artifact() {
 }
 
 resolve_online() {
-  local method="$1" tag name
+  local method="$1" tag name tool
   if [[ "$opt_version" == latest ]]; then
     tag="$(resolve_latest)"
     log "latest release is $tag"
@@ -413,6 +469,16 @@ resolve_online() {
   log "downloading the checksums of KubeBench $tag"
   fetch "${RELEASES}/download/${tag}/checksums.txt" "$workdir/checksums.txt" ||
     die "release $tag not found (${RELEASES}/tag/${tag})"
+  tool="$(signature_tool)"
+  case "$tool" in
+    cosign) verify_checksums_signature "$tag" "$workdir/checksums.txt" ;;
+    gh) ;; # checks the package once it is downloaded
+    *)
+      $opt_require_signature &&
+        die "--require-signature: install cosign, or gh signed in (gh auth login), to check the release"
+      warn "neither cosign nor a signed-in gh is installed: only the SHA-256 checksums are verified, not the release's signature (--require-signature makes this an error)"
+      ;;
+  esac
   name="$(artifact_name "$workdir/checksums.txt" "$method")"
   [[ -n "$name" ]] || die "release $tag has no $method artifact for linux/$arch"
   artifact="$workdir/$name"
@@ -424,6 +490,7 @@ resolve_online() {
   log "downloading $name"
   fetch "${RELEASES}/download/${tag}/${name}" "$artifact"
   verify "$artifact" "$workdir/checksums.txt"
+  if [[ "$tool" == gh ]]; then verify_attestation "$artifact"; fi
 }
 
 resolve_offline() {

@@ -4,7 +4,8 @@ name: CI
 # touch documentation. The job names are the required status checks of main:
 # rename them only together with the branch protection rule. Once a week the
 # vulnerability scan runs on its own, because new advisories appear without
-# any change here.
+# any change here. The release workflow calls it on the commit it releases
+# (input `ref`), so no release skips these checks.
 on:
   push:
     branches: [main]
@@ -17,12 +18,20 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check (the release workflow's tag commit)
+        type: string
+        required: true
 
 permissions:
   contents: read
 
+# A called workflow sees the caller's github context: the literal prefix
+# keeps this group apart from the other workflows the release calls.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -40,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -64,7 +74,7 @@ jobs:
       - name: End-to-end self-tests
         run: node --test e2e/safety.test.mjs
       - name: Release script and installer self-tests
-        run: node --test scripts/check-release.test.mjs scripts/install.test.mjs
+        run: node --test scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
 
   backend:
     name: backend
@@ -77,6 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -116,6 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -142,6 +154,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -174,6 +187,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Check .goreleaser.yaml
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -182,6 +196,15 @@ jobs:
           args: check
       - name: Lint the Dockerfile
         run: docker buildx build --check .
+      # The base images must carry backend/go.mod's Go toolchain and the
+      # Node major version tested above; the Dockerfile's base stages check.
+      - name: Check the Dockerfile's toolchains
+        run: |
+          go_version="$(scripts/go-toolchain.sh)"
+          for target in node go; do
+            docker buildx build --target "$target" \
+              --build-arg GO_VERSION="$go_version" --build-arg NODE_MAJOR="$NODE_VERSION" .
+          done
 
   scripts:
     name: scripts
@@ -191,6 +214,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: shellcheck
         run: |
@@ -205,7 +229,7 @@ jobs:
   # testdata/fuzz/<FuzzName>/ to keep it as a regression seed.
   fuzz:
     name: fuzz
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.ref && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -214,6 +238,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -246,6 +271,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

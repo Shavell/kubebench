@@ -83,7 +83,7 @@ test: node_modules/.package-lock.json ## Run Go tests, the frontend checks (tsc,
 	npm run lint
 	npm run i18n:check
 	npm test
-	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs
+	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
 	go -C backend test ./...
 
 e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)
@@ -107,7 +107,8 @@ manifests: ## Render deploy/{kubernetes,openshift}/kubebench.yaml from the chart
 
 image: ## Build the container image for the local platform, tagged IMAGE:VERSION
 	docker build --build-arg VERSION='$(VERSION)' --build-arg COMMIT='$(COMMIT)' \
-	  --build-arg DATE='$(DATE)' -t '$(IMAGE):$(VERSION)' .
+	  --build-arg DATE='$(DATE)' --build-arg GO_VERSION="$$(scripts/go-toolchain.sh)" \
+	  -t '$(IMAGE):$(VERSION)' .
 
 snapshot: ## Build every archive and package with GoReleaser into build/release/ (no publish)
 	goreleaser release --snapshot --clean --skip=sign,sbom

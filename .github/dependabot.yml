@@ -51,7 +51,12 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Base images of the Dockerfile (node, golang, distroless).
+  # Base images of the Dockerfile (node, golang, distroless). The golang
+  # image must carry backend/go.mod's toolchain and node the NODE_VERSION of
+  # the workflows (the Dockerfile checks both): a golang version bump fails
+  # CI until the same pull request moves go.mod's toolchain line and the
+  # Dockerfile's GO_VERSION default too (docs/releasing.md). Node's major
+  # version moves by hand, with NODE_VERSION.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -61,3 +66,6 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: chore(deps)
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
