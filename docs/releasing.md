@@ -102,7 +102,14 @@ Steps, in this order:
    a commit that `main` does not contain, fails before anything is built.
    It runs the required checks of `main` again on that commit (the
    `ci.yml` jobs and Trivy's failing check, as reusable workflows),
-   because documentation-only commits do not run CI on `main`. Then it
+   because documentation-only commits do not run CI on `main`, and the
+   two suites that need real clusters and are not pull-request checks:
+   the end-to-end suite on two k3d clusters with the identity-provider
+   scenarios (`e2e.yml`, as `make e2e-k3d` with `E2E_IDP=1` locally) and
+   the upgrade from the newest stable release before the tag, Helm chart
+   and binary (`upgrade.yml`, `scripts/test-upgrade.sh`). Nothing is built
+   until all four have passed (re-run a job that failed because of the
+   runner, not the code; the end-to-end job keeps its report). Then it
    checks versions and the CHANGELOG (`scripts/check-release.sh`), runs
    `make test`, builds the frontend, runs GoReleaser (binaries, archives,
    `.deb`/`.rpm`, an SPDX SBOM per archive and package, `checksums.txt`
