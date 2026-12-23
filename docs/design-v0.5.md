@@ -1805,7 +1805,13 @@ start lazily and stop when unused. Frontend: scoped invalidation
   only carries the changes in namespaces its user may list.
 - **Frontend**: queries declare `scope: {topics, namespace?}`
   (`useQuery`/`useProviderQuery`/`usePluginQuery`, SDK
-  `data.usePluginQuery`). `refreshData()` re-runs every query (mutations);
+  `data.usePluginQuery`). A failed refresh normally replaces the data with
+  the error; the resource and event lists pass `keepOnTransientError`
+  (`useQuery`/`useProviderQuery` option), so a network failure, timeout or
+  5xx keeps the rows, marked `stale` with the error and `lastSuccessAt`,
+  under a "could not refresh" notice with Retry (bulk Pod delete is off
+  meanwhile); new inputs and other failures (401, 403, 404, a cluster
+  change) still drop them. `refreshData()` re-runs every query (mutations);
   `refreshTopics(changes)` only the queries of a changed topic in that
   namespace (the TS signature keeps `refreshData()` argument-free because
   it is used as an event handler). Refreshes are paced

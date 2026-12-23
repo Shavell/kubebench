@@ -153,3 +153,88 @@ describe('live refreshes of useQuery', () => {
     unmount()
   })
 })
+
+describe('useQuery keepOnTransientError', () => {
+  function renderKeeping<T>(run: () => Promise<T>, deps: unknown[] = ['a']) {
+    return renderHook(({ deps }) => useQuery(run, deps, undefined, { keepOnTransientError: true }), { initialProps: { deps } })
+  }
+
+  it.each([
+    ['a network failure', new ApiError(0, 'network', 'Failed to fetch')],
+    ['a server error', new ApiError(503, 'unavailable', 'the cluster connection is being rebuilt')],
+    ['a gateway timeout', new ApiError(504, 'http_error', '504 Gateway Timeout')],
+    ['a timeout', new DOMException('signal timed out', 'TimeoutError')],
+  ])('keeps the loaded data after %s and marks it stale', async (_, err) => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    const q = answers<string>()
+    const { result } = renderKeeping(q.run)
+    await act(async () => q.last().resolve('rows'))
+    expect(result.current).toMatchObject({ data: 'rows', stale: false, lastSuccessAt: 1_000_000 })
+    vi.setSystemTime(1_030_000)
+    act(() => refreshData())
+    await act(async () => q.last().reject(err))
+    expect(result.current).toMatchObject({ data: 'rows', loading: false, stale: true, lastSuccessAt: 1_000_000 })
+    expect(result.current.error).toBeTruthy()
+    // It stays stale while it tries again, and is fresh after a success.
+    act(() => refreshData())
+    expect(result.current).toMatchObject({ data: 'rows', loading: true, stale: true })
+    expect(result.current.error).toBeTruthy()
+    await act(async () => q.last().resolve('new rows'))
+    expect(result.current).toMatchObject({ data: 'new rows', stale: false, error: null, lastSuccessAt: 1_030_000 })
+  })
+
+  it.each([
+    ['401', new ApiError(401, 'session_expired', 'signed out')],
+    ['403', new ApiError(403, 'forbidden', 'denied', { reason: 'kubernetes.forbidden_namespace' })],
+    ['404', new ApiError(404, 'not_found', 'gone')],
+    ['a cluster change', new ApiError(409, 'conflict', 'changed', { reason: 'cluster.changed', params: { cluster: 'b' } })],
+    ['a plain error', new Error('boom')],
+  ])('drops the data after %s', async (_, err) => {
+    const q = answers<string>()
+    const { result } = renderKeeping(q.run)
+    await act(async () => q.last().resolve('rows'))
+    act(() => refreshData())
+    await act(async () => q.last().reject(err))
+    expect(result.current).toMatchObject({ data: null, stale: false })
+    expect(result.current.error).toBeTruthy()
+  })
+
+  it('drops the data of the previous inputs, even when stale', async () => {
+    const q = answers<string>()
+    const { result, rerender } = renderKeeping(q.run)
+    await act(async () => q.last().resolve('for a'))
+    act(() => refreshData())
+    await act(async () => q.last().reject(new ApiError(0, 'network', 'offline')))
+    rerender({ deps: ['b'] })
+    expect(result.current).toMatchObject({ data: null, loading: true, stale: false, error: null })
+    await act(async () => q.last().reject(new ApiError(0, 'network', 'offline')))
+    expect(result.current).toMatchObject({ data: null, stale: false })
+  })
+
+  it('keeps nothing when nothing was loaded yet', async () => {
+    const q = answers<string>()
+    const { result } = renderKeeping(q.run)
+    await act(async () => q.last().reject(new ApiError(0, 'network', 'offline')))
+    expect(result.current).toMatchObject({ data: null, stale: false, lastSuccessAt: null })
+    expect(result.current.error).toBeTruthy()
+  })
+
+  it('lets no late answer of earlier inputs replace the state', async () => {
+    const q = answers<string>()
+    const { result, rerender } = renderKeeping(q.run)
+    const old = q.last()
+    rerender({ deps: ['b'] })
+    await act(async () => q.last().resolve('for b'))
+    await act(async () => old.reject(new ApiError(503, 'unavailable', 'late')))
+    expect(result.current).toMatchObject({ data: 'for b', stale: false, error: null })
+  })
+
+  it('drops the data on a failure without the option', async () => {
+    const q = answers<string>()
+    const { result } = renderQuery(q.run, { deps: [] })
+    await act(async () => q.last().resolve('rows'))
+    act(() => refreshData())
+    await act(async () => q.last().reject(new ApiError(503, 'unavailable', 'down')))
+    expect(result.current).toMatchObject({ data: null, stale: false })
+  })
+})

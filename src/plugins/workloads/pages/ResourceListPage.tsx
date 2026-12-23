@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNamespaceNames } from '@/core/namespaceNames'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { useContextStore } from '@/core/store/contextStore'
-import { useProviderQuery, useProviders } from '@/data/DataContext'
+import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
 import type { TabDescriptor } from '@/core/plugin/types'
 import type { Deployment, K8sNode, ListResult, Namespace, Pod, Service } from '@/data/types'
 import { formatNumber } from '@/i18n/format'
@@ -10,6 +10,7 @@ import { Badge } from '@/shared/Badge'
 import { ListFilterBar } from '@/shared/ListFilterBar'
 import { useListLimit } from '@/shared/listLimit'
 import { ListTruncatedNotice } from '@/shared/ListTruncatedNotice'
+import { StaleDataNotice } from '@/shared/StaleDataNotice'
 import { Table } from '@/shared/Table'
 import { Toolbar } from '@/shared/Toolbar'
 import { EmptyState } from '@/shared/EmptyState'
@@ -163,6 +164,7 @@ export function ResourceListPage({ tab }: { tab: TabDescriptor }) {
     [resource, nsFilter, limit],
     // The resources of this page ('Pods', …) are their watch topics in lower case.
     { topics: [resource.toLowerCase()], namespace: nsFilter },
+    { keepOnTransientError: true },
   )
 
   if (query.loading && !query.data) {
@@ -212,12 +214,14 @@ export function ResourceListPage({ tab }: { tab: TabDescriptor }) {
 
   const body = () => {
     // A failed request must not pass for an empty list (live mode never shows stand-in data).
-    if (query.error) {
+    // Rows read earlier stay when a refresh fails transiently (the notice above says so).
+    if (query.error && !query.data) {
       return (
         <Unavailable
           code={query.errorCode} reasonCode={query.errorReason}
           reason={query.error}
           title={t('list.loadFailed', { resource: label })}
+          onRetry={refreshData}
         />
       )
     }
@@ -290,9 +294,10 @@ export function ResourceListPage({ tab }: { tab: TabDescriptor }) {
       <Toolbar title={scopedTitle}>
         {filterBar}
         {isNamespaced && <NewResourceButton kind={KINDS[resource]} namespace={nsFilter} />}
-        <ListOpsActions resource={resource} rows={rows} selection={podSelection} />
+        <ListOpsActions resource={resource} rows={rows} selection={podSelection} stale={query.stale} />
       </Toolbar>
-      {!query.error && <ListTruncatedNotice truncated={query.data?.truncated} loaded={all.length} onLoadMore={loadMore} />}
+      <StaleDataNotice stale={query.stale} error={query.error} lastSuccessAt={query.lastSuccessAt} onRetry={refreshData} />
+      <ListTruncatedNotice truncated={query.data?.truncated} loaded={all.length} onLoadMore={loadMore} />
       {body()}
       <ResourceDialogs />
       <DeletePodDialog pod={deleting} onClose={() => setDeleting(null)} />

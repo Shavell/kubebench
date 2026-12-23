@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react'
 import { useNamespaceNames } from '@/core/namespaceNames'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { useContextStore } from '@/core/store/contextStore'
-import { useProviderQuery, useProviders } from '@/data/DataContext'
+import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { formatNumber } from '@/i18n/format'
 import { EmptyState } from '@/shared/EmptyState'
 import { byLastSeen, isWarning, toEventRow, type EventRow } from '@/shared/eventModel'
 import { Checkbox } from '@/shared/form'
 import { ListFilterBar } from '@/shared/ListFilterBar'
+import { StaleDataNotice } from '@/shared/StaleDataNotice'
 import { Table } from '@/shared/Table'
 import { Toolbar } from '@/shared/Toolbar'
 import { Unavailable } from '@/shared/Unavailable'
@@ -54,6 +55,7 @@ export function EventsListPage({ tab }: { tab: TabDescriptor }) {
     async (p) => ({ items: await p.cluster.listResource(KEY, nsFilter), readAt: Date.now() }),
     [nsFilter],
     { topics: [KEY], namespace: nsFilter },
+    { keepOnTransientError: true },
   )
 
   const all = useMemo(() => {
@@ -87,8 +89,16 @@ export function EventsListPage({ tab }: { tab: TabDescriptor }) {
 
   const body = () => {
     // A failed request must not pass for an empty list (live mode never shows stand-in data).
-    if (query.error) {
-      return <Unavailable code={query.errorCode} reasonCode={query.errorReason} reason={query.error} title={t('list.loadFailed', { resource: label })} />
+    // Events read earlier stay when a refresh fails transiently (the notice above says so).
+    if (query.error && !query.data) {
+      return (
+        <Unavailable
+          code={query.errorCode} reasonCode={query.errorReason}
+          reason={query.error}
+          title={t('list.loadFailed', { resource: label })}
+          onRetry={refreshData}
+        />
+      )
     }
     if (rows.length === 0) {
       return (
@@ -147,6 +157,7 @@ export function EventsListPage({ tab }: { tab: TabDescriptor }) {
           label={t('eventsView.groupByReason')}
         />
       </Toolbar>
+      <StaleDataNotice stale={query.stale} error={query.error} lastSuccessAt={query.lastSuccessAt} onRetry={refreshData} />
       {body()}
       <ResourceDialogs />
       <WorkloadOpsDialogs />

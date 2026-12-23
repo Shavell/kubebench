@@ -42,9 +42,41 @@ export interface QueryState<T> {
   errorCode: string | null
   /** Reason code of the last failure (e.g. `kubernetes.forbidden_namespace`), when the server gave one. */
   errorReason: string | null
+  /**
+   * `data` is from an earlier read: the last refresh failed transiently
+   * (`error` says why) and the query keeps its data (`keepOnTransientError`).
+   */
+  stale: boolean
+  /** When `data` was read (Date.now()); null before the first success. */
+  lastSuccessAt: number | null
 }
 
-const LOADING: QueryState<never> = { data: null, loading: true, error: null, errorCode: null, errorReason: null }
+export interface QueryOptions {
+  /**
+   * Keep the loaded data when a refresh of the same inputs fails
+   * transiently (network, timeout, 5xx): the state then carries both the
+   * data, marked `stale`, and the `error`. Other failures (401, 403, 404, a
+   * cluster change, …) and new inputs still drop it. For views that render
+   * `data` first and `error` as a notice above it.
+   */
+  keepOnTransientError?: boolean
+}
+
+const LOADING: QueryState<never> = {
+  data: null,
+  loading: true,
+  error: null,
+  errorCode: null,
+  errorReason: null,
+  stale: false,
+  lastSuccessAt: null,
+}
+
+/** A failure that a later refresh may not repeat: the server or the network, not the request. */
+export function isTransientError(err: unknown): boolean {
+  if (isApiError(err)) return err.status === 0 || err.status >= 500
+  return err instanceof DOMException && err.name === 'TimeoutError'
+}
 
 function sameDeps(a: DependencyList, b: DependencyList): boolean {
   return a.length === b.length && a.every((value, i) => Object.is(value, b[i]))
@@ -84,10 +116,17 @@ function useRefreshVersion(scope: QueryScope | undefined): { version: number; ha
  * without topics re-run on refreshData() and auto-refresh only. A refresh
  * keeps the previous data while reloading; new `deps` never show the data
  * of the old ones (a page reused for another resource must not render the
- * old rows with its new columns).
+ * old rows with its new columns). With `keepOnTransientError` a failed
+ * refresh keeps the data (see QueryOptions).
  */
-export function useQuery<T>(query: () => Promise<T>, deps: DependencyList, scope?: QueryScope): QueryState<T> {
+export function useQuery<T>(
+  query: () => Promise<T>,
+  deps: DependencyList,
+  scope?: QueryScope,
+  options?: QueryOptions,
+): QueryState<T> {
   const { version, handle } = useRefreshVersion(scope)
+  const keepOnTransientError = options?.keepOnTransientError === true
   // `deps` names the inputs the state was loaded for.
   const [state, setState] = useState<{ deps: DependencyList; value: QueryState<T> }>({ deps, value: LOADING })
 
@@ -96,30 +135,41 @@ export function useQuery<T>(query: () => Promise<T>, deps: DependencyList, scope
     // Marking the query as loading when it starts is the point of this
     // effect; it is one update per run, not a cascade.
     // oxlint-disable-next-line react/set-state-in-effect
-    setState((s) => ({
-      deps,
-      value: sameDeps(s.deps, deps) ? { ...s.value, loading: true, error: null, errorCode: null, errorReason: null } : LOADING,
-    }))
+    setState((s) => {
+      if (!sameDeps(s.deps, deps)) return { deps, value: LOADING }
+      // Stale data keeps its error until a refresh succeeds.
+      const cleared = s.value.stale ? {} : { error: null, errorCode: null, errorReason: null }
+      return { deps, value: { ...s.value, ...cleared, loading: true } }
+    })
     const reads = handle.current
     reads?.begin()
     query()
       .then((data) => {
         if (cancelled) return
         reads?.end()
-        setState({ deps, value: { data, loading: false, error: null, errorCode: null, errorReason: null } })
+        setState({
+          deps,
+          value: { data, loading: false, error: null, errorCode: null, errorReason: null, stale: false, lastSuccessAt: Date.now() },
+        })
       })
       .catch((err: unknown) => {
         if (cancelled) return
         reads?.end()
-        setState({
-          deps,
-          value: {
-            data: null,
-            loading: false,
-            error: errorMessage(err),
-            errorCode: isApiError(err) ? err.code : null,
-            errorReason: (isApiError(err) && err.reason) || null,
-          },
+        const failure = {
+          loading: false,
+          error: errorMessage(err),
+          errorCode: isApiError(err) ? err.code : null,
+          errorReason: (isApiError(err) && err.reason) || null,
+        }
+        // Compared with the state as it is now, so nothing older can win.
+        setState((s) => {
+          const keep = keepOnTransientError && sameDeps(s.deps, deps) && s.value.data !== null && isTransientError(err)
+          return {
+            deps,
+            value: keep
+              ? { ...s.value, ...failure, stale: true }
+              : { ...failure, data: null, stale: false, lastSuccessAt: null },
+          }
         })
       })
     return () => {
@@ -137,7 +187,8 @@ export function useProviderQuery<T>(
   query: (providers: DataProviders) => Promise<T>,
   deps: DependencyList,
   scope?: QueryScope,
+  options?: QueryOptions,
 ): QueryState<T> {
   const providers = useProviders()
-  return useQuery(() => query(providers), [providers, ...deps], scope)
+  return useQuery(() => query(providers), [providers, ...deps], scope, options)
 }

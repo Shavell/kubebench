@@ -18,6 +18,11 @@ those commits.
 
 ### Fixed
 
+- Lists: A refresh that fails for a moment (network, timeout, server error)
+  no longer replaces a loaded resource or Events list with an error page;
+  the rows stay, with a notice saying how old they are and a Retry button,
+  and bulk Pod delete waits for a successful refresh. A list that could not
+  be loaded at all offers Retry too.
 - Live updates: Views opened while their live-update stream is refused (too
   many streams, or the cluster connection is being rebuilt) are refreshed on
   a timer until it opens, and the status bar shows "Partly live" with the

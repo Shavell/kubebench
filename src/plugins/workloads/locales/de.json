@@ -402,6 +402,7 @@
       "deleteSelected": "Löschen ({{count}})",
       "deleteSelectedTitle": "Ausgewählte Pods löschen",
       "deleteTooMany": "{{count}} Pods sind ausgewählt; ein Löschvorgang umfasst höchstens {{max}}. Schränken Sie die Auswahl ein, z. B. mit dem Filter.",
+      "deleteStale": "Die Liste konnte nicht aktualisiert werden; aktualisieren Sie sie, bevor Sie Pods löschen.",
       "bulkTitle_one": "{{count}} Pod löschen?",
       "bulkTitle_other": "{{count}} Pods löschen?",
       "bulkMessage": "Pods, die zu einem Controller gehören, werden durch neue ersetzt.",
