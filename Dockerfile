@@ -11,11 +11,32 @@
 #
 # `make image` does the same for the local platform.
 
-# 1. Frontend (Vite) -> /src/dist
+# Toolchains: the image is built with the Go release of backend/go.mod's
+# toolchain line and the Node major version that CI tests with. CI, the
+# release workflow and `make image` pass both (GO_VERSION from
+# scripts/go-toolchain.sh, NODE_MAJOR from the workflows' NODE_VERSION);
+# a base image that does not match them fails the build. The defaults only
+# serve a plain `docker build`.
+ARG GO_VERSION=1.27.5
+ARG NODE_MAJOR=24
+
 # Base images are pinned by the digest of their multi-arch index (tag kept
 # for readability); Dependabot's docker ecosystem bumps tag and digest
 # together, so every build of a commit uses the same bytes.
-FROM --platform=$BUILDPLATFORM node:26-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS frontend
+FROM --platform=$BUILDPLATFORM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node
+ARG NODE_MAJOR
+RUN node --version | grep -q "^v${NODE_MAJOR}\\." \
+ || { echo "the node image runs $(node --version), not Node ${NODE_MAJOR}" >&2; exit 1; }
+
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS go
+ARG GO_VERSION
+# Never download another toolchain: the image's Go builds the server.
+ENV GOTOOLCHAIN=local
+RUN test "$(go env GOVERSION)" = "go${GO_VERSION}" \
+ || { echo "the golang image has $(go env GOVERSION), not go${GO_VERSION}" >&2; exit 1; }
+
+# 1. Frontend (Vite) -> /src/dist
+FROM node AS frontend
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
@@ -28,7 +49,7 @@ RUN npm run build
 
 # 2. Go server with the frontend embedded (go:embed of internal/web/dist).
 # CGO stays off: SQLite is the pure-Go modernc driver.
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS backend
+FROM go AS backend
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \

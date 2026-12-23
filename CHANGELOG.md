@@ -16,6 +16,13 @@ those commits.
 
 ## [Unreleased]
 
+### Changed
+
+- The container image is built with the Go release of `backend/go.mod`'s
+  toolchain line and with Node 24, the versions CI tests (Node 26 before);
+  other base images fail the build, and a release scans the image's binary
+  for known vulnerabilities before it is published.
+
 ### Security
 
 - Authentication: Group mappings are bound to their cluster by ID instead of

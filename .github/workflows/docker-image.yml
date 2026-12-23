@@ -67,6 +67,7 @@ jobs:
             echo "tag=$tag"
             echo "commit=$(git rev-parse --short HEAD)"
             echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+            echo "go=$(scripts/go-toolchain.sh)"
           } >>"$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -91,6 +92,7 @@ jobs:
             VERSION=${{ steps.build.outputs.tag }}
             COMMIT=${{ steps.build.outputs.commit }}
             DATE=${{ steps.build.outputs.date }}
+            GO_VERSION=${{ steps.build.outputs.go }}
           cache-from: type=gha
           cache-to: ${{ github.event_name == 'pull_request' && 'type=gha' || 'type=gha,mode=max' }}
           provenance: false

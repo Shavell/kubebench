@@ -267,7 +267,7 @@ pull request; scheduled runs are weekly, on Mondays.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only); called by Release on the release commit (all but `fuzz`) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
+| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only); called by Release on the release commit (all but `fuzz`) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check, base image toolchains), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
 | `codeql.yml` (CodeQL) | push to `main`, pull requests, weekly | `security-extended` queries for Go and TypeScript |
 | `trivy.yml` (Trivy) | push to `main`, pull requests: job `trivy (repo)`; weekly: job `trivy (image)`; called by Release: job `trivy (release)` (the failing check of `trivy (repo)`, nothing uploaded) | repo: misconfigurations of the Dockerfile, the chart and `deploy/`, and vulnerabilities in `backend/go.mod` and `package-lock.json` (CRITICAL and HIGH reported, only CRITICAL misconfigurations fail); image: the image of the latest published release |
 | `dependency-review.yml` | pull requests | fails when a pull request adds a runtime dependency with a high or critical advisory |
@@ -322,9 +322,25 @@ workbench needs; `read-only` and `custom` exist, see
 trusted registries).
 
 CI, CodeQL and the release build with the Go toolchain of the `toolchain`
-line in `backend/go.mod` (`actions/setup-go` reads it), kept equal to the
-Dockerfile's `golang` image. govulncheck reports the standard library
-advisories of that toolchain: bump the line and the image when it fails.
+line in `backend/go.mod` (`actions/setup-go` reads it;
+`scripts/go-toolchain.sh` prints it), and the image is built with the same
+one: the Dockerfile's `golang` image is pinned to that patch release
+(`golang:X.Y.Z-alpine@sha256:...`) and its `node` image to the Node major
+version of the workflows' `NODE_VERSION`. CI (`packaging`), the Container
+image workflow, the release and `make image` pass both as build arguments
+(`GO_VERSION`, `NODE_MAJOR`), and the Dockerfile fails when its base images
+do not match them. govulncheck reports the standard library advisories of
+that toolchain, and the release scans the binaries inside the built image
+too (`govulncheck -mode=binary`). Toolchain updates move together, in one
+pull request:
+
+- **Go**: the `toolchain` line in `backend/go.mod`, the `golang` image tag
+  and digest, and the Dockerfile's `GO_VERSION` default. Dependabot's
+  `golang` image pull requests fail CI until the maintainer adds the other
+  two to them; Dependabot's Go module updates never touch the toolchain.
+- **Node**: `NODE_VERSION` in `ci.yml` and `release.yml`, the `node` image
+  tag and digest, and the Dockerfile's `NODE_MAJOR` default. Dependabot
+  does not propose new Node major versions.
 
 Actions are pinned by full commit SHA with the version as a comment
 (`uses: actions/checkout@<sha> # v7.0.1`); Dependabot updates both.

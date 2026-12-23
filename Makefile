@@ -107,7 +107,8 @@ manifests: ## Render deploy/{kubernetes,openshift}/kubebench.yaml from the chart
 
 image: ## Build the container image for the local platform, tagged IMAGE:VERSION
 	docker build --build-arg VERSION='$(VERSION)' --build-arg COMMIT='$(COMMIT)' \
-	  --build-arg DATE='$(DATE)' -t '$(IMAGE):$(VERSION)' .
+	  --build-arg DATE='$(DATE)' --build-arg GO_VERSION="$$(scripts/go-toolchain.sh)" \
+	  -t '$(IMAGE):$(VERSION)' .
 
 snapshot: ## Build every archive and package with GoReleaser into build/release/ (no publish)
 	goreleaser release --snapshot --clean --skip=sign,sbom
