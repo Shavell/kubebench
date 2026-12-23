@@ -11,7 +11,11 @@ import { reasonText } from '@/core/reasons'
 import { clusterPin } from './clusterPin'
 import type { ListResult, ReasonParams } from './types'
 
-/** Machine codes the backend uses (§3.3), plus `network` for transport failures. */
+/**
+ * Machine codes the backend uses (§3.3), plus `network` for transport
+ * failures and `capability_unchecked` for a capability the server could
+ * not check yet (§7.16).
+ */
 export type ApiErrorCode =
   | 'unauthenticated'
   | 'session_expired'
@@ -27,6 +31,7 @@ export type ApiErrorCode =
   | 'plugin_disabled'
   | 'plugin_unavailable'
   | 'capability_unavailable'
+  | 'capability_unchecked'
   | 'redacted_secret'
   | 'password_change_required'
   | 'kubernetes'

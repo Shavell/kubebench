@@ -118,6 +118,12 @@ export interface LiveCapabilities {
   execNamespaces: string[]
   /** When Helm is usable only in some namespaces, those; empty = cluster-wide. */
   helmNamespaces: string[]
+  /**
+   * The probe could not check some capabilities (the cluster did not
+   * answer, or failed): those are false for now, and the server probes
+   * again in the background (design §7.16).
+   */
+  probeIncomplete: boolean
 }
 
 export interface ServerFeatures {

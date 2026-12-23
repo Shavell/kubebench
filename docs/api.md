@@ -246,7 +246,8 @@ cluster-wide), e.g. for a ServiceAccount bound to `edit` in `team-a`:
 capability probe could not check some capabilities because the cluster
 did not answer or failed (not because it refused): those are `false` for
 now, the probe is retried in the background, and a later `/api/info`
-reports its result (design §7.16).
+reports its result (design §7.16). The UI reads `/api/info` again while
+it is set and shows those capabilities as not checked yet.
 
 On OpenShift (§7.15) `capabilities.optionalResources` lists the OpenShift
 catalog keys the cluster serves (`routes`, `projects`,

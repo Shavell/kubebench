@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { LiveUpdates } from '@/core/live/LiveUpdates'
+import { useCapabilityRetry } from '@/core/session/capabilityRetry'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { UpdatesDialogs } from '@/core/updates/UpdatesDialogs'
 import { clusterPin } from '@/data/clusterPin'
@@ -30,6 +31,8 @@ export function Shell() {
 
   useDisplaySettingsEffect()
   useGlobalShortcuts()
+  // Capabilities the server could not check yet (design §7.16).
+  useCapabilityRetry()
 
   return (
     <div className="shell">

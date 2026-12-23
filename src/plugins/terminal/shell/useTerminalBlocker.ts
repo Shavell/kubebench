@@ -40,6 +40,11 @@ export function useTerminalBlocker(namespace?: string): TerminalBlocker | null {
   // Pod's, the access review above has the exact answer.
   const reviewed = mode.impersonation !== undefined && namespace !== undefined
   if (mode.mode === 'live' && mode.capabilities && !mode.capabilities.exec && !reviewed) {
+    // Not checked yet (design §7.16): the server probes again, and the
+    // session follows its result (core/session/capabilityRetry).
+    if (mode.capabilities.probeIncomplete) {
+      return { code: 'capability_unchecked', reason: t('errors.capabilityUnchecked.exec') }
+    }
     return {
       code: 'capability_unavailable',
       reason: mode.impersonation

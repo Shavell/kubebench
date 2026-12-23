@@ -10,6 +10,7 @@ import { isKubernetesForbidden } from './forbidden'
  */
 const CODES: Record<string, { key: string; icon: string }> = {
   capability_unavailable: { key: 'capabilityUnavailable', icon: 'circle-slash' },
+  capability_unchecked: { key: 'capabilityUnchecked', icon: 'sync' },
   plugin_unavailable: { key: 'pluginUnavailable', icon: 'circle-slash' },
   plugin_disabled: { key: 'pluginDisabled', icon: 'extensions' },
   forbidden_role: { key: 'forbiddenRole', icon: 'lock' },

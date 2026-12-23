@@ -246,7 +246,9 @@ Codes used across the API: `unauthenticated`, `session_expired`,
 `plugin_disabled`, `plugin_unavailable`, `capability_unavailable`,
 `redacted_secret`, `password_change_required`, `kubernetes` (Kubernetes API error; HTTP status mirrors
 the API status), `internal` (a KubeBench-side 500, e.g. the database).
-The frontend `ApiError` exposes `status` and `code`.
+The frontend `ApiError` exposes `status` and `code`; the frontend alone
+also uses `network` (the server could not be reached) and
+`capability_unchecked` (a capability the probe could not check yet, §7.16).
 
 - Unknown `/api` paths answer `404 not_found`; a known path with the wrong
   method answers `405 bad_request` with an `Allow` header.
@@ -2675,9 +2677,16 @@ after 15 s doubling up to 5 min (less up to a fifth at random), keeping
 for a capability a retry still cannot check what an earlier run found,
 until a run checks everything or the runtime or view is closed.
 `/api/info` reports the current result and, when it is incomplete and
-older than 15 s, has the probe run again at once, so a reload shows a
-recovered cluster's capabilities. A view reads the optional resources
-(§7.15) from the runtime's current result.
+older than 15 s, has the probe run again at once. A view reads the
+optional resources (§7.15) from the runtime's current result. While the
+session reports `probeIncomplete`, the UI shows a capability that is off
+as not checked yet (client-side code `capability_unchecked`, "Not checked
+yet" in `<Unavailable>`) instead of refused, and, while the tab is
+visible, reads `/api/info` again after 15 s, doubling up to 5 min, until
+the result is complete (`core/session/capabilityRetry.ts`): changed
+capabilities reach the providers already held (`applySession`), queries
+are read again, and so is plugin availability, once more after the Detect
+cache's minute (§4.6).
 
 **Allowed namespaces** (`clusters.allowed_namespaces`, schema v8): an
 admin setting per cluster (`allowedNamespaces` of `POST`/`PATCH

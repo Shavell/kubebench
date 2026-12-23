@@ -35,6 +35,10 @@
         "title": "Auf diesem Cluster nicht verfügbar",
         "hint": "Der Cluster bietet diese Funktion nicht an, oder die Anmeldeinformationen, die KubeBench dafür verwendet, dürfen sie nicht nutzen."
       },
+      "capabilityUnchecked": {
+        "title": "Noch nicht geprüft",
+        "hint": "KubeBench konnte dies auf dem Cluster noch nicht prüfen, weil der Cluster nicht geantwortet hat. Es prüft im Hintergrund erneut, und diese Seite folgt, sobald es geklappt hat."
+      },
       "pluginUnavailable": {
         "title": "Plug-in nicht verfügbar",
         "hint": "Die Voraussetzungen des Plug-ins sind auf dem aktiven Cluster nicht erfüllt."
@@ -342,6 +346,11 @@
       "crds": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine CustomResourceDefinitions auflisten.",
       "helm": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine Helm-Releases lesen.",
       "exec": "Ihr Kubernetes-Benutzer {{user}} darf auf diesem Cluster keine Befehle in Containern ausführen."
+    },
+    "capabilityUnchecked": {
+      "crds": "KubeBench konnte noch nicht prüfen, ob auf diesem Cluster CustomResourceDefinitions aufgelistet werden dürfen.",
+      "helm": "KubeBench konnte noch nicht prüfen, ob auf diesem Cluster Helm-Releases gelesen werden dürfen.",
+      "exec": "KubeBench konnte noch nicht prüfen, ob auf diesem Cluster Befehle in Containern ausgeführt werden dürfen."
     }
   },
   "workbench": {

@@ -14,6 +14,7 @@ const capabilities = (change: Partial<LiveCapabilities>): LiveCapabilities => ({
   defaultNamespace: '',
   execNamespaces: [],
   helmNamespaces: [],
+  probeIncomplete: false,
   ...change,
 })
 

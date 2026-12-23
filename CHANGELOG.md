@@ -106,8 +106,9 @@ those commits.
   (network, server error, timeout) no longer turns off the terminal, custom
   resources, Helm or OpenShift resources until the cluster connection is
   rebuilt. The check is retried in the background, `/api/info` reports
-  `capabilities.probeIncomplete` meanwhile, and a reload shows the recovered
-  capabilities.
+  `capabilities.probeIncomplete` meanwhile, and open pages pick up the
+  recovered capabilities without a reload; until then they show these
+  capabilities as not checked yet instead of not permitted.
 
 ## [0.12.0] - 2026-12-23
 
