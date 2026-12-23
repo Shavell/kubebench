@@ -34,7 +34,7 @@ FRONTEND_SRC  := index.html vite.config.ts package.json CHANGELOG.md $(wildcard 
 SHELL_SCRIPTS := install.sh $(wildcard scripts/*.sh packaging/scripts/*.sh)
 
 .PHONY: help version deps frontend embed build run test e2e e2e-k3d lint chart-lint manifests \
-        image snapshot deb offline-bundle release-check clean
+        contract-update image snapshot deb offline-bundle release-check clean
 
 ##@ General
 
@@ -99,6 +99,10 @@ lint: node_modules/.package-lock.json ## Static analysis: gofmt, go vet, oxlint,
 	npm run lint
 	shellcheck $(SHELL_SCRIPTS)
 	actionlint
+
+contract-update: ## Rewrite the compatibility snapshots after a deliberate change (docs/compatibility.md)
+	go -C backend test ./internal/api -run '^TestCompatibility' -count=1 -update-compat
+	UPDATE_CONTRACT=1 node --test src/core/plugin/sdk/surface.test.ts
 
 chart-lint: ## Lint the Helm chart and validate its manifests with kubeconform
 	scripts/lint-chart.sh

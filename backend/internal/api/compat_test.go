@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,15 +20,57 @@ import (
 )
 
 // The names docs/compatibility.md freezes for 1.0 are kept in
-// testdata/compat: audit actions, error codes and reason codes. A name
-// that disappears from the code fails these tests, because scripts, log
-// pipelines and translations depend on it; a new one fails them too, until
-// it is added, so that every name the server uses is on the list. The
-// lists include the names of experimental routes, which may change (the
-// document says which). After a deliberate change, run
+// testdata/compat: routes with their access levels, audit actions, error
+// codes and reason codes. A name that disappears from the code fails these
+// tests, because scripts, log pipelines and translations depend on it; a
+// new one fails them too, until it is added, so that every name the server
+// uses is on the list. The lists include the names of experimental routes,
+// which may change (the document says which). After a deliberate change,
+// run `make contract-update`, which runs
 //
 //	go test ./internal/api -run TestCompatibility -update-compat
+//
+// and refuses to drop a route or code that the CHANGELOG's Unreleased
+// "### Removed" section does not name.
 var updateCompat = flag.Bool("update-compat", false, "rewrite testdata/compat from the code")
+
+// TestCompatibilityRoutes records every route, built-in plugins included,
+// with its access level and its dry-run and global flags.
+// TestRouteTableMatchesAPIDocs checks the same table against docs/api.md;
+// this list also catches a route that goes from both.
+func TestCompatibilityRoutes(t *testing.T) {
+	e := allPluginsEnv(t)
+	var got []string
+	for _, rt := range e.srv.routeTable {
+		entry := []string{rt.method, rt.path, accessNames[rt.level]}
+		if rt.dryRun {
+			entry = append(entry, "dry-run")
+		}
+		if rt.global {
+			entry = append(entry, "global")
+		}
+		got = append(got, strings.Join(entry, " "))
+	}
+	if len(got) < 50 {
+		t.Fatalf("only %d routes", len(got))
+	}
+	compareSnapshot(t, "routes.txt", got, routeKey)
+}
+
+// The key of a snapshot entry names what a client depends on; the rest of
+// the entry describes it. Dropping a key is a removal, changing the rest
+// is not.
+var (
+	// "GET /api/x read dry-run" → "GET /api/x".
+	routeKey = func(entry string) string {
+		fields := strings.Fields(entry)
+		return strings.Join(fields[:min(2, len(fields))], " ")
+	}
+	// "GET /api/x -> GET /api/x" → "GET /api/x" (the route), "sign-in -> auth.signin" → "sign-in".
+	auditKey = func(entry string) string { key, _, _ := strings.Cut(entry, " -> "); return key }
+	// "cluster.read_only cluster" → "cluster.read_only".
+	firstWord = func(entry string) string { return strings.Fields(entry)[0] }
+)
 
 // TestCompatibilityAuditActions records the audit action of every audited
 // route as the router writes it: each route is called by a user it
@@ -74,7 +117,7 @@ func TestCompatibilityAuditActions(t *testing.T) {
 		http.StatusForbidden, plugin.CodeForbidden)
 	got = append(got, "password change -> "+newAction("a password change"))
 
-	compareSnapshot(t, "audit-actions.txt", got)
+	compareSnapshot(t, "audit-actions.txt", got, auditKey)
 }
 
 // TestCompatibilityErrorCodes records the §3.3 error codes
@@ -107,7 +150,7 @@ func TestCompatibilityErrorCodes(t *testing.T) {
 	if len(got) < 10 {
 		t.Fatalf("read only %d error codes from respond.go", len(got))
 	}
-	compareSnapshot(t, "error-codes.txt", got)
+	compareSnapshot(t, "error-codes.txt", got, firstWord)
 }
 
 // TestCompatibilityReasons records every reason code the binary defines
@@ -118,19 +161,39 @@ func TestCompatibilityReasons(t *testing.T) {
 		params := slices.Sorted(slices.Values(reason.Placeholders(english)))
 		got = append(got, strings.TrimSpace(code+" "+strings.Join(slices.Compact(params), " ")))
 	}
-	compareSnapshot(t, "reasons.txt", got)
+	compareSnapshot(t, "reasons.txt", got, firstWord)
 }
 
 // compareSnapshot compares got with testdata/compat/<name>, one entry per
 // line ('#' starts a comment), or rewrites the file with -update-compat.
-func compareSnapshot(t *testing.T, name string, got []string) {
+// The rewrite refuses to drop an entry whose key (see routeKey) is gone
+// unless the CHANGELOG lists that key as removed (removedInChangelog).
+func compareSnapshot(t *testing.T, name string, got []string, key func(string) string) {
 	t.Helper()
 	path := filepath.Join("testdata", "compat", name)
 	slices.Sort(got)
 	got = slices.Compact(got)
+	want, err := readCompatSnapshot(path)
+	if err != nil && !(*updateCompat && os.IsNotExist(err)) {
+		t.Fatalf("%v (create it with make contract-update)", err)
+	}
 	if *updateCompat {
+		changelog, err := os.ReadFile(filepath.Join("..", "..", "..", "CHANGELOG.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		documented := removedInChangelog(string(changelog))
+		for _, k := range droppedKeys(want, got, key) {
+			if !documented[k] {
+				t.Errorf("%s: %q is gone. Removing it breaks clients (docs/compatibility.md): name it as `%s` under "+
+					"\"### Removed\" in the CHANGELOG's [Unreleased] section, then run make contract-update again", path, k, k)
+			}
+		}
+		if t.Failed() {
+			return
+		}
 		header := "# Frozen for 1.0 (docs/compatibility.md). Generated by\n" +
-			"# go test ./internal/api -run TestCompatibility -update-compat\n"
+			"# make contract-update\n"
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -139,25 +202,108 @@ func compareSnapshot(t *testing.T, name string, got []string) {
 		}
 		return
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("%v (create it with -update-compat)", err)
-	}
-	var want []string
-	for _, line := range strings.Split(string(data), "\n") {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-			want = append(want, line)
-		}
-	}
 	for _, w := range want {
 		if !slices.Contains(got, w) {
 			t.Errorf("%s: %q is gone. Keep it (an audit action can be pinned in auditActions); only a name of an experimental "+
-				"route, or one deprecated before (docs/compatibility.md), may go: then update the file with -update-compat", path, w)
+				"route, or one deprecated before (docs/compatibility.md), may go, named under \"### Removed\" in the CHANGELOG: "+
+				"then update the file with make contract-update", path, w)
 		}
 	}
 	for _, g := range got {
 		if !slices.Contains(want, g) {
-			t.Errorf("%s: %q is new; add it with -update-compat", path, g)
+			t.Errorf("%s: %q is new; add it with make contract-update", path, g)
+		}
+	}
+}
+
+// readCompatSnapshot reads the entries of a snapshot file.
+func readCompatSnapshot(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var entries []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			entries = append(entries, line)
+		}
+	}
+	return entries, nil
+}
+
+// droppedKeys returns the keys of the entries of want that no entry of got
+// has: what a client could depend on and the code no longer has.
+func droppedKeys(want, got []string, key func(string) string) []string {
+	kept := map[string]bool{}
+	for _, g := range got {
+		kept[key(g)] = true
+	}
+	var dropped []string
+	for _, w := range want {
+		if k := key(w); !kept[k] && !slices.Contains(dropped, k) {
+			dropped = append(dropped, k)
+		}
+	}
+	return dropped
+}
+
+var backquoted = regexp.MustCompile("`([^`]+)`")
+
+// removedInChangelog returns the backquoted names of the "### Removed"
+// section of the CHANGELOG's [Unreleased] release, whitespace collapsed (a
+// name may wrap). A removal is announced in the release that makes it.
+func removedInChangelog(changelog string) map[string]bool {
+	names := map[string]bool{}
+	unreleased, removed := false, false
+	var section strings.Builder
+	for _, line := range strings.Split(changelog, "\n") {
+		switch {
+		case strings.HasPrefix(line, "## "):
+			unreleased = strings.HasPrefix(line, "## [Unreleased]")
+			removed = false
+			continue
+		case strings.HasPrefix(line, "### "):
+			removed = unreleased && strings.TrimSpace(line) == "### Removed"
+			continue
+		}
+		if removed {
+			section.WriteString(line + "\n")
+		}
+	}
+	for _, m := range backquoted.FindAllStringSubmatch(section.String(), -1) {
+		names[strings.Join(strings.Fields(m[1]), " ")] = true
+	}
+	return names
+}
+
+// make contract-update drops an entry only when its key is gone and the
+// Unreleased "### Removed" section names it; a changed entry whose key
+// stays (a new access level, other parameters) is not a removal.
+func TestCompatibilitySnapshotRemovals(t *testing.T) {
+	want := []string{"GET /api/a read", "POST /api/b write dry-run", "DELETE /api/c admin"}
+	got := []string{"GET /api/a write", "DELETE /api/d admin"}
+	if d := droppedKeys(want, got, routeKey); !slices.Equal(d, []string{"POST /api/b", "DELETE /api/c"}) {
+		t.Fatalf("droppedKeys = %q", d)
+	}
+	if d := droppedKeys([]string{"cluster.read_only cluster", "x.y"}, []string{"cluster.read_only name"}, firstWord); !slices.Equal(d, []string{"x.y"}) {
+		t.Fatalf("droppedKeys = %q", d)
+	}
+	if d := droppedKeys([]string{"sign-in -> auth.signin"}, []string{"sign-in -> auth.signin"}, auditKey); len(d) != 0 {
+		t.Fatalf("droppedKeys = %q", d)
+	}
+
+	changelog := "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- `GET /api/new`.\n\n### Removed\n\n" +
+		"- API: `POST\n  /api/b` and the reason `x.y`.\n\n### Fixed\n\n- `DELETE /api/fixed`.\n\n" +
+		"## [0.13.0] - 2026-12-01\n\n### Removed\n\n- `DELETE /api/c`.\n"
+	names := removedInChangelog(changelog)
+	for _, name := range []string{"POST /api/b", "x.y"} {
+		if !names[name] {
+			t.Errorf("%q is not named as removed in %v", name, names)
+		}
+	}
+	for _, name := range []string{"GET /api/new", "DELETE /api/fixed", "DELETE /api/c"} {
+		if names[name] {
+			t.Errorf("%q counts as removed, but it is not under Unreleased > Removed", name)
 		}
 	}
 }

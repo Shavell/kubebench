@@ -42,6 +42,11 @@ Rules:
   database on its first start and an older release cannot open it again;
   going back means restoring the backup taken before the upgrade.
 - **Security support** follows [SECURITY.md](../SECURITY.md#supported-versions).
+- **The contract is checked.** Committed snapshots of the routes, codes,
+  audit actions and the plugin SDK fail CI when the code drifts; `make
+  contract-update` regenerates them after a deliberate change and refuses
+  a removal the CHANGELOG does not list
+  ([how it is checked](compatibility.md#how-it-is-checked)).
 
 ## CHANGELOG discipline
 
