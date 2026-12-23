@@ -85,11 +85,24 @@ func IsDryRun(r *http.Request) bool {
 	return dryRun
 }
 
-// Level is the access level without the DryRunnable and LongRunning flags.
-func (a Access) Level() Access { return a &^ (DryRunnable | LongRunning) }
+// Global may be combined with AccessAdmin only (AccessAdmin|Global), for a
+// route about KubeBench's server-wide state that never works on a
+// cluster, such as Helm's chart repositories. It needs a global admin and
+// the plugin enabled, but no active cluster: the router skips the
+// expected-cluster pin, the cluster's read-only flag, impersonation and
+// Detect, the handler gets a Context without Runtime and Role, and the
+// audit row names no cluster.
+const Global Access = 1 << 10
+
+// Level is the access level without the DryRunnable, LongRunning and
+// Global flags.
+func (a Access) Level() Access { return a &^ (DryRunnable | LongRunning | Global) }
 
 // IsDryRunnable reports whether the DryRunnable flag is set.
 func (a Access) IsDryRunnable() bool { return a&DryRunnable != 0 }
+
+// IsGlobal reports whether the Global flag is set.
+func (a Access) IsGlobal() bool { return a&Global != 0 }
 
 // IsLongRunning reports whether the LongRunning flag is set.
 func (a Access) IsLongRunning() bool { return a&LongRunning != 0 }
@@ -126,7 +139,7 @@ func UnavailableFrom(err error) Status {
 
 // Context is what a plugin handler gets for one request.
 type Context struct {
-	// Runtime is the caller's active cluster.
+	// Runtime is the caller's active cluster; nil on Global routes.
 	Runtime *kube.Runtime
 	User    *store.User
 	// Role is the caller's effective role on Runtime's cluster:

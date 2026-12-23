@@ -39,9 +39,13 @@ const (
 	// (config.RequestTimeout): streams, terminals and operations that
 	// bound their own duration.
 	longRunning access = 1 << 9
+	// globalRoute marks an admin plugin route about KubeBench's
+	// server-wide state (plugin.Global): like a core admin route, it is
+	// served without resolving the caller's cluster.
+	globalRoute access = 1 << 10
 )
 
-func (a access) level() access { return a &^ (allowDryRun | longRunning) }
+func (a access) level() access { return a &^ (allowDryRun | longRunning | globalRoute) }
 
 // bounded reports whether requests of a route with access a run under the
 // request timeout: core and plugin routes that work on a cluster (levels
@@ -109,6 +113,7 @@ type routeInfo struct {
 	level        access
 	dryRun       bool
 	plugin       string // "" for core routes
+	global       bool   // a plugin route that skips the cluster gates
 }
 
 // handle registers a core route.
@@ -117,8 +122,8 @@ func (s *Server) handle(pattern string, a access, h handlerFunc) { s.register(pa
 // register is the only way routes reach the mux, so every endpoint gets
 // the same session, permission, audit and error handling. pattern is a
 // ServeMux pattern with a method ("POST /api/deployments/scale"). For
-// plugin routes p adds the enabled and Detect gates; they always run on
-// the caller's active cluster.
+// plugin routes p adds the enabled and Detect gates; they run on the
+// caller's active cluster, except global ones (plugin.Global).
 func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFunc) {
 	method, path, ok := strings.Cut(pattern, " ")
 	if !ok {
@@ -126,13 +131,17 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 	}
 	level := a.level()
 	dryRunnable := a&allowDryRun != 0
+	global := a&globalRoute != 0
 	bounded := a.bounded()
 	// Use the declared level even for dry runs. Plugins can mutate their
 	// own data with read access (personal notes, for example).
-	requireCluster := level == accessWrite || level == accessExec || level == accessBrowse ||
-		(p != nil && method != http.MethodGet && method != http.MethodHead)
+	requireCluster := !global && (level == accessWrite || level == accessExec || level == accessBrowse ||
+		(p != nil && method != http.MethodGet && method != http.MethodHead))
 	if dryRunnable && level != accessWrite && level != accessExec {
 		panic("api: only write and exec routes can allow dry runs: " + pattern)
+	}
+	if global && (level != accessAdmin || p == nil) {
+		panic("api: only admin plugin routes can be global: " + pattern)
 	}
 	target := auditTarget{kind: targetKind(path, p), wildcards: wildcardNames(path)}
 	target.kindParam = p == nil && kindParamKinds[target.kind]
@@ -143,7 +152,7 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 	if name, ok := auditActions[pattern]; ok {
 		action = name
 	}
-	info := routeInfo{method: method, path: path, level: level, dryRun: dryRunnable}
+	info := routeInfo{method: method, path: path, level: level, dryRun: dryRunnable, global: global}
 	if p != nil {
 		info.plugin = p.Manifest().ID
 	}
@@ -187,7 +196,7 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 				aw.finish()
 			}()
 		}
-		if err := s.authorize(r, c, effective, p, requireCluster); err != nil {
+		if err := s.authorize(r, c, effective, p, requireCluster, global); err != nil {
 			writeErr(w, err)
 			return
 		}
@@ -236,8 +245,8 @@ func (s *Server) authenticate(r *http.Request, c *call) error {
 // authorize applies the §3 gates in order and, when the route works on a
 // cluster, fills in c's cluster, role and runtime. Every denial happens
 // here, before the handler runs, so a denied request never reaches the
-// cluster.
-func (s *Server) authorize(r *http.Request, c *call, level access, p plugin.Plugin, requireCluster bool) error {
+// cluster. A global plugin route stops after the plugin's enabled check.
+func (s *Server) authorize(r *http.Request, c *call, level access, p plugin.Plugin, requireCluster, global bool) error {
 	if level >= accessRead && c.user.MustChangePassword {
 		return fail(http.StatusForbidden, plugin.CodePasswordChangeRequired, reasonPasswordChange, nil)
 	}
@@ -247,6 +256,9 @@ func (s *Server) authorize(r *http.Request, c *call, level access, p plugin.Plug
 	if p != nil {
 		if err := s.checkPluginEnabled(p); err != nil {
 			return err
+		}
+		if global {
+			return nil // KubeBench's own state; no cluster involved
 		}
 	} else if level == accessAuthed || level == accessAdmin {
 		return nil // KubeBench's own state; no cluster involved

@@ -36,7 +36,8 @@ response carries a `Deprecation` header any more.
   `kubebench_session` (SameSite=Lax; `Secure` per
   `KUBEBENCH_SECURE_COOKIES`). Every route except the public ones needs it.
 - **Active cluster.** Each user has one active cluster. Routes of level
-  `read`, `write`, `exec` and `browse`, and every plugin route, act on it. Only
+  `read`, `write`, `exec` and `browse`, and every plugin route except the
+  Helm repository administration (*global*, below), act on it. Only
   `POST /api/clusters/activate` changes it, and `GET /api/info` picks the
   first usable cluster when none is active.
 - **Origin check.** A non-GET request (and a WebSocket upgrade) whose
@@ -600,9 +601,9 @@ The other Helm routes end at the request timeout.
 | DELETE | `/releases/{ns}/{name}` | write | `?keepHistory=` | `{"ok":true,"release"}` |
 | POST | `/install` | write | `{"name","namespace","createNamespace","chart":{"repo","name","version"}\|{"ref","version"}\|{"uploadId"},"values","dryRun"}` | `{"release","manifest","notes"}` |
 | GET | `/repos` | read | — | `[{"name","url","authenticated","chartCount","updated","error"?}]` |
-| POST | `/repos` | admin | `{"name","url","username"?,"password"?}` | the repository; `409` for a duplicate name |
-| DELETE | `/repos/{name}` | admin | — | `{"ok":true}` |
-| POST | `/repos/update` | write | — | `{"repos":[{"name","ok","error"?}]}` |
+| POST | `/repos` | admin (global) | `{"name","url","username"?,"password"?}` | the repository; `409` for a duplicate name |
+| DELETE | `/repos/{name}` | admin (global) | — | `{"ok":true}` |
+| POST | `/repos/update` | admin (global) | — | `{"repos":[{"name","ok","error"?}]}` |
 | GET | `/charts/search` | read | `?q=` | ≤ 100 charts with their versions |
 | GET | `/charts/values` | read | `?repo=&chart=&version=` or `?uploadId=` | `{"chart","values"}` |
 | POST | `/charts/oci/values` | write | `{"ref":"oci://…","version"}` | `{"chart","values"}` |
@@ -611,6 +612,13 @@ The other Helm routes end at the request timeout.
 The optional query flags `dryRun` (install and upgrade), `keepHistory` (uninstall)
 and `all` (values) each accept a single `true` or `false`. Invalid flags return
 `400 bad_request` before the operation starts.
+
+Chart repositories are shared by every cluster. Adding, removing and
+updating them are *global* admin routes: they need a global admin and the
+plugin enabled, but no active cluster, and they ignore the expected-cluster
+pin, the cluster's read-only flag and whether Helm is available on it.
+Their audit rows name no cluster. (Before v0.14 an operator could update
+the indexes.)
 
 Install and upgrade dry runs need `write` and are audited: Helm's
 server-side dry run reads objects for template `lookup`s with KubeBench's

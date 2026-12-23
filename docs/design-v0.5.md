@@ -161,7 +161,12 @@ Every route declares one of:
   read-only clusters (the service browser then sends only GET/HEAD and
   opens no WebSockets).
   **Audited.**
-- `admin` — global admin. Mutations audited.
+- `admin` — global admin. Mutations audited. A plugin's admin route may
+  be *global* (`plugin.Global`, v0.14) when it concerns KubeBench's
+  server-wide state and never a cluster (Helm repositories, §7.4): the
+  router then stops after `plugin_disabled`, without resolving the active
+  cluster, the pin, impersonation or Detect; the audit row names no
+  cluster.
 - `contribute` (plugin routes only, v0.6) — `read` + role operator/admin;
   the cluster may be read-only. For KubeBench-side data about a cluster
   that other users of it see (shared notes, §7.13), not for cluster
@@ -825,6 +830,11 @@ const DryRunnable Access = 1 << 8
 // (§3.5).
 const LongRunning Access = 1 << 9
 
+// Global is combined with AccessAdmin only, for a route about KubeBench's
+// server-wide state: no active cluster, pin, read-only flag,
+// impersonation or Detect; Context.Runtime is nil (§3.2, v0.14).
+const Global Access = 1 << 10
+
 func IsDryRun(r *http.Request) bool // exactly dryRun=true
 
 type Manifest struct {
@@ -838,7 +848,7 @@ type Status struct {
 
 // Context is what a plugin handler gets for one request.
 type Context struct {
-    Runtime *kube.Runtime   // the caller's active cluster
+    Runtime *kube.Runtime   // the caller's active cluster; nil on Global routes
     User    *store.User
     Role    string          // the caller's role on it: admin | operator | viewer (v0.6)
     Store   *store.Store    // for plugins with their own tables (store migrations), e.g. notes (v0.6)
@@ -1432,7 +1442,8 @@ the values they are rendered from), `GET /releases/{ns}/{name}/manifest?revision
 `POST /install {name,namespace,createNamespace,chart:{repo,name,version}|{ref,version}|{uploadId},values,dryRun}` → `{release,manifest,notes}`,
 `POST /releases/{ns}/{name}/upgrade {chart…,values,reuseValues,dryRun}` → `{manifest,notes,currentManifest,baseRevision,baseStatus}`,
 `GET /repos`, `POST /repos {name,url,username?,password?}` (admin),
-`DELETE /repos/{name}` (admin), `POST /repos/update` (write),
+`DELETE /repos/{name}` (admin), `POST /repos/update` (admin; the three
+repository mutations are global admin routes, §3.2, v0.14),
 `GET /charts/search?q=`, `GET /charts/values?repo=&chart=&version=`,
 `POST /charts/oci/values {ref,version}` (write),
 `POST /charts/upload` (multipart `.tgz`, write; for offline installs).

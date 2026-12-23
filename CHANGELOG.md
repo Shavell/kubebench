@@ -38,8 +38,6 @@ those commits.
   audit log. A page of the audit log that takes longer than 10 s (an action
   filter on a large log) ends with `503` instead of holding up other
   requests.
-### Changed
-
 - API: Every route reads JSON bodies and boolean query parameters the same
   way. A body must be sent as `Content-Type: application/json` (otherwise
   `415`), may only hold the fields the route knows and exactly one JSON
@@ -53,6 +51,13 @@ those commits.
   add it.
 - API: A `429` of the Kubernetes API server keeps the `Retry-After` it
   asked for.
+- Helm: Updating the chart repositories' indexes needs a global admin, like
+  adding and removing them; operators could before. The three repository
+  actions no longer depend on the admin's active cluster: they work with no
+  cluster, on a read-only cluster and where Helm is unavailable, and their
+  audit rows name no cluster. Upgrade note: scripts that call
+  `POST /api/plugins/helm/repos/update` with an operator's session now get
+  `403 admin_required`.
 
 ### Removed
 

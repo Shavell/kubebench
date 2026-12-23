@@ -271,6 +271,22 @@ func TestRouteAccessTable(t *testing.T) {
 			t.Errorf("nonMutatingLevels names %s, which is not registered", pattern)
 		}
 	}
+	// Only the routes of globalAdminRoutes skip the cluster gates, and
+	// they are admin routes of a plugin.
+	for _, rt := range e.srv.routeTable {
+		pattern := rt.method + " " + rt.path
+		switch {
+		case rt.global != globalAdminRoutes[pattern]:
+			t.Errorf("%s: global %v, globalAdminRoutes says %v", pattern, rt.global, globalAdminRoutes[pattern])
+		case rt.global && (rt.level != accessAdmin || rt.plugin == ""):
+			t.Errorf("%s is global at %s access (plugin %q)", pattern, accessNames[rt.level], rt.plugin)
+		}
+	}
+	for pattern := range globalAdminRoutes {
+		if !seen[pattern] {
+			t.Errorf("globalAdminRoutes names %s, which is not registered", pattern)
+		}
+	}
 	for _, p := range plugin.All() {
 		if pluginRoutes[p.Manifest().ID] == 0 {
 			t.Errorf("plugin %s registered no routes", p.Manifest().ID)

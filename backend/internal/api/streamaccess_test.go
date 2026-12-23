@@ -275,7 +275,7 @@ func TestStreamAccessAfterExternalSignIn(t *testing.T) {
 			c := &call{user: user, token: token}
 			req := httptest.NewRequest(http.MethodPost, "/api/exec", nil)
 			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(e.cluster))
-			if err := e.srv.authorize(req, c, accessExec, nil, true); err != nil {
+			if err := e.srv.authorize(req, c, accessExec, nil, true, false); err != nil {
 				t.Fatal(err)
 			}
 			reviews := e.impersonationReviews()

@@ -21,7 +21,7 @@ import '@/shared/tabPage.css'
 
 /**
  * Chart repositories (design §7.4), shared by every cluster: admins add
- * and remove them, operators update their indexes.
+ * and remove them and update their indexes.
  */
 export function RepoListPage() {
   const { t } = useTranslation(NS)
@@ -91,7 +91,7 @@ export function RepoListPage() {
         <Button variant="secondary" icon="cloud-download" onClick={openInstallTab} disabled={!write.allowed} title={write.reason ?? undefined}>
           {t('releases.install')}
         </Button>
-        <Button variant="secondary" icon="sync" busy={updating} disabled={!write.allowed} title={write.reason ?? t('repos.updateHint')} onClick={() => void update()}>
+        <Button variant="secondary" icon="sync" busy={updating} disabled={!admin.allowed} title={admin.reason ?? t('repos.updateHint')} onClick={() => void update()}>
           {t('repos.update')}
         </Button>
         <Button icon="add" disabled={!admin.allowed} title={admin.reason ?? undefined} onClick={() => setAdding(true)}>

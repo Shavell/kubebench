@@ -152,7 +152,10 @@ The contract:
   `AccessContribute` (v0.6) is for KubeBench-side data that every user of
   the cluster sees (shared notes): operator or admin, also on a read-only
   cluster, mutations audited. `c.Role` is the caller's role on the active
-  cluster.
+  cluster. `AccessAdmin|Global` (v0.14) is for an admin route about
+  KubeBench's server-wide state that never touches a cluster (Helm's chart
+  repositories): it works whatever cluster is active, or none, skips
+  `Detect` and gets `c.Runtime == nil`.
 - **Time limit**: routes of every level but `AccessAdmin` run under
   `KUBEBENCH_REQUEST_TIMEOUT` (30 s by default): pass `r.Context()` to
   cluster calls and report errors with `plugin.WriteK8sError`, which turns
