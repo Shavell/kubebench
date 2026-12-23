@@ -83,7 +83,7 @@ test: node_modules/.package-lock.json ## Run Go tests, the frontend checks (tsc,
 	npm run lint
 	npm run i18n:check
 	npm test
-	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
+	node --test e2e/safety.test.mjs scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs scripts/workflows.test.mjs
 	go -C backend test ./...
 
 e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUBECONFIG, KUBECONFIG2, KUBEBENCH_URL, KUBEBENCH_ADMIN_PASSWORD; see e2e/README.md)

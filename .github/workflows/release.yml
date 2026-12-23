@@ -59,6 +59,12 @@ env:
   HELM_VERSION: v3.22.1
   GOVULNCHECK_VERSION: v1.10.0
 
+defaults:
+  run:
+    # bash -eo pipefail: a failing command is not hidden by a pipe
+    # (scripts/workflows.test.mjs).
+    shell: bash
+
 jobs:
   # Every other job waits for this one: it resolves the tag to its commit
   # and refuses branches and tags on commits that are not on main.
