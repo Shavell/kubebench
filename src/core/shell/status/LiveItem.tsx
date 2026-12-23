@@ -11,6 +11,7 @@ import { useMenuAnchor } from './useMenuAnchor'
 const ICONS: Record<LiveState, string> = {
   connecting: 'loading',
   live: 'pulse',
+  degraded: 'warning',
   polling: 'sync',
   offline: 'debug-disconnect',
   off: 'circle-slash',
@@ -35,6 +36,8 @@ export function LiveItem() {
         return polled.length
           ? t('statusBar.live.hint.livePartly', { count: polled.length })
           : t('statusBar.live.hint.live')
+      case 'degraded':
+        return t('statusBar.live.hint.degraded', { count: polled.length, reason: reason ?? '' })
       case 'polling':
         if (!enabled) return t('statusBar.live.hint.disabled', { count: autoRefreshSeconds })
         return reason
@@ -55,7 +58,7 @@ export function LiveItem() {
     id: `polled:${p.topic}`,
     label: p.topic,
     icon: 'sync',
-    detail: p.overflow ? t('statusBar.live.menu.overflow') : p.reason,
+    detail: p.overflow ? t('statusBar.live.menu.overflow') : p.pending ? t('statusBar.live.menu.pending') : p.reason,
     disabled: true,
     onSelect: () => {},
   }))

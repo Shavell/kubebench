@@ -190,6 +190,8 @@
     "truncated": "Die ersten {{loaded}} Objekte werden angezeigt; {{remaining}} weitere sind nicht geladen.",
     "truncatedUnknown": "Die ersten {{loaded}} Objekte werden angezeigt; weitere sind nicht geladen.",
     "loadedOnly": "Suche, Sortierung und Filter gelten nur für die geladenen Objekte.",
-    "loadMore": "{{page}} weitere laden"
+    "loadMore": "{{page}} weitere laden",
+    "stale": "Aktualisierung fehlgeschlagen ({{reason}}); die Liste wird so angezeigt, wie sie vor {{age}} gelesen wurde.",
+    "staleUnknownAge": "Aktualisierung fehlgeschlagen ({{reason}}); die Liste wird so angezeigt, wie sie zuvor gelesen wurde."
   }
 }

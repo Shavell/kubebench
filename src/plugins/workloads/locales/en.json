@@ -402,6 +402,7 @@
       "deleteSelected": "Delete ({{count}})",
       "deleteSelectedTitle": "Delete the selected Pods",
       "deleteTooMany": "{{count}} Pods are selected; one delete takes at most {{max}}. Narrow the selection, e.g. with the filter.",
+      "deleteStale": "The list could not be refreshed; refresh it before deleting Pods.",
       "bulkTitle_one": "Delete {{count}} Pod?",
       "bulkTitle_other": "Delete {{count}} Pods?",
       "bulkMessage": "Pods a controller owns are replaced by new ones.",

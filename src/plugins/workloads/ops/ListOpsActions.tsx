@@ -10,7 +10,7 @@ import { podKey, type PodSelection } from './usePodSelection'
  * Deletes the selected Pods that the list shows (filtered-out ones are never
  * touched), at most MAX_BULK_DELETE at once, as the API takes them.
  */
-function DeleteSelectedPods({ pods, selection }: { pods: Pod[]; selection: PodSelection }) {
+function DeleteSelectedPods({ pods, selection, stale }: { pods: Pod[]; selection: PodSelection; stale: boolean }) {
   const { t } = useWorkloadsTranslation()
   const chosen = pods.filter((p) => selection.selected.has(podKey(p)))
   const tooMany = chosen.length > MAX_BULK_DELETE
@@ -23,11 +23,13 @@ function DeleteSelectedPods({ pods, selection }: { pods: Pod[]; selection: PodSe
     <Button
       variant="danger"
       icon="trash"
-      disabled={tooMany || !remove.allowed}
+      disabled={tooMany || stale || !remove.allowed}
       title={
         tooMany
           ? t('workloadOps.pods.deleteTooMany', { count: chosen.length, max: MAX_BULK_DELETE })
-          : remove.reason ?? t('workloadOps.pods.deleteSelectedTitle')
+          : stale
+            ? t('workloadOps.pods.deleteStale')
+            : remove.reason ?? t('workloadOps.pods.deleteSelectedTitle')
       }
       onClick={() =>
         openOpsDialog({
@@ -52,9 +54,17 @@ function CreateNamespaceButton() {
   )
 }
 
-/** List toolbar actions: bulk delete for Pods, a new namespace for Namespaces. */
-export function ListOpsActions({ resource, rows, selection }: { resource: string; rows: unknown[]; selection: PodSelection }) {
-  if (resource === 'Pods') return <DeleteSelectedPods pods={rows as Pod[]} selection={selection} />
+/**
+ * List toolbar actions: bulk delete for Pods (not while the list could not
+ * be refreshed: `stale`), a new namespace for Namespaces.
+ */
+export function ListOpsActions({ resource, rows, selection, stale = false }: {
+  resource: string
+  rows: unknown[]
+  selection: PodSelection
+  stale?: boolean
+}) {
+  if (resource === 'Pods') return <DeleteSelectedPods pods={rows as Pod[]} selection={selection} stale={stale} />
   if (resource === 'Namespaces') return <CreateNamespaceButton />
   return null
 }

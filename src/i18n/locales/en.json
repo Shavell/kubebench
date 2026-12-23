@@ -190,6 +190,8 @@
     "truncated": "Showing the first {{loaded}} objects; {{remaining}} more are not loaded.",
     "truncatedUnknown": "Showing the first {{loaded}} objects; more are not loaded.",
     "loadedOnly": "Search, sorting and filters apply to the loaded objects only.",
-    "loadMore": "Load {{page}} more"
+    "loadMore": "Load {{page}} more",
+    "stale": "Could not refresh ({{reason}}); showing the list as read {{age}} ago.",
+    "staleUnknownAge": "Could not refresh ({{reason}}); showing the list as read earlier."
   }
 }

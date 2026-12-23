@@ -242,6 +242,7 @@
       "state": {
         "connecting": "Connecting…",
         "live": "Live",
+        "degraded": "Partly live",
         "polling": "Polling",
         "offline": "Offline",
         "off": "Live updates off"
@@ -250,6 +251,8 @@
         "live": "Live updates: views refresh as soon as the cluster changes.",
         "livePartly_one": "Live updates: views refresh as soon as the cluster changes, except {{count}} resource type that is refreshed on a timer.",
         "livePartly_other": "Live updates: views refresh as soon as the cluster changes, except {{count}} resource types that are refreshed on a timer.",
+        "degraded_one": "Live updates do not reach every open view ({{reason}}); {{count}} resource type is refreshed on a timer until they do.",
+        "degraded_other": "Live updates do not reach every open view ({{reason}}); {{count}} resource types are refreshed on a timer until they do.",
         "polling_one": "Live updates are not available for the open views; they refresh every second.",
         "polling_other": "Live updates are not available for the open views; they refresh every {{count}} seconds.",
         "refused": "Live updates are not available: {{reason}}",
@@ -263,6 +266,7 @@
         "label": "Live updates",
         "watched": "Watched: {{topics}}",
         "overflow": "too many resource types open at once",
+        "pending": "waiting for live updates",
         "turnOff": "Turn live updates off",
         "turnOn": "Turn live updates on"
       }

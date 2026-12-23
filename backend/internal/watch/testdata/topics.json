@@ -1,0 +1,180 @@
+{
+  "_comment": "Watch topics and whether the server accepts them as a resource topic (watch.ValidTopic) or a KubeBench-internal topic (watch.IsInternalTopic). The frontend's src/core/live/topics.test.ts checks its own validation against the same list.",
+  "topics": [
+    {
+      "topic": "pods",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "deployments.apps",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "applications.argoproj.io",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "volumesnapshots.snapshot.storage.k8s.io",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "a",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "0a-9",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "Pods",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods,",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods,services",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods..apps",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": ".pods",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods.",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "-pods",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods-",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods/log",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods apps",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "pods_apps",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": " pods",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "café",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:notes",
+      "resource": false,
+      "internal": true
+    },
+    {
+      "topic": "kubebench:a",
+      "resource": false,
+      "internal": true
+    },
+    {
+      "topic": "kubebench:my-data2",
+      "resource": false,
+      "internal": true
+    },
+    {
+      "topic": "kubebench:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "resource": false,
+      "internal": true
+    },
+    {
+      "topic": "kubebench:",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:Notes",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:-notes",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:notes-",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "notes",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "pods.kubebench",
+      "resource": true,
+      "internal": false
+    },
+    {
+      "topic": "other:notes",
+      "resource": false,
+      "internal": false
+    },
+    {
+      "topic": "kubebench:my.data",
+      "resource": false,
+      "internal": false
+    }
+  ]
+}

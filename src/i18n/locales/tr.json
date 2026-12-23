@@ -190,6 +190,8 @@
     "truncated": "İlk {{loaded}} nesne gösteriliyor; {{remaining}} nesne daha yüklenmedi.",
     "truncatedUnknown": "İlk {{loaded}} nesne gösteriliyor; diğerleri yüklenmedi.",
     "loadedOnly": "Arama, sıralama ve filtreler yalnızca yüklenen nesnelere uygulanır.",
-    "loadMore": "{{page}} tane daha yükle"
+    "loadMore": "{{page}} tane daha yükle",
+    "stale": "Yenilenemedi ({{reason}}); liste {{age}} önce okunduğu hâliyle gösteriliyor.",
+    "staleUnknownAge": "Yenilenemedi ({{reason}}); liste daha önce okunduğu hâliyle gösteriliyor."
   }
 }

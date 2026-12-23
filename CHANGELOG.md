@@ -16,6 +16,28 @@ those commits.
 
 ## [Unreleased]
 
+### Fixed
+
+- Lists: A refresh that fails for a moment (network, timeout, server error)
+  no longer replaces a loaded resource or Events list with an error page;
+  the rows stay, with a notice saying how old they are and a Retry button,
+  and bulk Pod delete waits for a successful refresh. A list that could not
+  be loaded at all offers Retry too.
+- Live updates: Views opened while their live-update stream is refused (too
+  many streams, or the cluster connection is being rebuilt) are refreshed on
+  a timer until it opens, and the status bar shows "Partly live" with the
+  reason instead of "Live".
+- Live updates: Opening another view no longer loses changes that the
+  previous live-update stream had not delivered yet (a deleted Pod could stay
+  listed), and a change between a view's first read and its stream opening
+  is no longer missed.
+- Live updates: A view that names an invalid live-update topic (for example
+  an external plugin's `Pods`) is refreshed on a timer instead of stopping
+  live updates for every view.
+- Live updates: A refused stream for newly opened views is no longer retried
+  once the session has ended, and the end of a stream that was already
+  replaced no longer delays subscribing new views.
+
 ## [0.12.0] - 2026-12-23
 
 ### Security

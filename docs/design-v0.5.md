@@ -1805,7 +1805,13 @@ start lazily and stop when unused. Frontend: scoped invalidation
   only carries the changes in namespaces its user may list.
 - **Frontend**: queries declare `scope: {topics, namespace?}`
   (`useQuery`/`useProviderQuery`/`usePluginQuery`, SDK
-  `data.usePluginQuery`). `refreshData()` re-runs every query (mutations);
+  `data.usePluginQuery`). A failed refresh normally replaces the data with
+  the error; the resource and event lists pass `keepOnTransientError`
+  (`useQuery`/`useProviderQuery` option), so a network failure, timeout or
+  5xx keeps the rows, marked `stale` with the error and `lastSuccessAt`,
+  under a "could not refresh" notice with Retry (bulk Pod delete is off
+  meanwhile); new inputs and other failures (401, 403, 404, a cluster
+  change) still drop them. `refreshData()` re-runs every query (mutations);
   `refreshTopics(changes)` only the queries of a changed topic in that
   namespace (the TS signature keeps `refreshData()` argument-free because
   it is used as an event handler). Refreshes are paced
@@ -1822,12 +1828,22 @@ start lazily and stop when unused. Frontend: scoped invalidation
   refreshes of polled topics are paced like live ones. The stream subscribes to the union of
   the mounted queries' topics (`live.watch` provider; the mock reports all
   topics live), opens a replacement before closing the old stream when
-  topics are added, refreshes a topic once its informer synced and every
-  view after a reconnect. Status bar: Live / Polling / Offline (red;
-  reconnects with backoff) / Connecting / Live updates off; its menu lists
-  polled topics with the reason and toggles the setting. Settings → Data →
-  Live updates (default on). Auto-refresh stays the fallback: while live,
-  it refreshes queries without topics and polled topics (polled topics
+  topics are added, leaves out topics the server would refuse (they are
+  polled with the reason `watch.invalid_topic` and reported once in the
+  console; the mock refuses them like the server), refreshes a topic once
+  when a stream first reports it live (or live again after starting or
+  polling), the topics a replacement takes over from the old stream (whose
+  pending changes are lost with it), and every view after a reconnect.
+  Until a replacement opens, the topics it would add are polled; when it is
+  refused (`429`, `503` while the cluster connection is rebuilt) the open
+  stream goes on, the new topics stay polled with the refusal as reason and
+  the replacement is retried (after a minute; never once the session is
+  gone).
+  Status bar: Live / Partly live (a replacement was refused) / Polling /
+  Offline (red; reconnects with backoff) / Connecting / Live updates off;
+  its menu lists polled topics with the reason and toggles the setting. Settings → Data →
+  Live updates (default on). Auto-refresh stays the fallback: while live
+  (or partly live), it refreshes queries without topics and polled topics (polled topics
   every 30 s when auto-refresh is off); otherwise everything.
 
 ### 7.11 Updates and What's new (core)

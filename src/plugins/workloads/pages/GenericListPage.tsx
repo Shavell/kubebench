@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useNamespaceNames } from '@/core/namespaceNames'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { useContextStore } from '@/core/store/contextStore'
-import { useProviderQuery, useProviders } from '@/data/DataContext'
+import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
 import type { TabDescriptor } from '@/core/plugin/types'
 import type { KubeObject } from '@/data/types'
 import { formatNumber } from '@/i18n/format'
 import { ListFilterBar } from '@/shared/ListFilterBar'
 import { useListLimit } from '@/shared/listLimit'
 import { ListTruncatedNotice } from '@/shared/ListTruncatedNotice'
+import { StaleDataNotice } from '@/shared/StaleDataNotice'
 import { Table } from '@/shared/Table'
 import { Toolbar } from '@/shared/Toolbar'
 import { EmptyState } from '@/shared/EmptyState'
@@ -48,6 +49,7 @@ function CatalogListPage({ tab }: { tab: TabDescriptor }) {
     [key, nsFilter, limit],
     // Catalog keys are resource names, i.e. watch topics (group-qualified where ambiguous).
     { topics: [topicOf(descriptor, key)], namespace: nsFilter },
+    { keepOnTransientError: true },
   )
 
   if (!descriptor) return <div className="page-loading">{t('list.unknownResource', { key })}</div>
@@ -74,12 +76,14 @@ function CatalogListPage({ tab }: { tab: TabDescriptor }) {
 
   const body = () => {
     // A failed request must not pass for an empty list (live mode never shows stand-in data).
-    if (query.error) {
+    // Rows read earlier stay when a refresh fails transiently (the notice above says so).
+    if (query.error && !query.data) {
       return (
         <Unavailable
           code={query.errorCode} reasonCode={query.errorReason}
           reason={query.error}
           title={t('list.loadFailed', { resource: label })}
+          onRetry={refreshData}
         />
       )
     }
@@ -132,7 +136,8 @@ function CatalogListPage({ tab }: { tab: TabDescriptor }) {
         </ListFilterBar>
         <NewResourceButton kind={descriptor.kind} namespace={nsFilter} />
       </Toolbar>
-      {!query.error && <ListTruncatedNotice truncated={query.data?.truncated} loaded={all.length} onLoadMore={loadMore} />}
+      <StaleDataNotice stale={query.stale} error={query.error} lastSuccessAt={query.lastSuccessAt} onRetry={refreshData} />
+      <ListTruncatedNotice truncated={query.data?.truncated} loaded={all.length} onLoadMore={loadMore} />
       {body()}
       <ResourceDialogs />
       <WorkloadOpsDialogs />

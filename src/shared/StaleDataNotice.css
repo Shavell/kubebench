@@ -1,0 +1,19 @@
+.kb-stale-data {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vscode-foreground);
+}
+.kb-stale-data .codicon {
+  color: var(--vscode-editorWarning-foreground);
+}
+.kb-stale-data__text {
+  flex: 1;
+  min-width: 200px;
+}
