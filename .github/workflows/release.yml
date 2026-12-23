@@ -1,8 +1,14 @@
 name: Release
 
 # Runs when a v* tag is pushed (the image and the chart are pushed too, a
-# tag with a "-" suffix becomes a pre-release) or by hand. Either way the
-# GitHub release stays a draft until a maintainer publishes it.
+# tag with a "-" suffix becomes a pre-release) or by hand on such a tag.
+# Either way the GitHub release stays a draft until a maintainer publishes
+# it.
+#
+# Source: only a v* tag whose commit is on main is released
+# (scripts/release-source.sh), and the CI and Trivy checks run again on
+# that commit before anything is built: documentation-only commits skip CI
+# on main, so its status is not enough.
 #
 # Supply chain: GoReleaser writes SPDX SBOMs (syft) for the archives and
 # packages and signs checksums.txt keylessly with cosign (Sigstore, this
@@ -11,12 +17,9 @@ name: Release
 # attestations; a pushed image is signed with cosign and attested too.
 # docs/releasing.md lists the verification commands.
 on:
+  # Run it on the release tag (Use workflow from > Tags > vX.Y.Z).
   workflow_dispatch:
     inputs:
-      version:
-        description: Version to release, e.g. v0.5.0 (the tag is created on the selected branch when missing)
-        required: true
-        type: string
       prerelease:
         description: Mark the GitHub release as a pre-release
         type: boolean
@@ -36,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.version || github.ref_name }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -46,50 +49,72 @@ env:
   HELM_VERSION: v3.22.1
 
 jobs:
+  # Every other job waits for this one: it resolves the tag to its commit
+  # and refuses branches and tags on commits that are not on main.
+  verify-source:
+    name: Verify the source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      version: ${{ steps.source.outputs.version }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the tag and check that it is on main
+        id: source
+        env:
+          REF: ${{ github.ref }}
+        run: scripts/release-source.sh "$REF" | tee -a "$GITHUB_OUTPUT"
+
+  # The required checks of main, run again on the commit being released.
+  ci:
+    name: CI
+    needs: verify-source
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.verify-source.outputs.sha }}
+    permissions:
+      contents: read
+
+  trivy:
+    name: Trivy
+    needs: verify-source
+    uses: ./.github/workflows/trivy.yml
+    with:
+      ref: ${{ needs.verify-source.outputs.sha }}
+    permissions:
+      contents: read
+
   release:
     name: Draft GitHub release
+    needs: [verify-source, ci, trivy]
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # The write token is handed only to the steps that need it (tag push,
-    # GoReleaser, gh); it is never stored in .git/config, where npm install
-    # scripts, tests and builds could read it.
+    # The write token is handed only to the steps that need it (GoReleaser,
+    # gh); it is never stored in .git/config, where npm install scripts,
+    # tests and builds could read it.
     permissions:
-      contents: write # push the tag, create the draft release, upload assets
+      contents: write # create the draft release, upload assets
       id-token: write # keyless cosign signature and provenance attestations
       attestations: write # store the provenance attestations
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      version: ${{ steps.version.outputs.version }}
+      tag: ${{ needs.verify-source.outputs.tag }}
+      version: ${{ needs.verify-source.outputs.version }}
+    env:
+      # GoReleaser releases this tag even when another one names the commit.
+      GORELEASER_CURRENT_TAG: ${{ needs.verify-source.outputs.tag }}
     steps:
-      - name: Validate the version
-        id: version
-        env:
-          # A tag push has no inputs: use the tag.
-          INPUT_VERSION: ${{ inputs.version || github.ref_name }}
-        run: |
-          if [[ ! "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::version must look like v0.5.0 or v0.5.0-rc.1, got '$INPUT_VERSION'"
-            exit 1
-          fi
-          echo "tag=$INPUT_VERSION" >>"$GITHUB_OUTPUT"
-          echo "version=${INPUT_VERSION#v}" >>"$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.verify-source.outputs.sha }}
           fetch-depth: 0 # tags and history for GoReleaser and scripts/version.sh
           persist-credentials: false
-
-      - name: Release an existing tag as it is
-        id: tag
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            git checkout --detach "refs/tags/$TAG"
-            echo "exists=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >>"$GITHUB_OUTPUT"
-          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -107,25 +132,14 @@ jobs:
 
       - name: Check versions, CHANGELOG and manifests
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
         run: scripts/check-release.sh "$VERSION"
       - name: Test
         run: make test
 
-      - name: Create the tag
-        if: steps.tag.outputs.exists == 'false'
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$TAG" -m "KubeBench $TAG"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG"
-
       - name: Extract the release notes
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
         run: scripts/extract-changelog.sh "$VERSION" >"$RUNNER_TEMP/release-notes.md"
 
       - name: Build the frontend
@@ -169,10 +183,10 @@ jobs:
           subject-checksums: build/release/checksums.txt
 
       - name: Mark as pre-release
-        if: inputs.prerelease || (github.event_name == 'push' && contains(github.ref_name, '-'))
+        if: inputs.prerelease || contains(github.ref_name, '-')
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
         run: gh release edit "$TAG" --prerelease
 
       # Image tarballs for the offline bundle (the same as `docker save`). The
@@ -191,12 +205,12 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          tags: ${{ env.IMAGE }}:${{ needs.verify-source.outputs.version }}
           build-args: |
-            VERSION=${{ steps.version.outputs.version }}
+            VERSION=${{ needs.verify-source.outputs.version }}
             COMMIT=${{ steps.build.outputs.commit }}
             DATE=${{ steps.build.outputs.date }}
-          outputs: type=docker,dest=build/images/kubebench_${{ steps.version.outputs.version }}_linux_amd64.tar
+          outputs: type=docker,dest=build/images/kubebench_${{ needs.verify-source.outputs.version }}_linux_amd64.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Image tarball (linux/arm64)
@@ -204,18 +218,18 @@ jobs:
         with:
           context: .
           platforms: linux/arm64
-          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          tags: ${{ env.IMAGE }}:${{ needs.verify-source.outputs.version }}
           build-args: |
-            VERSION=${{ steps.version.outputs.version }}
+            VERSION=${{ needs.verify-source.outputs.version }}
             COMMIT=${{ steps.build.outputs.commit }}
             DATE=${{ steps.build.outputs.date }}
-          outputs: type=docker,dest=build/images/kubebench_${{ steps.version.outputs.version }}_linux_arm64.tar
+          outputs: type=docker,dest=build/images/kubebench_${{ needs.verify-source.outputs.version }}_linux_arm64.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Offline bundle
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
         run: |
           scripts/offline-bundle.sh "$VERSION" \
             --chart "build/extra/kubebench-$VERSION.tgz" \
@@ -225,7 +239,7 @@ jobs:
       - name: Check that the draft release has its notes
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
         run: |
           gh release view "$TAG" --json body --jq .body >"$RUNNER_TEMP/draft-notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/draft-notes.md"; then
@@ -235,8 +249,8 @@ jobs:
       - name: Upload the offline bundle to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
         run: |
           gh release upload "$TAG" --clobber \
             "build/bundle/kubebench-offline-$VERSION.tar.gz" \
@@ -258,8 +272,8 @@ jobs:
       - name: Upload the provenance to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          VERSION: ${{ needs.verify-source.outputs.version }}
           ARCHIVES: ${{ steps.attest-archives.outputs.bundle-path }}
           FILES: ${{ steps.attest-files.outputs.bundle-path }}
         run: |
@@ -277,7 +291,7 @@ jobs:
 
       - name: Summary
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
         run: |
           {
             echo "### KubeBench $TAG"

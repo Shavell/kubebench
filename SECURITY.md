@@ -95,13 +95,13 @@ The full threat model and a hardening checklist for operators are in
 
   ```bash
   cosign verify-blob --bundle checksums.txt.sigstore.json \
-    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     checksums.txt
   sha256sum --check --ignore-missing checksums.txt
 
   cosign verify ghcr.io/shavell/kubebench:<version> \
-    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+    --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
   gh attestation verify kubebench_<version>_linux_amd64.tar.gz --repo Shavell/kubebench

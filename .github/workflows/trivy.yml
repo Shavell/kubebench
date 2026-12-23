@@ -7,6 +7,8 @@ name: Trivy
 #   misconfigurations fail the job; HIGH findings are reported.
 # - image (weekly, manual): the image of the latest published release, so
 #   new advisories against what users run show up without a code change.
+# - release (called by the release workflow on the commit it releases): the
+#   repo job's failing check, without uploading results.
 # Accepted findings go into .trivyignore, each with its reason.
 on:
   push:
@@ -20,12 +22,20 @@ on:
   schedule:
     - cron: "41 4 * * 1"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to scan (the release workflow's tag commit)
+        type: string
+        required: true
 
 permissions:
   contents: read
 
+# A called workflow sees the caller's github context: the literal prefix
+# keeps this group apart from the other workflows the release calls.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: trivy-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -35,7 +45,7 @@ env:
 jobs:
   repo:
     name: trivy (repo)
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    if: ${{ !inputs.ref && (github.event_name == 'push' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -75,9 +85,31 @@ jobs:
           format: table
           exit-code: "1"
 
+  release:
+    name: trivy (release)
+    if: ${{ inputs.ref != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Fail on critical misconfigurations
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL
+          format: table
+          exit-code: "1"
+
   image:
     name: trivy (image)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.ref && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

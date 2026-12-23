@@ -95,19 +95,25 @@ git tag -a vX.Y.Z -m "KubeBench vX.Y.Z" && git push origin vX.Y.Z
 
 The **Release** workflow starts on every pushed `v*` tag and then also
 pushes the image and the chart; a tag with a suffix (`v0.9.0-rc.1`) becomes
-a pre-release. To release without a tag push, or without pushing the image
-or the chart, run it by hand instead (Actions > Release > Run workflow) on
-`main` with:
+a pre-release. It releases only a tag whose commit is on `main`
+(`scripts/release-source.sh`): a run on a branch, or on a tag of a commit
+that `main` does not contain, fails before anything is built. It then runs
+the required checks of `main` again on that commit (the `ci.yml` jobs and
+Trivy's failing check, as reusable workflows), because documentation-only
+commits do not run CI on `main`; only then does it build. To release
+without pushing the image or the chart, or to start the workflow again
+for a tag, run it by hand on the tag (Actions > Release > Run workflow,
+Use workflow from > Tags > `vX.Y.Z`, or `gh workflow run release.yml --ref
+vX.Y.Z`) with:
 
 | Input | Meaning |
 |---|---|
-| `version` | `vX.Y.Z`; the tag is created on the selected commit when it does not exist yet, an existing tag is released as it is |
 | `prerelease` | mark the GitHub release as a pre-release (versions with `-rc.N` and the like are marked anyway) |
 | `push_image` | also push the multi-arch image `ghcr.io/shavell/kubebench:X.Y.Z` (+ `X.Y`, and `latest` for final releases) |
 | `push_chart` | also push the chart to `oci://ghcr.io/shavell/charts/kubebench` |
 
 The workflow checks versions and the CHANGELOG (`scripts/check-release.sh`),
-runs `make test`, tags, builds the frontend, runs GoReleaser (binaries,
+runs `make test`, builds the frontend, runs GoReleaser (binaries,
 archives, `.deb`/`.rpm`, an SPDX SBOM per archive and package,
 `checksums.txt` and its keyless cosign signature, a **draft** release whose
 notes are the CHANGELOG section), attaches the chart `.tgz`, the manifests
@@ -212,7 +218,7 @@ SBOMs):
 ```bash
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt
@@ -222,7 +228,7 @@ The container image is signed with cosign:
 
 ```bash
 cosign verify ghcr.io/shavell/kubebench:0.8.2 \
-  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/(heads|tags)/' \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -246,8 +252,11 @@ gh attestation verify kubebench_0.8.2_linux_amd64.tar.gz --repo Shavell/kubebenc
   --bundle kubebench-0.8.2.intoto.jsonl
 ```
 
-0.8.1 is the first release with signatures, SBOMs and attestations; the
-releases before it were withdrawn.
+Releases are made only from tags, so the identity names the tag
+(`release.yml@refs/tags/vX.Y.Z`). 0.8.1 is the first release with
+signatures, SBOMs and attestations, and the only one made from `main`:
+verify it with `@refs/heads/main$` in the identity instead. The releases
+before it were withdrawn.
 
 ## Continuous integration
 
@@ -258,9 +267,9 @@ pull request; scheduled runs are weekly, on Mondays.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
+| `ci.yml` (CI) | push to `main`, pull requests; weekly (`vulncheck` and `fuzz` only); called by Release on the release commit (all but `fuzz`) | jobs `frontend` (oxlint, tsc, build, i18n, tests), `backend` (gofmt, vet, race tests, build), `vulncheck` (govulncheck; `npm audit --omit=dev --audit-level=high`), `chart` (Helm 3 and Helm 4 lint, kubeconform, rendered manifests current), `packaging` (`goreleaser check`, Dockerfile check), `scripts` (shellcheck), `workflows` (actionlint), `fuzz` (every Go fuzz target for 30 s; push to `main` and weekly only, not a required check) |
 | `codeql.yml` (CodeQL) | push to `main`, pull requests, weekly | `security-extended` queries for Go and TypeScript |
-| `trivy.yml` (Trivy) | push to `main`, pull requests: job `trivy (repo)`; weekly: job `trivy (image)` | repo: misconfigurations of the Dockerfile, the chart and `deploy/`, and vulnerabilities in `backend/go.mod` and `package-lock.json` (CRITICAL and HIGH reported, only CRITICAL misconfigurations fail); image: the image of the latest published release |
+| `trivy.yml` (Trivy) | push to `main`, pull requests: job `trivy (repo)`; weekly: job `trivy (image)`; called by Release: job `trivy (release)` (the failing check of `trivy (repo)`, nothing uploaded) | repo: misconfigurations of the Dockerfile, the chart and `deploy/`, and vulnerabilities in `backend/go.mod` and `package-lock.json` (CRITICAL and HIGH reported, only CRITICAL misconfigurations fail); image: the image of the latest published release |
 | `dependency-review.yml` | pull requests | fails when a pull request adds a runtime dependency with a high or critical advisory |
 | `scorecard.yml` (Scorecard) | push to `main`, weekly, branch protection changes | [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Shavell/kubebench), published for the README badge |
 
@@ -298,9 +307,12 @@ Two repository rulesets protect what a release is built from:
   may bypass: with a single maintainer, who cannot approve their own pull
   request, that is how pull requests are merged (`gh pr merge --admin`, or
   "Merge without waiting for requirements").
-- **`release-tags`** (`v*`): a release tag cannot be deleted or moved to
-  another commit, so a published version always points at the source it
-  was built from.
+- **`release-tags`** (`v*`): only maintainers (repository
+  administrators) can create a release tag (restricted creations, with
+  the administrators as the only bypass), and a release tag cannot be
+  deleted or moved to another commit, so a published version always
+  points at the source it was built from. The release workflow never
+  creates tags.
 
 Accepted Trivy findings go into `.trivyignore`, each with its reason (there
 are none). Known MEDIUM findings, below the reported severities:
