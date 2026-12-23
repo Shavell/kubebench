@@ -542,6 +542,7 @@ fields (counts, capacity, requests, limits) are always present.
 | POST | `/api/proxy/routes/{ns}/{name}` | browse | `?scheme=` | OpenShift (§7.15): `ProxySession` for the Service port behind the Route (its `targetPort` as a Service port name or a named target port; a number as a numbered target port, the endpoint port of the Service's EndpointSlices behind a named target port, or the Service port; none: the first port), with `target.host` = the Route's host; `400` (`proxy.route_not_service`, `proxy.route_no_port`) for a Route that does not lead to a Service port; audited once as `route.proxy`, target `route/<ns>/<name>`, detail `{"scheme","host","path","service"}` |
 | GET | `/api/proxy/sessions/{token}` | authed | only the session that opened it | `ProxySession` with the latest `navigations` |
 | DELETE | `/api/proxy/sessions/{token}` | authed | only the session that opened it | `{"ok":true}` |
+| GET | `/proxy/{token}` | public | — | `302` to `/proxy/{token}/` (the query kept), so that the page's relative links resolve below the token |
 | GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS | `/proxy/{token}/{path...}` | public (the token is the credential) | anything the proxied page sends | the page, through `/api/v1/namespaces/<ns>/<services\|pods>/<scheme>:<name>:<port>/proxy/<path>` |
 
 `ProxySession` is `{"token","base","sandboxed","readOnly","target":{"kind","namespace","name","port","scheme","host"?},"navigations":[{"seq","location"}]}`
