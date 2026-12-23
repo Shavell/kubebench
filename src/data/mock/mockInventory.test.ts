@@ -175,6 +175,53 @@ describe('mock inventory addCluster impersonation', () => {
   })
 })
 
+const mappingsModule = './mockGroupMappings.ts'
+const { mockMappings } = (await import(mappingsModule)) as {
+  mockMappings: { id: number; group: string; source: string; role: string; cluster: string }[]
+}
+
+describe('mock inventory group mappings', () => {
+  beforeEach(() => {
+    storage.clear()
+  })
+
+  const ids = async (name: string) =>
+    (await (createMockInventory() as unknown as { listClusters(): Promise<{ id: number; name: string }[]> }).listClusters())
+      .find((c) => c.name === name)?.id ?? -1
+  type Editable = InventoryLike & {
+    updateCluster(id: number, update: { name?: string }): Promise<void>
+    removeCluster(id: number): Promise<void>
+  }
+
+  it('moves the mappings of a renamed cluster, like the server', async () => {
+    const inventory = createMockInventory() as Editable
+    await inventory.updateCluster(await ids('staging'), { name: 'staging-2' })
+    assert.deepEqual(mockMappings.filter((m) => m.group === 'developers').map((m) => m.cluster), ['staging-2'])
+    await inventory.updateCluster(await ids('staging-2'), { name: 'staging' })
+  })
+
+  it('refuses a rename onto mappings of the new name', async () => {
+    const inventory = createMockInventory() as Editable
+    mockMappings.push({ id: 99, group: 'DEVELOPERS', source: '', role: 'operator', cluster: 'qa' })
+    try {
+      await assert.rejects(inventory.updateCluster(await ids('staging'), { name: 'qa' }), (err: { status: number; reason: string }) =>
+        err.status === 409 && err.reason === 'clusters.rename_mapping_conflict')
+      assert.equal(mockMappings.find((m) => m.group === 'developers')?.cluster, 'staging')
+      assert.ok((await inventory.listClusters()).some((c) => c.name === 'staging'))
+    } finally {
+      mockMappings.splice(mockMappings.findIndex((m) => m.id === 99), 1)
+    }
+  })
+
+  it('deletes the mappings of a removed cluster', async () => {
+    const inventory = createMockInventory() as Editable
+    const before = mockMappings.length
+    await inventory.removeCluster(await ids('prod-eu-west-1'))
+    assert.equal(mockMappings.length, before - 1)
+    assert.ok(!mockMappings.some((m) => m.cluster === 'prod-eu-west-1'))
+  })
+})
+
 describe('mock inventory selects clusters by ID', () => {
   beforeEach(() => {
     storage.clear()

@@ -69,7 +69,7 @@
     "noNotes": "This release has no notes.",
     "releasePage": "Open the release page",
     "howTo": "How to upgrade",
-    "backup": "Back up first: KubeBench migrates its database when it starts, and an older version cannot open it again.",
+    "backup": "KubeBench copies its database before migrating it to a new schema (kubebench.db.pre-v<new>-from-v<old>.bak in the data directory). An older version cannot open the migrated database: going back means restoring that copy first. Keep regular backups too.",
     "guide": "Upgrade guide",
     "copy": "Copy the command",
     "close": "Close"

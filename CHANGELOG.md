@@ -18,16 +18,27 @@ those commits.
 
 ### Security
 
+- Clusters: Group mappings follow a renamed cluster and are removed with a
+  deleted one; a rename that would clash with the new name's mappings is
+  refused. With `KUBEBENCH_AUTH_REQUIRE_GROUP`, mappings to clusters that are
+  not in the inventory no longer admit a user.
 - Helm: Chart uploads and downloads are limited in size and number (uploads
   `409`, downloads `429` beyond the limits), and downloaded archives are
   removed once loaded.
 
 ### Added
 
+- Upgrades: Before migrating an existing database to a new schema, KubeBench
+  copies it next to itself (`kubebench.db.pre-v<new>-from-v<old>.bak`, the two
+  newest kept) and does not start when the copy cannot be written
+  (`KUBEBENCH_SKIP_MIGRATION_BACKUP` skips it). The deployment guide describes
+  how to roll back with it.
 - API: `DELETE /api/clusters/{id}` removes a cluster by its ID.
 
 ### Changed
 
+- Installer: `install.sh` refuses to install a release older than the
+  installed one unless `--force` is given.
 - Stopping KubeBench gives running requests, such as Helm operations, up to
   25 seconds instead of 10 (`KUBEBENCH_SHUTDOWN_GRACE`; the chart derives it
   from `terminationGracePeriodSeconds`).

@@ -39,6 +39,9 @@ type Config struct {
 	DBPath     string
 	DataDir    string
 	PluginsDir string
+	// SkipMigrationBackup migrates an existing database without copying
+	// it next to itself first (KUBEBENCH_SKIP_MIGRATION_BACKUP).
+	SkipMigrationBackup bool
 
 	// AdminPassword is the bootstrap admin's password
 	// (KUBEBENCH_ADMIN_PASSWORD); empty: the first start generates one.
@@ -159,6 +162,7 @@ func FromEnv(lookup func(string) (string, bool), inCluster bool) (*Config, error
 	c.DBPath = p.str("KUBEBENCH_DB", "kubebench.db")
 	c.DataDir = p.str("KUBEBENCH_DATA_DIR", filepath.Dir(c.DBPath))
 	c.PluginsDir = p.str("KUBEBENCH_PLUGINS_DIR", filepath.Join(c.DataDir, "plugins"))
+	c.SkipMigrationBackup = p.boolean("KUBEBENCH_SKIP_MIGRATION_BACKUP", false)
 
 	c.AdminPassword = p.str("KUBEBENCH_ADMIN_PASSWORD", "")
 

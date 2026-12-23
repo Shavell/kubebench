@@ -69,7 +69,7 @@
     "noNotes": "Bu sürümün notu yok.",
     "releasePage": "Sürüm sayfasını açın",
     "howTo": "Nasıl yükseltilir",
-    "backup": "Önce yedek alın: KubeBench veritabanını açılışta yeni şemaya taşır ve eski bir sürüm onu artık açamaz.",
+    "backup": "KubeBench, veritabanını yeni şemaya taşımadan önce bir kopyasını alır (veri dizininde kubebench.db.pre-v<yeni>-from-v<eski>.bak). Eski bir sürüm taşınmış veritabanını açamaz: geri dönmek için önce bu kopyayı geri yükleyin. Düzenli yedek almayı da sürdürün.",
     "guide": "Yükseltme kılavuzu",
     "copy": "Komutu kopyala",
     "close": "Kapat"

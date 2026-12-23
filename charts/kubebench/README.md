@@ -320,7 +320,12 @@ helm upgrade kubebench oci://ghcr.io/shavell/charts/kubebench --version <new> -n
   --reset-then-reuse-values
 ```
 
-replaces the pod (`Recreate`); the database is migrated on start. With
+replaces the pod (`Recreate`); the database is migrated on start, after a
+copy of it is written next to it on the PVC
+(`/data/kubebench.db.pre-v<new>-from-v<old>.bak`). `helm rollback` alone
+cannot go back past a migration: the older release refuses the newer
+schema. Restore that copy first; see
+[Rolling back](../../docs/deployment.md#rolling-back). With
 `config.updateMode` other than `off`, administrators see new releases in
 the status bar, and every user gets the release's What's new once.
 `--reset-then-reuse-values` (Helm 3.14+) applies the values you set before on

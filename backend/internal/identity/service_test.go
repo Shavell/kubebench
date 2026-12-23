@@ -53,8 +53,13 @@ func TestResolve(t *testing.T) {
 		if g.Admin != tc.admin || !maps.Equal(g.Clusters, tc.clusters) || !slices.Equal(g.Matched, tc.matched) {
 			t.Errorf("%s: got %+v", tc.name, g)
 		}
-		if g.Any() != (tc.admin || len(tc.clusters) > 0) {
-			t.Errorf("%s: Any = %v", tc.name, g.Any())
+		inventory := map[string]bool{"prod": true, "dev": true}
+		if g.Any(inventory) != (tc.admin || len(tc.clusters) > 0) {
+			t.Errorf("%s: Any = %v", tc.name, g.Any(inventory))
+		}
+		// Grants on clusters that are not in the inventory give nothing.
+		if g.Any(map[string]bool{"staging": true}) != tc.admin {
+			t.Errorf("%s: Any without the clusters = %v", tc.name, g.Any(map[string]bool{}))
 		}
 	}
 }

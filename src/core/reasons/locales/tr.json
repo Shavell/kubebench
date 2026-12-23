@@ -127,6 +127,7 @@
     "path_disabled": "Sunucu tarafındaki bir yol ile cluster eklemek kapalı (KUBEBENCH_ALLOW_PATH_KUBECONFIG); bunun yerine kubeconfig'i yapıştırın",
     "path_written": "{{path}}, KubeBench'in isteklerden gelen içerikle yazdığı {{dir}} içinde; bunun yerine sunucunun kendi kubeconfig'ini ekleyin",
     "read_kubeconfig": "{{path}} kubeconfig'i okunamıyor: {{detail}}",
+    "rename_mapping_conflict": "\"{{name}}\" cluster'ı için {{groups}} gruplarının eşlemeleri zaten var: Cluster'ı bu adla yeniden adlandırmadan önce onları değiştirin veya silin",
     "server_side_references": "Kubeconfig {{references}} kullanıyor; bu sunucu yapıştırılan kubeconfig'lerde buna izin vermiyor (KUBEBENCH_ALLOW_KUBECONFIG_EXEC). Kimlik bilgilerini *-data alanları veya bir token olarak gömün",
     "source_required": "Kubeconfig içeriği, yolu veya API adresi zorunludur",
     "too_many_namespaces": "En fazla {{max}} izinli namespace",

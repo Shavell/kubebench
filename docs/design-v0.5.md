@@ -416,8 +416,15 @@ Groups match exactly, ignoring case. At **every** sign-in the user's global
 role and all cluster assignments are re-computed from the mappings and
 replace whatever an admin set manually (the UI says so); several mappings
 for a cluster grant the strongest role; names without a cluster grant
-nothing. A user whose groups grant nothing signs in and sees no cluster,
-or is refused (`no_matching_group`) with `KUBEBENCH_AUTH_REQUIRE_GROUP`.
+nothing (a mapping may be defined before its cluster is added). Renaming
+a cluster moves its mappings to the new name in the same transaction
+(`409 conflict`, `clusters.rename_mapping_conflict`, when a moved mapping
+repeats the group and source of one already defined for the new name);
+deleting a cluster deletes its mappings, so a cluster added later under
+the old name is not granted to the old cluster's groups. A user whose
+groups grant nothing, counting only clusters in the inventory, signs in
+and sees no cluster, or is refused (`no_matching_group`) with
+`KUBEBENCH_AUTH_REQUIRE_GROUP`.
 Admins manage mappings in Settings > Authentication (audited admin routes
 under `/api/settings/auth`, listed in `docs/api.md`); `KUBEBENCH_AUTH_GROUP_MAPPINGS` seeds them once,
 on the first start that has them (audited as `auth.mappings.seed`). The

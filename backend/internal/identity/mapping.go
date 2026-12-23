@@ -18,8 +18,20 @@ type Grants struct {
 	Matched []int64
 }
 
-// Any reports whether the grants give any access.
-func (g Grants) Any() bool { return g.Admin || len(g.Clusters) > 0 }
+// Any reports whether the grants give any access: the admin role, or a
+// role on a cluster of the inventory (inventory holds its names). Mappings
+// may name a cluster before it exists; such a grant gives nothing yet.
+func (g Grants) Any(inventory map[string]bool) bool {
+	if g.Admin {
+		return true
+	}
+	for cluster := range g.Clusters {
+		if inventory[cluster] {
+			return true
+		}
+	}
+	return false
+}
 
 // Role is the global store role the grants give.
 func (g Grants) Role() string {
