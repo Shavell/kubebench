@@ -27,12 +27,14 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
   const [busy, setBusy] = useState(false)
   const [opError, setOpError] = useState<string | null>(null)
 
-  const app = d.labels.app ?? d.labels['k8s-app'] ?? d.name
-  const { data: pods } = useProviderQuery((p) => p.cluster.listPods(d.namespace), [d.namespace], {
-    topics: ['pods'],
-    namespace: d.namespace,
-  })
-  const ownPods = (pods ?? []).filter((p) => p.labels.app === app)
+  // The Deployment's Pods are the ones its selector matches, which the
+  // server picks; without a selector it has none.
+  const { data: pods } = useProviderQuery(
+    (p) => (d.selector ? p.cluster.listPods(d.namespace, { labelSelector: d.selector }) : Promise.resolve([])),
+    [d.namespace, d.selector],
+    { topics: ['pods'], namespace: d.namespace },
+  )
+  const ownPods = pods ?? []
 
   const runOp = async (op: () => Promise<void>) => {
     if (busy) return

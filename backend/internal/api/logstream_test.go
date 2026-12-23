@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -602,4 +603,101 @@ func TestStreamLogsFollowClosesDeletedPods(t *testing.T) {
 	if strings.Contains(w.String(), "event: end") {
 		t.Fatal("a followed selector stream reported its end")
 	}
+}
+
+// A container that is still being created when a live selector stream
+// opens is followed once it runs, without a failing log before that.
+func TestStreamLogsFollowsContainerOnceStarted(t *testing.T) {
+	w := &syncRecorder{header: http.Header{}}
+	sse, err := startSSE(w, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var running atomic.Bool
+	pending := func() logFeed {
+		f := feed("a", func(context.Context) (io.ReadCloser, error) {
+			if !running.Load() {
+				return nil, errors.New("container is waiting to start: ContainerCreating")
+			}
+			return io.NopCloser(strings.NewReader("hello from a\n")), nil
+		})
+		f.source.Started = running.Load()
+		return f
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		follow := &selectorFollow{every: 5 * time.Millisecond, resolve: func(context.Context) ([]logFeed, int, error) {
+			return []logFeed{pending()}, 1, nil
+		}}
+		streamLogs(ctx, sse, []logFeed{pending()}, 1, time.Hour, nil, follow)
+	}()
+	time.Sleep(30 * time.Millisecond) // a few rounds while it is being created
+	running.Store(true)
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(w.String(), "data: [a/app] hello from a"); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log never opened after the container started: %q", w.String())
+		}
+	}
+	cancel()
+	<-done
+	if got := w.String(); !strings.HasPrefix(got, "event: pods\ndata: {\"pods\":[],\"total\":1}\n\n") || strings.Contains(got, "event: error") {
+		t.Fatalf("stream = %q, want the pod announced once it runs and no error", got)
+	}
+}
+
+// A live selector stream forgets the logs of pods that stopped matching:
+// one that ended is not reopened while it still matches, and is followed
+// again when it matches anew.
+func TestStreamLogsForgetsPodsThatLeft(t *testing.T) {
+	w := &syncRecorder{header: http.Header{}}
+	sse, err := startSSE(w, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	matching := true
+	resolve := func(context.Context) ([]logFeed, int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !matching {
+			return nil, 0, nil
+		}
+		return []logFeed{feed("a", func(context.Context) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("hello from a\n")), nil
+		})}, 1, nil
+	}
+	set := func(v bool) {
+		mu.Lock()
+		matching = v
+		mu.Unlock()
+	}
+	count := func() int { return strings.Count(w.String(), "data: [a/app] hello from a") }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		feeds, matched, _ := resolve(ctx)
+		streamLogs(ctx, sse, feeds, matched, time.Hour, nil, &selectorFollow{every: 5 * time.Millisecond, resolve: resolve})
+	}()
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %q", what, w.String())
+			}
+		}
+	}
+	waitFor("the first log", func() bool { return count() == 1 })
+	time.Sleep(30 * time.Millisecond) // ended, still matching: not reopened
+	if count() != 1 {
+		t.Fatalf("an ended log was reopened: %q", w.String())
+	}
+	set(false)
+	waitFor("the pod leaving", func() bool { return strings.Contains(w.String(), `"total":0}`) })
+	set(true)
+	waitFor("the pod followed again", func() bool { return count() == 2 })
+	cancel()
+	<-done
 }

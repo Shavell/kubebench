@@ -7,7 +7,7 @@ import { useProviderQuery } from '@/data/DataContext'
  */
 export function usePodContainers(namespace: string, pod: string | null, current: string): string[] {
   const { data } = useProviderQuery(
-    (p) => (pod ? p.cluster.listPods(namespace) : Promise.resolve([])),
+    (p) => (pod ? p.cluster.listPods(namespace, { name: pod }) : Promise.resolve([])),
     [namespace, pod],
   )
   const names = data?.find((p) => p.name === pod)?.containers.map((c) => c.name) ?? []

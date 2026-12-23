@@ -53,33 +53,3 @@ export const workloadLogsAction: ResourceActionContribution = {
   permission: 'read',
   run: openWorkloadLogs,
 }
-
-interface LabelSelector {
-  matchLabels?: Record<string, string>
-  matchExpressions?: { key: string; operator: string; values?: string[] }[]
-}
-
-/**
- * A Kubernetes label selector in the string syntax of `?selector=`
- * (`app=web,tier in (a,b),!legacy`), or null when it selects nothing.
- */
-export function selectorString(selector: LabelSelector | undefined): string | null {
-  const parts = Object.entries(selector?.matchLabels ?? {}).map(([key, value]) => `${key}=${value}`)
-  for (const { key, operator, values = [] } of selector?.matchExpressions ?? []) {
-    switch (operator) {
-      case 'In':
-        parts.push(`${key} in (${values.join(',')})`)
-        break
-      case 'NotIn':
-        parts.push(`${key} notin (${values.join(',')})`)
-        break
-      case 'Exists':
-        parts.push(key)
-        break
-      case 'DoesNotExist':
-        parts.push(`!${key}`)
-        break
-    }
-  }
-  return parts.length ? parts.join(',') : null
-}

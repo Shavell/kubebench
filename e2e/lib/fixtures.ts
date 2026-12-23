@@ -159,15 +159,18 @@ export function installCrd(s: State, k: Kubectl, kind: string, apiVersion: strin
   return name
 }
 
+/** The label the fixture Deployments select their Pods by: not `app`, as CoreDNS's and many charts' are not. */
+export const WORKLOAD_LABEL = 'kubebench-e2e/workload'
+
 function deployment(name: string, namespace: string, run: string): Manifest {
-  const labels = owned(run, { app: name })
+  const labels = owned(run, { [WORKLOAD_LABEL]: name })
   return {
     apiVersion: 'apps/v1',
     kind: 'Deployment',
     metadata: { name, namespace, labels },
     spec: {
       replicas: 1,
-      selector: { matchLabels: { app: name } },
+      selector: { matchLabels: { [WORKLOAD_LABEL]: name } },
       template: {
         metadata: { labels },
         spec: { terminationGracePeriodSeconds: 0, containers: [{ name: 'main', image: image(), imagePullPolicy: 'IfNotPresent', command: ['sleep', '3600'] }] },

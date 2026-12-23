@@ -16,6 +16,17 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- API: `/api/pods`, `/api/deployments`, `/api/services` and `/api/nodes` take
+  `name` and `labelSelector`, and Deployments carry their `selector`.
+
+### Changed
+
+- Workloads: The detail pages of Pods, Deployments, Services and Nodes, and
+  the container pickers, read only their object instead of every object of
+  the namespace (or every node).
+
 ### Fixed
 
 - Lists: A refresh that fails for a moment (network, timeout, server error)
@@ -37,6 +48,16 @@ those commits.
 - Live updates: A refused stream for newly opened views is no longer retried
   once the session has ended, and the end of a stream that was already
   replaced no longer delays subscribing new views.
+- Workloads: A Deployment's detail page lists the Pods its selector matches,
+  also when they have no `app` label (such as CoreDNS's), and no longer shows
+  other workloads' Pods with the same `app` label; its "Logs (all pods)"
+  honours `matchExpressions` too.
+- Logs: A pod whose container was still being created when "Logs (all pods)"
+  opened is followed once it runs, instead of showing an error and never
+  opening; a pod that matches again after it left is followed again.
+- Logs: The log view keeps at most about 32 MB of text besides its 10,000
+  lines, so long lines no longer make an open log tab grow without bound;
+  Clear also drops lines that had not been shown yet.
 
 ## [0.12.0] - 2026-12-23
 

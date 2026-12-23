@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -179,21 +180,27 @@ func podPages(cs *fake.Clientset, a, b corev1.Pod) *[]metav1.ListOptions {
 }
 
 func TestListPods(t *testing.T) {
-	a := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "shop"}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
-	b := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "shop"}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
+	dns := map[string]string{"k8s-app": "kube-dns"}
+	a := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "shop", Labels: dns}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
+	b := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "b", Namespace: "shop", Labels: dns}, Spec: corev1.PodSpec{NodeName: "worker-1"}}
 	for _, tc := range []struct {
-		name, namespace, node, selector string
+		name, namespace, node string
+		filter                ListFilter
+		selector, labels      string
 	}{
-		{"every pod", "", "", ""},
-		{"the pods on one node", "", "worker-1", "spec.nodeName=worker-1"},
-		{"the pods of one namespace on one node", "shop", "worker-1", "spec.nodeName=worker-1"},
+		{"every pod", "", "", ListFilter{}, "", ""},
+		{"the pods on one node", "", "worker-1", ListFilter{}, "spec.nodeName=worker-1", ""},
+		{"the pods of one namespace on one node", "shop", "worker-1", ListFilter{}, "spec.nodeName=worker-1", ""},
+		{"one pod by name", "shop", "", ListFilter{Name: "a"}, "metadata.name=a", ""},
+		{"one pod by name on one node", "shop", "worker-1", ListFilter{Name: "a"}, "spec.nodeName=worker-1,metadata.name=a", ""},
+		{"the pods a selector matches", "shop", "", ListFilter{LabelSelector: "k8s-app=kube-dns"}, "", "k8s-app=kube-dns"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := fake.NewClientset()
 			calls := podPages(cs, a, b)
 			rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
 
-			pods, cut, err := rt.ListPods(context.Background(), tc.namespace, tc.node, 0)
+			pods, cut, err := rt.ListPods(context.Background(), tc.namespace, tc.node, tc.filter, 0)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,10 +210,10 @@ func TestListPods(t *testing.T) {
 			if cut != nil {
 				t.Fatalf("cut = %+v", cut)
 			}
-			// The selector goes with every page, from the watch cache.
+			// The selectors go with every page, from the watch cache.
 			want := []metav1.ListOptions{
-				{FieldSelector: tc.selector, ResourceVersion: "0", Limit: listChunk},
-				{FieldSelector: tc.selector, Continue: "page-2", Limit: listChunk},
+				{FieldSelector: tc.selector, LabelSelector: tc.labels, ResourceVersion: "0", Limit: listChunk},
+				{FieldSelector: tc.selector, LabelSelector: tc.labels, Continue: "page-2", Limit: listChunk},
 			}
 			if !reflect.DeepEqual(*calls, want) {
 				t.Fatalf("list requests = %+v, want %+v", *calls, want)
@@ -217,6 +224,70 @@ func TestListPods(t *testing.T) {
 			}
 			if want := []string{tc.namespace, tc.namespace}; !slices.Equal(namespaces, want) {
 				t.Fatalf("namespaces = %q, want %q", namespaces, want)
+			}
+		})
+	}
+}
+
+// TestListFilters checks that the Deployment, Service and Node lists send
+// a ListFilter's selectors with their list requests.
+func TestListFilters(t *testing.T) {
+	filter := ListFilter{Name: "web", LabelSelector: "tier in (front),!legacy"}
+	want := metav1.ListOptions{FieldSelector: "metadata.name=web", LabelSelector: "tier in (front),!legacy", ResourceVersion: "0", Limit: listChunk}
+	for _, tc := range []struct {
+		resource string
+		list     func(rt *Runtime) error
+	}{
+		{"deployments", func(rt *Runtime) error {
+			_, _, err := rt.ListDeployments(context.Background(), "shop", filter, 0)
+			return err
+		}},
+		{"services", func(rt *Runtime) error {
+			_, _, err := rt.ListServices(context.Background(), "shop", filter, 0)
+			return err
+		}},
+		{"nodes", func(rt *Runtime) error { _, _, err := rt.ListNodes(context.Background(), filter, 0); return err }},
+	} {
+		t.Run(tc.resource, func(t *testing.T) {
+			cs := fake.NewClientset()
+			var calls []metav1.ListOptions
+			cs.PrependReactor("list", tc.resource, func(action k8stesting.Action) (bool, runtime.Object, error) {
+				calls = append(calls, action.(k8stesting.ListActionImpl).ListOptions)
+				return false, nil, nil
+			})
+			rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, cs, dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+			if err := tc.list(rt); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(calls, []metav1.ListOptions{want}) {
+				t.Fatalf("list requests = %+v, want %+v", calls, want)
+			}
+		})
+	}
+}
+
+func TestMapDeploymentSelector(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		selector *metav1.LabelSelector
+		want     string
+	}{
+		{"none", nil, ""},
+		{"empty", &metav1.LabelSelector{}, ""},
+		{"matchLabels without app", &metav1.LabelSelector{MatchLabels: map[string]string{"k8s-app": "kube-dns"}}, "k8s-app=kube-dns"},
+		{"matchLabels and matchExpressions", &metav1.LabelSelector{
+			MatchLabels: map[string]string{"app.kubernetes.io/name": "web", "app.kubernetes.io/instance": "shop"},
+			MatchExpressions: []metav1.LabelSelectorRequirement{
+				{Key: "tier", Operator: metav1.LabelSelectorOpIn, Values: []string{"front", "edge"}},
+				{Key: "legacy", Operator: metav1.LabelSelectorOpDoesNotExist},
+			},
+		}, "app.kubernetes.io/instance=shop,app.kubernetes.io/name=web,!legacy,tier in (edge,front)"},
+		{"invalid", &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "tier", Operator: "Near"}}}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "web", Labels: map[string]string{"app": "web"}}, Spec: appsv1.DeploymentSpec{Selector: tc.selector}}
+			if got := MapDeployment(&d).Selector; got != tc.want {
+				t.Fatalf("Selector = %q, want %q", got, tc.want)
 			}
 		})
 	}

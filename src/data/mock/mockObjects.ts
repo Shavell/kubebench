@@ -1,6 +1,7 @@
 import { load } from 'js-yaml'
 import type { ContainerSpec, DeletePropagation, KubeObject } from '../types'
-import { deployments, namespaces, nodes, pods, services, syncDeploymentPods } from './mockCluster'
+import { selectorString, type LabelSelector } from '../labelSelector'
+import { deploymentPods, deployments, namespaces, nodes, pods, services, syncDeploymentPods } from './mockCluster'
 import { crds, customResources } from './mockCrds'
 import { genericMock } from './mockGeneric'
 import type { MockKind } from './mockKinds'
@@ -175,12 +176,17 @@ function writePod(namespace: string, name: string, labels: Record<string, string
 function writeDeployment(namespace: string, name: string, labels: Record<string, string>, manifest: Manifest) {
   const wanted = valueAt(manifest, 'spec.replicas')
   const replicas = typeof wanted === 'number' && wanted >= 0 ? wanted : 1
+  // A Deployment's Pods are those its selector matches; the mock takes the
+  // object's labels for a manifest without one.
+  const selector =
+    selectorString(valueAt(manifest, 'spec.selector') as LabelSelector | undefined) ?? selectorString({ matchLabels: labels }) ?? ''
   let d = deployments.find(sameObject(namespace, name))
   if (!d) {
-    d = { name, namespace, readyReplicas: 0, replicas: 0, upToDate: 0, available: 0, age: '5s', labels }
+    d = { name, namespace, readyReplicas: 0, replicas: 0, upToDate: 0, available: 0, age: '5s', labels, selector }
     deployments.push(d)
   }
   d.labels = labels
+  d.selector = selector
   if (replicas !== d.replicas) {
     syncDeploymentPods(d, replicas)
     // New Pods start ready in the mock; removed ones take readiness with them.
@@ -189,15 +195,8 @@ function writeDeployment(namespace: string, name: string, labels: Record<string,
     d.replicas = replicas
     d.upToDate = replicas
   }
-  const app = deploymentApp(d)
-  for (const pod of pods) {
-    if (pod.namespace === namespace && pod.labels.app === app) pod.controlledBy ??= `Deployment/${name}`
-  }
+  for (const pod of deploymentPods(d)) pod.controlledBy ??= `Deployment/${name}`
 }
-
-/** The app label a mock Deployment's Pods carry (see syncDeploymentPods). */
-const deploymentApp = (d: { name: string; labels: Record<string, string> }) =>
-  d.labels.app ?? d.labels['k8s-app'] ?? d.name
 
 let serviceIPs = 0
 
@@ -319,9 +318,9 @@ export function removeObject(kind: MockKind, namespace: string, name: string, pr
     case 'Deployment': {
       const d = deployments.find(sameObject(namespace, name))
       if (!d) return false
-      const app = deploymentApp(d)
+      const owned = new Set(deploymentPods(d))
       splice(deployments, (x) => x === d)
-      releasePods(namespace, (p) => p.labels.app === app, cascade)
+      releasePods(namespace, (p) => owned.has(p), cascade)
       return true
     }
     case 'Service':

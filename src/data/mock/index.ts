@@ -1,8 +1,9 @@
 import { ApiError } from '../apiClient'
 import { mockReviewAccess } from './mockAccess'
 import type { DataProviders } from '../providers'
-import type { ListOptions, ListResult } from '../types'
-import { deployments, namespaces, nodes, pods, services } from './mockCluster'
+import { parseSelector } from '../labelSelector'
+import type { FilteredListOptions, ListOptions, ListResult } from '../types'
+import { deploymentPods, deployments, namespaces, nodes, pods, services } from './mockCluster'
 import { crds, customResources } from './mockCrds'
 import { delay, delayReject } from './delay'
 import { eventsFor } from './mockEvents'
@@ -49,6 +50,29 @@ function limited<T>(items: readonly T[], options?: ListOptions): ListResult<T> {
   return out
 }
 
+/**
+ * The objects of a list read with FilteredListOptions, narrowed as the
+ * server narrows them (by name, by label selector) and cut at limit; an
+ * invalid selector is refused as the server refuses it.
+ */
+function filtered<T extends { name: string; labels?: Record<string, string> }>(
+  items: readonly T[],
+  options?: FilteredListOptions,
+): Promise<ListResult<T>> {
+  const name = options?.name
+  const selector = options?.labelSelector
+  const matches = selector ? parseSelector(selector) : () => true
+  if (!matches) {
+    return delayReject(
+      new ApiError(400, 'bad_request', `labelSelector: ${selector}`, {
+        reason: 'field.invalid',
+        params: { field: 'labelSelector', detail: selector ?? '' },
+      }),
+    )
+  }
+  return delay(limited(items.filter((i) => (!name || i.name === name) && matches(i.labels ?? {})), options))
+}
+
 /** How many mock objects a live-update topic's resource has (GET /api/count). */
 function mockCount(topic: string, namespace?: string): number {
   const resource = topic.split('.')[0]
@@ -71,14 +95,14 @@ function mockCount(topic: string, namespace?: string): number {
 export function createMockProviders(): DataProviders {
   return {
     cluster: {
-      listNodes: (options) => delay(limited(nodes, options)),
+      listNodes: (options) => filtered(nodes, options),
       listNamespaces: (options) => delay(limited(namespaces, options)),
       listPods: (ns, options) => {
         const node = options?.node
-        return delay(limited(byNamespace(pods, ns).filter((p) => !node || p.node === node), options))
+        return filtered(byNamespace(pods, ns).filter((p) => !node || p.node === node), options)
       },
-      listDeployments: (ns, options) => delay(limited(byNamespace(deployments, ns), options)),
-      listServices: (ns, options) => delay(limited(byNamespace(services, ns), options)),
+      listDeployments: (ns, options) => filtered(byNamespace(deployments, ns), options),
+      listServices: (ns, options) => filtered(byNamespace(services, ns), options),
       countResource: (topic, ns) => delay(mockCount(topic, ns)),
       reviewAccess: (checks) => delay(mockReviewAccess(checks)),
       getResourceYaml: (kind, ns, name) => {
@@ -157,14 +181,11 @@ export function createMockProviders(): DataProviders {
       restartDeployment: (ns, name) => {
         const d = deployments.find((x) => x.namespace === ns && x.name === name)
         if (d) {
-          const app = d.labels.app ?? d.labels['k8s-app'] ?? d.name
-          for (const p of pods) {
-            if (p.namespace === ns && p.labels.app === app) {
-              p.age = '5s'
-              p.restarts = 0
-              p.status = 'Running'
-              p.readyContainers = p.totalContainers
-            }
+          for (const p of deploymentPods(d)) {
+            p.age = '5s'
+            p.restarts = 0
+            p.status = 'Running'
+            p.readyContainers = p.totalContainers
           }
           d.readyReplicas = d.replicas
           d.available = d.replicas

@@ -9,6 +9,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // JSON shapes mirror src/data/types.ts on the frontend.
@@ -83,6 +84,10 @@ type DeploymentInfo struct {
 	Available     int32             `json:"available"`
 	Age           string            `json:"age"`
 	Labels        map[string]string `json:"labels"`
+	// Selector is spec.selector in the label selector string syntax
+	// (matchLabels and matchExpressions): the Deployment's Pods are the
+	// ones it matches. Empty when the Deployment has none.
+	Selector string `json:"selector"`
 	// Paused: rollouts are paused (kubectl rollout pause).
 	Paused bool `json:"paused,omitempty"`
 }
@@ -293,8 +298,23 @@ func MapDeployment(d *appsv1.Deployment) DeploymentInfo {
 		Available:     d.Status.AvailableReplicas,
 		Age:           FormatAge(d.CreationTimestamp.Time),
 		Labels:        orEmpty(labels),
+		Selector:      selectorString(d.Spec.Selector),
 		Paused:        d.Spec.Paused,
 	}
+}
+
+// selectorString renders a workload's spec.selector in the label selector
+// string syntax; "" for none, an empty one (which would match every Pod)
+// or one that does not parse.
+func selectorString(selector *metav1.LabelSelector) string {
+	if selector == nil || (len(selector.MatchLabels) == 0 && len(selector.MatchExpressions) == 0) {
+		return ""
+	}
+	parsed, err := metav1.LabelSelectorAsSelector(selector)
+	if err != nil {
+		return ""
+	}
+	return parsed.String()
 }
 
 func MapService(s *corev1.Service) ServiceInfo {

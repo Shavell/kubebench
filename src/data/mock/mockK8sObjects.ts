@@ -11,7 +11,7 @@ import { genericMock } from './mockGeneric'
 
 /** Pod labels each Service selects, by namespace/name; `kubernetes` selects nothing. */
 const SERVICE_SELECTORS: Record<string, Record<string, string>> = {
-  'kube-system/kube-dns': { app: 'coredns' },
+  'kube-system/kube-dns': { 'k8s-app': 'kube-dns' },
   'cert-manager/cert-manager-webhook': { app: 'webhook' },
   'monitoring/prometheus-server': { app: 'prometheus' },
   'shop/shop-frontend': { app: 'shop-frontend' },
@@ -26,12 +26,13 @@ interface PodRefs {
 }
 
 /**
- * Volumes and config references of each app's Pods, by namespace/app.
+ * Volumes and config references of each app's Pods, by namespace/app
+ * (the `app` label, else `k8s-app`).
  * shop-payments reads a Secret that does not exist, which is why it is
  * crash-looping.
  */
 const POD_REFS: Record<string, PodRefs> = {
-  'kube-system/coredns': { volumes: [{ name: 'config-volume', configMap: { name: 'coredns' } }] },
+  'kube-system/kube-dns': { volumes: [{ name: 'config-volume', configMap: { name: 'coredns' } }] },
   'monitoring/prometheus': {
     volumes: [
       { name: 'config-volume', configMap: { name: 'prometheus-server' } },
@@ -113,7 +114,7 @@ function podStatus(pod: Pod): Record<string, unknown> {
 }
 
 export function podObject(pod: Pod): KubeObject {
-  const refs = POD_REFS[`${pod.namespace}/${pod.labels.app}`] ?? {}
+  const refs = POD_REFS[`${pod.namespace}/${pod.labels.app ?? pod.labels['k8s-app']}`] ?? {}
   return {
     kind: 'Pod',
     apiVersion: 'v1',

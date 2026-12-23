@@ -16,23 +16,24 @@ const (
 	maxLogTail     = 5000
 )
 
-// The list routes of the built-in views take limit (lists.go).
+// The list routes of the built-in views take limit (lists.go); those of
+// pods, deployments, services and nodes also name and labelSelector.
 var (
-	handleNodes = listHandler(func(r *http.Request, c *call, limit int) ([]kube.NodeInfo, *kube.Truncated, error) {
-		return c.rt.ListNodes(r.Context(), limit)
+	handleNodes = filteredListHandler(func(r *http.Request, c *call, f kube.ListFilter, limit int) ([]kube.NodeInfo, *kube.Truncated, error) {
+		return c.rt.ListNodes(r.Context(), f, limit)
 	})
 	handleNamespaces = listHandler(func(r *http.Request, c *call, limit int) ([]kube.NamespaceInfo, *kube.Truncated, error) {
 		return c.rt.ListNamespaces(r.Context(), limit)
 	})
-	handlePods = listHandler(func(r *http.Request, c *call, limit int) ([]kube.PodInfo, *kube.Truncated, error) {
+	handlePods = filteredListHandler(func(r *http.Request, c *call, f kube.ListFilter, limit int) ([]kube.PodInfo, *kube.Truncated, error) {
 		q := r.URL.Query()
-		return c.rt.ListPods(r.Context(), q.Get("ns"), q.Get("node"), limit)
+		return c.rt.ListPods(r.Context(), q.Get("ns"), q.Get("node"), f, limit)
 	})
-	handleDeployments = listHandler(func(r *http.Request, c *call, limit int) ([]kube.DeploymentInfo, *kube.Truncated, error) {
-		return c.rt.ListDeployments(r.Context(), r.URL.Query().Get("ns"), limit)
+	handleDeployments = filteredListHandler(func(r *http.Request, c *call, f kube.ListFilter, limit int) ([]kube.DeploymentInfo, *kube.Truncated, error) {
+		return c.rt.ListDeployments(r.Context(), r.URL.Query().Get("ns"), f, limit)
 	})
-	handleServices = listHandler(func(r *http.Request, c *call, limit int) ([]kube.ServiceInfo, *kube.Truncated, error) {
-		return c.rt.ListServices(r.Context(), r.URL.Query().Get("ns"), limit)
+	handleServices = filteredListHandler(func(r *http.Request, c *call, f kube.ListFilter, limit int) ([]kube.ServiceInfo, *kube.Truncated, error) {
+		return c.rt.ListServices(r.Context(), r.URL.Query().Get("ns"), f, limit)
 	})
 )
 

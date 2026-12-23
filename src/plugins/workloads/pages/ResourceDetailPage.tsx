@@ -35,28 +35,29 @@ function ResourceDetail({ tab }: { tab: TabDescriptor }) {
   const closeTab = useLayoutStore((s) => s.closeTab)
   const closeThisTab = () => closeTab(tab.id)
 
-  // Only the list of the object's kind, in its namespace, is read (and
-  // re-read on live updates); the others resolve to null at once.
+  // Only the object itself is read (a list of its kind narrowed to its
+  // name, in its namespace), and re-read on live updates of that kind;
+  // the other queries resolve to null at once.
   const ns = namespace ?? undefined
   const scope = (of: string, topic: string) => (kind === of ? { topics: [topic], namespace: ns } : undefined)
   const pods = useProviderQuery(
-    (p) => (kind === 'Pod' ? p.cluster.listPods(ns) : Promise.resolve(null)),
-    [kind, ns],
+    (p) => (kind === 'Pod' ? p.cluster.listPods(ns, { name }) : Promise.resolve(null)),
+    [kind, ns, name],
     scope('Pod', 'pods'),
   )
   const nodes = useProviderQuery(
-    (p) => (kind === 'Node' ? p.cluster.listNodes() : Promise.resolve(null)),
-    [kind],
+    (p) => (kind === 'Node' ? p.cluster.listNodes({ name }) : Promise.resolve(null)),
+    [kind, name],
     scope('Node', 'nodes'),
   )
   const deployments = useProviderQuery(
-    (p) => (kind === 'Deployment' ? p.cluster.listDeployments(ns) : Promise.resolve(null)),
-    [kind, ns],
+    (p) => (kind === 'Deployment' ? p.cluster.listDeployments(ns, { name }) : Promise.resolve(null)),
+    [kind, ns, name],
     scope('Deployment', 'deployments'),
   )
   const services = useProviderQuery(
-    (p) => (kind === 'Service' ? p.cluster.listServices(ns) : Promise.resolve(null)),
-    [kind, ns],
+    (p) => (kind === 'Service' ? p.cluster.listServices(ns, { name }) : Promise.resolve(null)),
+    [kind, ns, name],
     scope('Service', 'services'),
   )
 

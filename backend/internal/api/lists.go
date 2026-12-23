@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 
+	"k8s.io/apimachinery/pkg/labels"
+
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -56,6 +58,39 @@ func listHandler[T any](list func(r *http.Request, c *call, limit int) ([]T, *ku
 			return
 		}
 		out, cut, err := list(r, c, limit)
+		writeList(w, out, cut, err)
+	}
+}
+
+// listFilter parses the optional name and labelSelector parameters of the
+// list routes that take them: only the object of that name, only the
+// objects the selector (Kubernetes string syntax) matches.
+func listFilter(q url.Values) (kube.ListFilter, error) {
+	f := kube.ListFilter{Name: q.Get("name"), LabelSelector: q.Get("labelSelector")}
+	if f.LabelSelector != "" {
+		if _, err := labels.Parse(f.LabelSelector); err != nil {
+			return f, badRequest(reason.FieldInvalid, reason.Params{"field": "labelSelector", "detail": err.Error()})
+		}
+	}
+	return f, nil
+}
+
+// filteredListHandler is listHandler for a list route that also takes
+// listFilter's parameters.
+func filteredListHandler[T any](list func(r *http.Request, c *call, f kube.ListFilter, limit int) ([]T, *kube.Truncated, error)) func(http.ResponseWriter, *http.Request, *call) {
+	return func(w http.ResponseWriter, r *http.Request, c *call) {
+		q := r.URL.Query()
+		limit, err := listLimit(q)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		f, err := listFilter(q)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		out, cut, err := list(r, c, f, limit)
 		writeList(w, out, cut, err)
 	}
 }
