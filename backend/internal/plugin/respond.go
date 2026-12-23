@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -96,7 +97,8 @@ func WriteError(w http.ResponseWriter, status int, code string, err error) {
 //
 // A 401 from the cluster means KubeBench's stored credential was rejected.
 // It is reported as 502: a 401 would tell the browser that its own
-// KubeBench session ended.
+// KubeBench session ended. A 429 of the API server (API Priority and
+// Fairness) keeps the Retry-After the server asked for.
 func WriteK8sError(w http.ResponseWriter, err error) {
 	status, code := http.StatusBadGateway, CodeKubernetes
 	var apiStatus apierrors.APIStatus
@@ -104,6 +106,9 @@ func WriteK8sError(w http.ResponseWriter, err error) {
 	case errors.As(err, &apiStatus) && apiStatus.Status().Code > 0:
 		if status = int(apiStatus.Status().Code); status == http.StatusUnauthorized {
 			status = http.StatusBadGateway
+		}
+		if seconds, ok := apierrors.SuggestsClientDelay(err); ok && status == http.StatusTooManyRequests {
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 		}
 		err = ForbiddenReason(err)
 	case meta.IsNoMatchError(err):

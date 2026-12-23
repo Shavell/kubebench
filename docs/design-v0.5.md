@@ -592,16 +592,16 @@ is gone or the page started without one. Neither action replays a mutation.
 
 ### 4.2 Users & password
 
-- `GET /api/users` (admin) → `[{"id","username","role","mustChangePassword","clusters":["name",…],"assignments":[{"clusterId","cluster","role"}]}]`
-  (`clusters` kept for compatibility).
+- `GET /api/users` (admin) → `[{"id","username","role","mustChangePassword","assignments":[{"clusterId","cluster","role"}]}]`
+  (the v0.4 `clusters` names were removed in v0.14).
 - `POST /api/users` (admin) `{"username","password","role"}` → `{"id"}`; the
   new user has `mustChangePassword` set.
 - `PATCH /api/users/{id}` (admin) `{"role"?: "admin"|"user", "password"?: "…"}`
   (a password reset sets `mustChangePassword` and ends the user's sessions,
   except the caller's own when admins reset their own password).
 - `DELETE /api/users/{id}` (admin).
-- `PUT /api/users/{id}/clusters` (admin) accepts `{"assignments":[{"clusterId":1,"role":"viewer"}]}`
-  or legacy `{"clusterIds":[1,2]}` (→ operator).
+- `PUT /api/users/{id}/clusters` (admin) takes `{"assignments":[{"clusterId":1,"role":"viewer"}]}`
+  (`[]` removes them all; the v0.4 `{"clusterIds":[…]}` was removed in v0.14).
 - `POST /api/auth/password` (authed) `{"currentPassword","newPassword"}`
   (8 characters to 72 bytes and different from the current one, else `400`;
   a wrong current password is `403 forbidden`, throttled like logins;
@@ -618,7 +618,8 @@ is gone or the page started without one. Neither action replays a mutation.
   select the cluster by its ID: a name can move to another cluster while a
   list is open (rename), so an ID that is gone is `404`, never resolved by
   name. The v0.4 forms by name (`DELETE /api/clusters?name=`,
-  `activate?name=`) are deprecated and removed in v0.14.
+  `activate?name=`) were removed in v0.14, as was the v0.4 query form of
+  `POST /api/clusters`.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`

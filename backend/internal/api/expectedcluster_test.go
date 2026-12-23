@@ -98,7 +98,7 @@ func TestExpectedCluster(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/pods", nil)
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens["admin"]})
 	expect(t, e.serve(req), 200, "")
-	req = httptest.NewRequest(http.MethodPost, "/api/clusters/activate?name=test", nil)
+	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/clusters/activate?id=%d", e.cluster), nil)
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens["admin"]})
 	req.Header.Set("X-KubeBench-Cluster", pin)
 	expect(t, e.serve(req), 200, "")

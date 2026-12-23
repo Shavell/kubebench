@@ -51,7 +51,6 @@ export function createApiUsers(): UsersProvider {
         source: u.source ?? 'local',
         displayName: u.displayName ?? '',
         email: u.email ?? '',
-        clusters: u.clusters ?? [],
         assignments: u.assignments ?? [],
       })),
     createUser: async (username, password, role) => {

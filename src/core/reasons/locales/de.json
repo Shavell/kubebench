@@ -125,7 +125,6 @@
     "invalid_kubeconfig": "Ungültige kubeconfig: {{detail}}",
     "invalid_name": "Ein Clustername hat 1 bis 63 Zeichen",
     "no_access": "Sie haben keinen Zugriff auf den Cluster \"{{name}}\"",
-    "not_found": "Cluster \"{{name}}\" nicht gefunden",
     "nothing_to_update": "Nichts zu aktualisieren: senden Sie name, readOnly, environment, credentials und/oder allowedNamespaces",
     "oidc_incomplete": "Dem oidc-Auth-Provider der kubeconfig fehlt {{field}}",
     "path_disabled": "Das Hinzufügen von Clustern über einen serverseitigen Pfad ist deaktiviert (KUBEBENCH_ALLOW_PATH_KUBECONFIG); fügen Sie stattdessen die kubeconfig ein",
@@ -496,7 +495,7 @@
   },
   "users": {
     "assignment_missing": "Ein Benutzer oder Cluster der Zuweisungen existiert nicht",
-    "assignments_required": "Senden Sie assignments (oder die clusterIds aus v0.4)",
+    "assignments_required": "Senden Sie assignments, eine Liste aus clusterId und role ([] entfernt alle)",
     "delete_self": "Sie können Ihr eigenes Konto nicht löschen",
     "exists": "Der Benutzer \"{{name}}\" existiert bereits",
     "invalid_cluster_role": "Ungültige Cluster-Rolle \"{{role}}\": verwenden Sie viewer oder operator",

@@ -51,6 +51,18 @@ those commits.
   string is refused with `request.invalid_query` instead of losing the
   pairs it cannot read. Scripts that post JSON without the header must
   add it.
+- API: A `429` of the Kubernetes API server keeps the `Retry-After` it
+  asked for.
+
+### Removed
+
+- API: The v0.4 request forms deprecated in v0.11: `POST /api/clusters` with
+  query parameters (use a JSON body), `clusterIds` in
+  `PUT /api/users/{id}/clusters` (use `assignments`), the `clusters` field
+  of `GET /api/users` (use `assignments[].cluster`), `DELETE
+  /api/clusters?name=` (use `DELETE /api/clusters/{id}`) and `POST
+  /api/clusters/activate?name=` (use `?id=`). They are refused now; no
+  response carries `Deprecation: true` any more.
 
 ## [0.13.0] - 2026-12-23
 

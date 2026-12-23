@@ -39,7 +39,6 @@ func (s *Server) routes() {
 	s.handle("POST /api/clusters", accessAdmin, s.handleAddCluster)
 	s.handle("PATCH /api/clusters/{id}", accessAdmin, s.handleUpdateCluster)
 	s.handle("DELETE /api/clusters/{id}", accessAdmin, s.handleDeleteCluster)
-	s.handle("DELETE /api/clusters", accessAdmin, s.handleDeleteClusterByName)
 	s.handle("PUT /api/plugins/{id}", accessAdmin, s.handleSetPluginEnabled)
 	s.handle("GET /api/audit", accessAdmin, s.handleListAudit)
 	s.handle("PUT /api/settings/updates", accessAdmin, s.handleSetUpdateMode)

@@ -121,7 +121,6 @@ func (s *Server) handleListClusters(w http.ResponseWriter, _ *http.Request, c *c
 
 // handleAddCluster stores a kubeconfig (pasted content or, when
 // features.pathKubeconfig, a server-side path) or an address bookmark.
-// JSON bodies and the v0.4 query parameters are both accepted.
 func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *call) {
 	var body struct {
 		Name    string `json:"name"`
@@ -137,16 +136,9 @@ func (s *Server) handleAddCluster(w http.ResponseWriter, r *http.Request, c *cal
 		// Impersonation settings (§7.20); off when absent.
 		Impersonation json.RawMessage `json:"impersonation"`
 	}
-	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		if err := decodeJSON(w, r, &body); err != nil {
-			writeErr(w, err)
-			return
-		}
-	} else {
-		// The v0.4 query form, deprecated (docs/api.md).
-		markDeprecated(w)
-		q := r.URL.Query()
-		body.Name, body.Path, body.Address, body.Context = q.Get("name"), q.Get("path"), q.Get("address"), q.Get("context")
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeErr(w, err)
+		return
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	c.setAudit("cluster/"+body.Name, "")
@@ -382,23 +374,6 @@ func (s *Server) handleDeleteCluster(w http.ResponseWriter, r *http.Request, c *
 	s.removeCluster(w, c, cluster)
 }
 
-// handleDeleteClusterByName is the deprecated v0.4 form DELETE
-// /api/clusters?name= (removed in v0.14).
-func (s *Server) handleDeleteClusterByName(w http.ResponseWriter, r *http.Request, c *call) {
-	markDeprecated(w)
-	name := r.URL.Query().Get("name")
-	cluster, err := s.store.ClusterByName(name)
-	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterNotFound, reason.Params{"name": name}))
-		return
-	}
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	s.removeCluster(w, c, cluster)
-}
-
 // removeCluster deletes the cluster; the group mappings that name it go with it.
 func (s *Server) removeCluster(w http.ResponseWriter, c *call, cluster *store.Cluster) {
 	deleted, err := s.store.DeleteClusterAndMappings(cluster.ID)
@@ -536,28 +511,19 @@ func (s *Server) handleUpdateCluster(w http.ResponseWriter, r *http.Request, c *
 
 func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c *call) {
 	query := r.URL.Query()
-	name := query.Get("name")
-	var cluster *store.Cluster
-	var err error
-	if query.Has("id") {
-		id, parseErr := strconv.ParseInt(query.Get("id"), 10, 64)
-		if parseErr != nil || id <= 0 || len(query["id"]) != 1 || query.Has("name") {
-			writeErr(w, badRequest(reasonClusterID, reason.Params{"id": query.Get("id")}))
-			return
-		}
-		cluster, err = s.store.GetCluster(id)
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": id}))
-			return
-		}
-	} else {
-		// The v0.4 form by name is deprecated (removed in v0.14).
-		markDeprecated(w)
-		cluster, err = s.store.ClusterByName(name)
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterNotFound, reason.Params{"name": name}))
-			return
-		}
+	if !query.Has("id") {
+		writeErr(w, required("id"))
+		return
+	}
+	id, err := strconv.ParseInt(query.Get("id"), 10, 64)
+	if err != nil || id <= 0 || len(query["id"]) != 1 {
+		writeErr(w, badRequest(reasonClusterID, reason.Params{"id": query.Get("id")}))
+		return
+	}
+	cluster, err := s.store.GetCluster(id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": id}))
+		return
 	}
 	if err != nil {
 		writeErr(w, err)
@@ -592,7 +558,7 @@ func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c
 		}
 		return fresh, check(fresh)
 	})
-	name = cluster.Name
+	name := cluster.Name
 	if refusal, ok := rereadFailed(err); ok {
 		err = refusal
 	} else if err == nil {

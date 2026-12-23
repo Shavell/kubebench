@@ -125,7 +125,6 @@
     "invalid_kubeconfig": "invalid kubeconfig: {{detail}}",
     "invalid_name": "a cluster name is 1-63 characters",
     "no_access": "you have no access to cluster \"{{name}}\"",
-    "not_found": "cluster \"{{name}}\" not found",
     "nothing_to_update": "nothing to update: send name, readOnly, environment, credentials and/or allowedNamespaces",
     "oidc_incomplete": "the kubeconfig's oidc auth provider lacks {{field}}",
     "path_disabled": "adding clusters by server-side path is disabled (KUBEBENCH_ALLOW_PATH_KUBECONFIG); paste the kubeconfig instead",
@@ -496,7 +495,7 @@
   },
   "users": {
     "assignment_missing": "a user or cluster of the assignments does not exist",
-    "assignments_required": "send assignments (or the v0.4 clusterIds)",
+    "assignments_required": "send assignments, a list of clusterId and role ([] removes them all)",
     "delete_self": "you cannot delete your own account",
     "exists": "user \"{{name}}\": already exists",
     "invalid_cluster_role": "invalid cluster role \"{{role}}\": use viewer or operator",

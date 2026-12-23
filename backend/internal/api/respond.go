@@ -100,8 +100,3 @@ const maxJSONBody = 1 << 20
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	return plugin.DecodeJSON(w, r, v, maxJSONBody)
 }
-
-// markDeprecated flags a response to a deprecated request form (one that a
-// later minor release removes; docs/releasing.md): `Deprecation: true`.
-// Set it before the response is written.
-func markDeprecated(w http.ResponseWriter) { w.Header().Set("Deprecation", "true") }

@@ -125,7 +125,6 @@
     "invalid_kubeconfig": "Geçersiz kubeconfig: {{detail}}",
     "invalid_name": "Cluster adı 1-63 karakter olmalı",
     "no_access": "\"{{name}}\" cluster'ına erişiminiz yok",
-    "not_found": "\"{{name}}\" cluster'ı bulunamadı",
     "nothing_to_update": "Güncellenecek bir şey yok: name, readOnly, environment, credentials ve/veya allowedNamespaces gönderin",
     "oidc_incomplete": "Kubeconfig'teki oidc auth provider'ında {{field}} eksik",
     "path_disabled": "Sunucu tarafındaki bir yol ile cluster eklemek kapalı (KUBEBENCH_ALLOW_PATH_KUBECONFIG); bunun yerine kubeconfig'i yapıştırın",
@@ -496,7 +495,7 @@
   },
   "users": {
     "assignment_missing": "Atamalardaki bir kullanıcı veya cluster mevcut değil",
-    "assignments_required": "assignments gönderin (veya v0.4'teki clusterIds)",
+    "assignments_required": "assignments gönderin: clusterId ve role listesi ([] hepsini kaldırır)",
     "delete_self": "Kendi hesabınızı silemezsiniz",
     "exists": "\"{{name}}\" kullanıcısı zaten var",
     "invalid_cluster_role": "Geçersiz cluster rolü \"{{role}}\": viewer veya operator kullanın",

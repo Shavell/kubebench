@@ -24,7 +24,6 @@ type userView struct {
 	Username           string           `json:"username"`
 	Role               string           `json:"role"`
 	MustChangePassword bool             `json:"mustChangePassword"`
-	Clusters           []string         `json:"clusters"` // assigned cluster names, for v0.4 clients; deprecated
 	Assignments        []assignmentView `json:"assignments"`
 	// Source is local, oidc or ldap (§3.6); the role and assignments of
 	// external users are re-computed from their groups at every sign-in.
@@ -52,11 +51,9 @@ func (s *Server) handleListUsers(w http.ResponseWriter, _ *http.Request, _ *call
 	for _, u := range users {
 		v := userView{
 			ID: u.ID, Username: u.Username, Role: u.Role, MustChangePassword: u.MustChangePassword,
-			Clusters: []string{}, Assignments: []assignmentView{},
-			Source: u.Source, DisplayName: u.DisplayName, Email: u.Email,
+			Assignments: []assignmentView{}, Source: u.Source, DisplayName: u.DisplayName, Email: u.Email,
 		}
 		for _, a := range byUser[u.ID] {
-			v.Clusters = append(v.Clusters, a.ClusterName)
 			v.Assignments = append(v.Assignments, assignmentView{ClusterID: a.ClusterID, Cluster: a.ClusterName, Role: a.Role})
 		}
 		out = append(out, v)
@@ -182,9 +179,8 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request, c *cal
 	writeOK(w)
 }
 
-// handleSetAssignments replaces a user's cluster assignments. It accepts
-// {"assignments":[{"clusterId":1,"role":"viewer"}]} or the v0.4 shape
-// {"clusterIds":[1,2]}, which grants operator (v0.4's full access).
+// handleSetAssignments replaces a user's cluster assignments with
+// {"assignments":[{"clusterId":1,"role":"viewer"}]}; [] removes them all.
 func (s *Server) handleSetAssignments(w http.ResponseWriter, r *http.Request, c *call) {
 	user, err := s.pathUser(r)
 	if err != nil {
@@ -196,26 +192,18 @@ func (s *Server) handleSetAssignments(w http.ResponseWriter, r *http.Request, c 
 			ClusterID int64  `json:"clusterId"`
 			Role      string `json:"role"`
 		} `json:"assignments"`
-		ClusterIDs []int64 `json:"clusterIds"`
 	}
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, err)
 		return
 	}
-	var list []store.Assignment
-	switch {
-	case body.Assignments != nil:
-		for _, a := range body.Assignments {
-			list = append(list, store.Assignment{ClusterID: a.ClusterID, Role: a.Role})
-		}
-	case body.ClusterIDs != nil:
-		markDeprecated(w) // the v0.4 shape (docs/api.md)
-		for _, id := range body.ClusterIDs {
-			list = append(list, store.Assignment{ClusterID: id, Role: store.ClusterRoleOperator})
-		}
-	default:
+	if body.Assignments == nil {
 		writeErr(w, badRequest(reasonNoAssignments, nil))
 		return
+	}
+	var list []store.Assignment
+	for _, a := range body.Assignments {
+		list = append(list, store.Assignment{ClusterID: a.ClusterID, Role: a.Role})
 	}
 	granted := make([]string, 0, len(list))
 	for _, a := range list {
