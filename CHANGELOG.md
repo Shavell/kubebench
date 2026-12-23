@@ -27,6 +27,10 @@ those commits.
 - Plugins: External UI plugins load one after another, and each can
   register only under its own id; boot takes a little longer with several
   plugins (`docs/plugins.md`).
+- Releases are built only from a release tag whose commit is on `main`, after
+  the CI and Trivy checks, the end-to-end suite and the upgrade test from the
+  previous release run on that commit; the documented signature checks accept
+  only signatures made for a release tag.
 
 ### Added
 
@@ -105,9 +109,6 @@ those commits.
   /api/clusters?name=` (use `DELETE /api/clusters/{id}`) and `POST
   /api/clusters/activate?name=` (use `?id=`). They are refused now; no
   response carries `Deprecation: true` any more.
-- Releases are built only from a release tag whose commit is on `main`, after
-  the CI and Trivy checks run again on that commit; the documented signature
-  checks accept only signatures made for a release tag.
 
 ### Fixed
 
