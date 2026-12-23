@@ -88,10 +88,11 @@ The full threat model and a hardening checklist for operators are in
   updates (npm, Go modules, GitHub Actions pinned by commit SHA, Docker base
   images). `main` is protected and needs the CI checks to pass.
 - **Signed releases** (from 0.8.1 on): SPDX SBOMs for every archive and
-  package, a keyless cosign signature of `checksums.txt`, a cosign
-  signature of the container image, and GitHub build provenance
-  attestations for the binaries, packages, chart, manifests, installer,
-  offline bundle and image. Verify a download before you install it:
+  package, a keyless cosign signature of `checksums.txt`, cosign
+  signatures of the container image and (from 0.14.0) of the Helm chart in
+  the registry, and GitHub build provenance attestations for the binaries,
+  packages, chart, manifests, installer, offline bundle, image and
+  registry chart. Verify a download before you install it:
 
   ```bash
   cosign verify-blob --bundle checksums.txt.sigstore.json \
@@ -106,6 +107,7 @@ The full threat model and a hardening checklist for operators are in
 
   gh attestation verify kubebench_<version>_linux_amd64.tar.gz --repo Shavell/kubebench
   gh attestation verify oci://ghcr.io/shavell/kubebench:<version> --repo Shavell/kubebench
+  gh attestation verify oci://ghcr.io/shavell/charts/kubebench:<version> --repo Shavell/kubebench
   ```
 
   [docs/releasing.md](docs/releasing.md#verifying-a-release) has the details.

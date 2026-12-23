@@ -23,7 +23,8 @@ name: Release
 # workflow's OIDC identity); the binaries, archives, packages, chart,
 # manifests, installer and offline bundle get GitHub build provenance
 # attestations; the image gets an attestation when it is built and a
-# cosign signature when it is promoted.
+# cosign signature when it is promoted; the chart in the registry gets
+# both when it is pushed.
 # docs/releasing.md lists the verification commands.
 on:
   # Run it on the release tag (Use workflow from > Tags > vX.Y.Z).
@@ -558,7 +559,8 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Stage 2: the chart, only once its image is tagged. It comes from the
-  # published release, checked against this workflow's attestation.
+  # published release, checked against this workflow's attestation, and is
+  # signed and attested in the registry like the image.
   publish-chart:
     name: Push the Helm chart
     needs: [verify-source, promote-image]
@@ -567,7 +569,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: write
+      packages: write # push the chart, its signature and attestation
+      id-token: write # keyless cosign signature and provenance attestation
+      attestations: write # store the provenance attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -601,3 +605,45 @@ jobs:
           digest="$(scripts/publish-chart.sh "$RUNNER_TEMP/chart/kubebench-$VERSION.tgz" "$CHART_REPOSITORY")"
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
           echo "Helm chart: \`$CHART_REPOSITORY/kubebench:$VERSION@$digest\`" >>"$GITHUB_STEP_SUMMARY"
+      # cosign and the attestation push read the Docker credentials.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # A re-run does not sign or attest twice.
+      - name: Sign the chart
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          ref="${CHART_REPOSITORY#oci://}/kubebench@${DIGEST}"
+          if cosign verify "$ref" \
+            --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+            echo "$ref is already signed by this workflow for this tag."
+          else
+            cosign sign --yes "$ref"
+          fi
+      - name: Look for the chart's attestation
+        id: attested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAG: ${{ needs.verify-source.outputs.tag }}
+          SHA: ${{ needs.verify-source.outputs.sha }}
+        run: |
+          if gh attestation verify "${CHART_REPOSITORY}/kubebench@${DIGEST}" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG" --source-digest "$SHA" >/dev/null 2>&1; then
+            echo "The chart is already attested."
+            echo "done=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Attest the chart
+        if: steps.attested.outputs.done != 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/shavell/charts/kubebench
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false

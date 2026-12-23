@@ -235,7 +235,7 @@ packages, and `make offline-bundle` assembles a bundle from that output.
 | `kubebench-<v>.tgz` (Helm chart), `kubebench.yaml` (manifests), `install.sh` | release workflow, via `build/extra/` |
 | `kubebench-offline-<v>.tar.gz` + `.sha256` | `scripts/offline-bundle.sh` |
 | `ghcr.io/shavell/kubebench:<v>` (linux/amd64, linux/arm64, BuildKit SBOM and provenance, cosign signature, GitHub attestation) | release workflow: pushed by digest in stage 1, signed and tagged in stage 2 |
-| `oci://ghcr.io/shavell/charts/kubebench:<v>` | release workflow, stage 2 (after the image) |
+| `oci://ghcr.io/shavell/charts/kubebench:<v>` (cosign signature, GitHub attestation) | release workflow, stage 2 (after the image) |
 
 Every artifact carries the GPL-3.0 text: the archives and the offline
 bundle as `LICENSE`, the packages as noted above, the image as `/LICENSE`
@@ -261,22 +261,29 @@ cosign verify-blob \
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-The container image is signed with cosign:
+The container image is signed with cosign, and so is the Helm chart in
+the registry (from 0.14.0 on; check it before `helm install`, or let Flux
+or a policy engine check it):
 
 ```bash
 cosign verify ghcr.io/shavell/kubebench:0.8.2 \
+  --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/shavell/charts/kubebench:0.14.0 \
   --certificate-identity-regexp '^https://github\.com/Shavell/kubebench/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+.*$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 Build provenance attestations (SLSA provenance, signed through Sigstore)
 cover the binaries, archives, packages, SBOMs, chart, manifests,
-`install.sh`, the offline bundle and the image:
+`install.sh`, the offline bundle, the image and (from 0.14.0 on) the chart
+in the registry:
 
 ```bash
 gh attestation verify kubebench_0.8.2_linux_amd64.tar.gz --repo Shavell/kubebench
 gh attestation verify kubebench-offline-0.8.2.tar.gz --repo Shavell/kubebench
 gh attestation verify oci://ghcr.io/shavell/kubebench:0.8.2 --repo Shavell/kubebench
+gh attestation verify oci://ghcr.io/shavell/charts/kubebench:0.14.0 --repo Shavell/kubebench
 ```
 
 Add `--signer-workflow Shavell/kubebench/.github/workflows/release.yml` to

@@ -16,6 +16,12 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- The Helm chart in `oci://ghcr.io/shavell/charts` is signed with cosign and
+  has a build provenance attestation, like the image (`docs/releasing.md`,
+  Verifying a release).
+
 ### Changed
 
 - The container image is built with the Go release of `backend/go.mod`'s
