@@ -8,7 +8,8 @@
 # has no schema for the OpenShift Route, so Routes are skipped there; the
 # Gateway API HTTPRoute is validated against the CRD schema catalog. A
 # NetworkPolicy without API server CIDRs, a Route outside OpenShift mode and
-# an HTTPRoute without parentRefs must fail to render offline.
+# an HTTPRoute without parentRefs must fail to render offline; a new identity
+# provider secret or CA bundle must change the pod template.
 #
 # Usage: scripts/lint-chart.sh
 #   KUBE_VERSIONS="1.30.0 1.35.0"  Kubernetes schema versions to validate against
@@ -60,6 +61,35 @@ printf '==> helm template: httpRoute.enabled without parentRefs fails\n'
 if helm template kubebench "$chart" --set httpRoute.enabled=true >/dev/null 2>&1; then
   die "httpRoute.enabled rendered without httpRoute.parentRefs; it must fail"
 fi
+
+# A new identity provider secret or CA bundle must replace the pod, which
+# reads them only at start.
+printf '==> helm template: identity secrets and CA bundles roll the pod\n'
+identity_args=(
+  --set identity.oidc.enabled=true
+  --set-string identity.oidc.issuer=https://sso.example.com
+  --set-string identity.oidc.clientId=kubebench
+  --set identity.ldap.enabled=true
+  --set-string identity.ldap.url=ldaps://dc1.example.com
+  --set-string identity.ldap.bindDN=cn=svc
+  --set-string identity.ldap.userBaseDN=dc=example
+)
+identity_checksum() {
+  helm template kubebench "$chart" --show-only templates/deployment.yaml "${identity_args[@]}" "$@" |
+    sed -n 's/^ *checksum\/identity: *//p'
+}
+base="$(identity_checksum --set-string identity.oidc.clientSecret=one,identity.ldap.bindPassword=one)"
+[[ -n "$base" ]] || die "the pod template has no checksum/identity annotation"
+[[ "$(identity_checksum --set-string identity.oidc.clientSecret=one,identity.ldap.bindPassword=one \
+  --set-string resources.limits.memory=1Gi)" == "$base" ]] ||
+  die "checksum/identity changed with an unrelated value"
+for change in identity.oidc.clientSecret=two,identity.ldap.bindPassword=one \
+  identity.oidc.clientSecret=one,identity.ldap.bindPassword=two \
+  identity.oidc.clientSecret=one,identity.ldap.bindPassword=one,identity.oidc.caBundle=ca \
+  identity.oidc.clientSecret=one,identity.ldap.bindPassword=one,identity.ldap.caBundle=ca; do
+  [[ "$(identity_checksum --set-string "$change")" != "$base" ]] ||
+    die "checksum/identity did not change with $change"
+done
 
 # The CRD catalog has the Gateway API schemas (HTTPRoute) that kubeconform lacks.
 crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'

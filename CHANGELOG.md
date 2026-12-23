@@ -88,6 +88,10 @@ those commits.
   audit rows name no cluster. Upgrade note: scripts that call
   `POST /api/plugins/helm/repos/update` with an operator's session now get
   `403 admin_required`.
+- Helm chart: With `networkPolicy.enabled` and no `networkPolicy.apiServer.cidrs`,
+  the install notes list the API server addresses the policy allows, which stay
+  fixed until the next upgrade; the chart README explains which CIDRs to set
+  when the control plane's addresses can change.
 
 ### Removed
 
@@ -101,6 +105,12 @@ those commits.
 - Releases are built only from a release tag whose commit is on `main`, after
   the CI and Trivy checks run again on that commit; the documented signature
   checks accept only signatures made for a release tag.
+
+### Fixed
+
+- Helm chart: A `helm upgrade` that changes the OIDC client secret, the LDAP bind
+  password or an identity provider CA bundle restarts the pod, which read the
+  old value until it was restarted by hand.
 
 ## [0.13.0] - 2026-12-23
 

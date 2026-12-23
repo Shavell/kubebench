@@ -320,8 +320,13 @@ networkPolicy:
     # default/kubernetes Service and its EndpointSlices. Policies see the
     # endpoint address and port after Service translation, so both are
     # allowed. If nothing is found (helm template, GitOps, a client-side dry
-    # run), the render fails: set the CIDRs then.
+    # run), the render fails: set the CIDRs then. Looked-up addresses are
+    # single-address CIDRs fixed until the next upgrade, so when the control
+    # plane's endpoints can move (EKS, GKE, AKS, highly available control
+    # planes) give the Service address and the control plane subnet here,
+    # both address families on dual-stack clusters.
     cidrs: []
+    # Add the API server's port when it is not one of these.
     ports: [443, 6443]
   dns:
     namespaceSelector:

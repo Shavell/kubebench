@@ -62,6 +62,17 @@ user and fsGroup. Check with:
      oc -n {{ .Release.Namespace }} get pod -l app.kubernetes.io/instance={{ .Release.Name }} -o jsonpath='{.items[*].metadata.annotations.openshift\.io/scc}'
 {{- end }}
 
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.apiServer.cidrs) }}
+{{- $apiServer := include "kubebench.apiServerEgress" . | fromJson }}
+
+NetworkPolicy: egress to the Kubernetes API server allows the addresses
+looked up now: {{ join ", " $apiServer.cidrs }} (ports {{ join ", " $apiServer.ports }}).
+They stay fixed until the next "helm upgrade". If the API server's addresses
+change (managed or highly available control planes), KubeBench loses the
+cluster until you run "helm upgrade" again; set networkPolicy.apiServer.cidrs
+to the control plane's subnet instead. See "NetworkPolicy" in the chart README.
+{{- end }}
+
 Upgrades: before a new release migrates the database it copies it to
 /data/kubebench.db.pre-v<new>-from-v<old>.bak. "helm rollback" past a
 migration needs that copy restored first; see "Rolling back" in

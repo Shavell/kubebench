@@ -110,6 +110,14 @@ allow egress to the provider or directory (`networkPolicy.extraEgressCIDRs`). Se
 [configuration](../../docs/configuration.md#external-identities) for
 every setting.
 
+KubeBench reads the client secret, bind password and CA bundles at start.
+A `helm upgrade` that changes `identity.oidc.clientSecret`,
+`identity.ldap.bindPassword` or a `caBundle` restarts the pod (with
+`Recreate`, a short interruption). A new value in an `existingSecret` is not
+seen by Helm: restart the pod after rotating it,
+`kubectl -n kubebench rollout restart deployment/kubebench` (the release's
+full name).
+
 ## RBAC presets
 
 KubeBench acts on this cluster with its ServiceAccount, so the binding
@@ -229,6 +237,26 @@ kubectl get service kubernetes -n default -o jsonpath='{.spec.clusterIPs}'
 kubectl get endpointslices -n default -l kubernetes.io/service-name=kubernetes \
   -o jsonpath='{.items[*].endpoints[*].addresses}'
 ```
+
+Looked-up addresses go into the policy as single-address CIDRs (`/32`,
+`/128`) and stay fixed until the next `helm upgrade`, which looks them up
+again; the install notes list them. When the API server's endpoints move,
+as on managed control planes (EKS, GKE, AKS) or highly available kubeadm or
+Cluster API control planes whose nodes are replaced, KubeBench loses the
+cluster until that upgrade. On such clusters set
+`networkPolicy.apiServer.cidrs` to the `kubernetes` Service address plus the
+subnet the control plane's endpoints come from, list a non-standard API
+server port in `networkPolicy.apiServer.ports`, and on dual-stack clusters
+give both address families:
+
+```yaml
+networkPolicy:
+  enabled: true
+  apiServer:
+    cidrs: [10.96.0.1/32, 10.0.0.0/24]   # Service address, control plane subnet
+    ports: [443, 6443]
+```
+
 Remote clusters, Helm repositories and other destinations go into
 `networkPolicy.extraEgressCIDRs` or `networkPolicy.extraEgress`; so does
 `api.github.com:443` for the update check, unless `config.updateMode` is
@@ -426,7 +454,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `httpRoute.rules` | `[]` | Rules (`matches`, `filters`, `timeouts`), each to the KubeBench Service; empty = one rule for `PathPrefix /`. |
 | `networkPolicy.enabled` | `false` | Create a NetworkPolicy (see [NetworkPolicy](#networkpolicy)). |
 | `networkPolicy.ingressFrom` | `[]` | NetworkPolicyPeers allowed to reach the HTTP port; empty = anyone. |
-| `networkPolicy.apiServer.cidrs` | `[]` | API server CIDRs; empty = looked up at install time (an offline render then fails). |
+| `networkPolicy.apiServer.cidrs` | `[]` | API server CIDRs; empty = looked up at install and upgrade time and fixed until the next upgrade (an offline render then fails). |
 | `networkPolicy.apiServer.ports` | `[443, 6443]` | API server ports (looked-up endpoint ports are added). |
 | `networkPolicy.dns.namespaceSelector` | `kube-system` | Namespace of the cluster DNS. |
 | `networkPolicy.dns.podSelector` | `k8s-app: kube-dns` | Pods of the cluster DNS. |
