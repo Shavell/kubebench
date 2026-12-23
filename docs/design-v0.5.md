@@ -1878,9 +1878,12 @@ start lazily and stop when unused. Frontend: scoped invalidation
   the caller's session/assignment ended (checked every heartbeat, like
   log streams) or the server shuts down (§7.1). Clients may reconnect after `end`.
 - **Hub** (`internal/watch`, one per Runtime, closed with it): one
-  metadata informer per resource (`PartialObjectMetadata` lists and
-  watches, so Secret values never leave the API server; an aggregated API
-  that answers `406`/`415` is watched as whole objects instead), its cache
+  metadata informer per resource, listing and watching it in all
+  namespaces with the stored credential (a credential confined to some
+  namespaces is refused and its topics are polled, §7.16;
+  `PartialObjectMetadata` lists and watches, so Secret values never leave
+  the API server; an aggregated API that answers `406`/`415` is watched as
+  whole objects instead), its cache
   keeping only names, namespaces, UIDs and resource versions, started on the
   first subscription and stopped 5 min after the last subscriber left.
   Limits: 16 watch streams per user (`429 rate_limited`), 512 subscribers
@@ -2753,6 +2756,16 @@ count queries up as one quiet notice (`SidebarErrors` given the queries).
 credential's RBAC, whose refusals explain themselves as above. With
 impersonation (§7.20) the probe runs as the user, and controls are
 gated by the user's RBAC too.
+
+**Live updates** (§7.10): the hub lists and watches each resource in all
+namespaces, which such a credential may not do. Its topics, namespaced
+resources included, are therefore polled with the reason `watch.denied`
+(the status bar's live-update menu lists them), and views refresh on the
+auto-refresh timer, or every 30 s when it is off, instead of on changes.
+The refusal is final until the informer starts anew: after the cluster is
+saved (the runtime is rebuilt), or at the next subscription once it has
+stopped (5 minutes after its last subscriber left). Watching per
+namespace is not implemented.
 
 **Mock**: the mock credential may do everything (`listNamespaces` true,
 `namespaces` = the mock cluster's allowed namespaces, which its Edit
