@@ -12,7 +12,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// access is the permission a route requires (docs/design-v0.5.md §3.2).
+// access is the permission a route requires (docs/design.md §3.2).
 type access int
 
 const (

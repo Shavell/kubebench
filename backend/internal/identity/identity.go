@@ -1,5 +1,5 @@
 // Package identity is KubeBench's external-identity layer
-// (docs/design-v0.5.md §3.6): identity providers (OIDC, LDAP) authenticate
+// (docs/design.md §3.6): identity providers (OIDC, LDAP) authenticate
 // a user and report who they are; this package maps their groups to
 // KubeBench roles and turns them into store users, created at the first
 // sign-in and updated at every one after.

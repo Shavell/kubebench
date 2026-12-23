@@ -56,7 +56,7 @@ config:
   # to api.github.com:443 (networkPolicy.extraEgressCIDRs).
   updateMode: stable
   # KUBEBENCH_PROXY_ORIGIN: a separate origin for the service browser
-  # (docs/design-v0.5.md §7.14), e.g. https://kubebench-proxy.example.net.
+  # (docs/design.md §7.14), e.g. https://kubebench-proxy.example.net.
   # Pages opened from Services then run unsandboxed there, isolated from
   # KubeBench by the origin. Route the host to this release too: add it to
   # ingress.hosts (and ingress.tls). Use a host on another domain than
@@ -69,7 +69,7 @@ config:
   # Empty: derived from each request (behind the ingress from X-Forwarded-*).
   publicUrl: ""
 
-# External identities (docs/design-v0.5.md §3.6): users sign in through an
+# External identities (docs/design.md §3.6): users sign in through an
 # identity provider and get their roles from group mappings at every sign-in.
 # Local accounts keep working; the last local admin is the break-glass account.
 identity:

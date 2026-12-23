@@ -1,4 +1,4 @@
-// Package watch is the live-update hub of one cluster (docs/design-v0.5.md
+// Package watch is the live-update hub of one cluster (docs/design.md
 // §7.10): clients subscribe to topics, a topic names a resource type
 // ("pods", "deployments", "applications.argoproj.io"), and the hub tells
 // every subscriber in which namespace an object of a subscribed type

@@ -1,4 +1,4 @@
-// Package argocd is the built-in Argo CD plugin (docs/design-v0.5.md §7.5).
+// Package argocd is the built-in Argo CD plugin (docs/design.md §7.5).
 //
 // It works through the Argo CD custom resources only (argoproj.io/v1alpha1
 // Applications, AppProjects and ApplicationSets), with the credential of

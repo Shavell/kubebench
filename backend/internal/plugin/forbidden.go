@@ -8,7 +8,7 @@ import (
 	"kubebench/internal/reason"
 )
 
-// Reasons of a Kubernetes 403 (docs/design-v0.5.md §3.3, §7.16): the
+// Reasons of a Kubernetes 403 (docs/design.md §3.3, §7.16): the
 // cluster's credential lacks the RBAC for a request. The UI shows them as
 // one "no permission" state instead of the API server's raw message.
 var (

@@ -2,7 +2,7 @@ package api
 
 import "kubebench/internal/reason"
 
-// Reasons of the core API's own errors (docs/design-v0.5.md §3.3). The
+// Reasons of the core API's own errors (docs/design.md §3.3). The
 // English texts are the "error" fallback; the UI translates the codes
 // (src/core/reasons/locales). Shared validation codes are in package
 // reason.

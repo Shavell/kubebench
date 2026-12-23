@@ -20,7 +20,7 @@ import (
 	"kubebench/internal/svcproxy"
 )
 
-// The service browser (docs/design-v0.5.md §7.14): POST /api/proxy/…
+// The service browser (docs/design.md §7.14): POST /api/proxy/…
 // opens a grant for a Service or Pod port, and /proxy/<token>/<path>
 // forwards the browser's requests to it through the API server's proxy
 // subresource. Proxied requests are authorized by the grant's token

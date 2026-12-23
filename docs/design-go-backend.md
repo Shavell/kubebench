@@ -4,8 +4,8 @@
 > (v0.1, when it replaced the Node proxy, which was removed in v0.5). Parts
 > of it are out of date: roles, the audit log, the plugin platform, live
 > updates and cloud sign-in came with v0.5. For the current backend see
-> [`architecture.md`](architecture.md), [`api.md`](api.md) and the v0.5
-> contract [`design-v0.5.md`](design-v0.5.md).
+> [`architecture.md`](architecture.md), [`api.md`](api.md) and the design
+> contract [`design.md`](design.md).
 
 Replaces the Node proxy with a single Go binary that is deployable *into* the
 cluster it manages. Drivers for the rewrite:
@@ -98,7 +98,7 @@ Per cluster id, built lazily and cached:
 | logs | `Pods.GetLogs` (tail 300, timestamps) |
 | exec | `remotecommand.NewSPDYExecutor`, one-shot `sh -c`, stdout+stderr |
 | metrics | 15s sampler ring buffer (metrics.k8s.io) + Prometheus discovery through `Services.ProxyGet`; same `source=auto|prometheus|metrics-server` semantics |
-| helm | moved to the backend plugin `internal/plugins/helm` in v0.5 (design-v0.5 §7.4) |
+| helm | moved to the backend plugin `internal/plugins/helm` in v0.5 (design §7.4) |
 | CRDs | apiextensions list + dynamic CR listing with `additionalPrinterColumns` |
 | capabilities | probes on first build: crds list, helm secrets list, SSAR `pods/exec` |
 

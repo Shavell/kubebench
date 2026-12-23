@@ -6,8 +6,9 @@ name: Upgrade
 # binary with a data directory. The seeded data must survive, the
 # database must reach the candidate's schema, and a schema change must
 # leave the pre-migration backup. Runs nightly, by hand (optionally from
-# another release) and from other workflows (workflow_call, e.g. a
-# release gate).
+# another release) and from the release workflow on the commit it releases
+# (workflow_call, input `ref`; the earlier release is then the newest
+# stable tag before that commit).
 on:
   schedule:
     - cron: "23 3 * * *"
@@ -19,6 +20,10 @@ on:
         default: ""
   workflow_call:
     inputs:
+      ref:
+        description: Commit to test (the release workflow's tag commit)
+        type: string
+        required: true
       from:
         description: Release to upgrade from (default the newest one before the ref)
         type: string
@@ -27,6 +32,8 @@ on:
 permissions:
   contents: read
 
+# A called workflow sees the caller's github context: the literal prefix
+# keeps this group apart from the other workflows the release calls.
 concurrency:
   group: upgrade-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
@@ -45,6 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0 # the previous release is found from the tags
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

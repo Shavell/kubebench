@@ -85,9 +85,34 @@ OIDC cannot do that. API tokens are not part of 1.0.
 
 The action of a route stays the same when the route's path changes: the
 old name is kept in `auditActions` (`backend/internal/api/routes.go`).
-`backend/internal/api/testdata/compat` lists the audit actions, error
-codes and reason codes of the current code; a test fails when one of them
-disappears.
+
+## How it is checked
+
+Snapshots of the current code are committed, and CI (`go test`,
+`npm test`) fails when the code drifts from them:
+
+| Snapshot | What it lists |
+|---|---|
+| `backend/internal/api/testdata/compat/routes.txt` | every route with its method, access level and the `dry-run` and `global` flags (`docs/api.md` must list the same routes and levels) |
+| `backend/internal/api/testdata/compat/audit-actions.txt` | the audit action of every audited route, and the named actions |
+| `backend/internal/api/testdata/compat/error-codes.txt` | the `code` values |
+| `backend/internal/api/testdata/compat/reasons.txt` | the reason codes with their parameter names |
+| `src/core/plugin/sdk/kubebench.surface.txt` | the declarations of `kubebench.d.ts`, without comments |
+
+After a deliberate change, regenerate them all with
+
+```sh
+make contract-update
+```
+
+and commit the result with the change, so that the review sees the
+contract move. An addition only needs the update. A route, code or reason
+code that is gone is a removal: `make contract-update` refuses it until the
+CHANGELOG names it, backquoted, under `### Removed` in the `[Unreleased]`
+section, and docs/api.md says what to use instead. Removing something
+stable also follows the
+[deprecation rule](releasing.md#compatibility-and-deprecation). Changes to the SDK surface
+are reviewed by hand: only additions are allowed in a minor release.
 
 ## Data directory and database
 

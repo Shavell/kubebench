@@ -1,5 +1,5 @@
 // Package ldapauth signs users in against an LDAP directory or Active
-// Directory (docs/design-v0.5.md §3.6): a service account searches the
+// Directory (docs/design.md §3.6): a service account searches the
 // user by a filter, a bind as the user checks the password (hashes are
 // never compared), and the user's groups come from memberOf or a group
 // search (nested in Active Directory).

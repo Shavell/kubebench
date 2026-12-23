@@ -17,7 +17,7 @@ import (
 	"kubebench/internal/reason"
 )
 
-// Machine-readable error codes (docs/design-v0.5.md §3.3). The frontend
+// Machine-readable error codes (docs/design.md §3.3). The frontend
 // branches on them, so their spelling is part of the API.
 const (
 	CodeUnauthenticated        = "unauthenticated"

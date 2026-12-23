@@ -8,7 +8,7 @@ import { can as canWith, deniedCode, deniedReasonKey, type DeniedCode, type Perm
 
 /**
  * Effective permissions of the signed-in user on the active cluster
- * (docs/design-v0.5.md §3). Boot stores them in `dataMode`: live mode
+ * (docs/design.md §3). Boot stores them in `dataMode`: live mode
  * takes them from /api/info, mock mode acts as an admin on the active mock
  * cluster (a read-only mock cluster takes write/exec away).
  *

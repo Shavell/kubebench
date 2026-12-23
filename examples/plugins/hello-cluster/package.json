@@ -2,7 +2,7 @@
   "name": "kubebench-plugin-hello-cluster",
   "private": true,
   "version": "0.1.0",
-  "description": "Example KubeBench external UI plugin (docs/design-v0.5.md §6.8).",
+  "description": "Example KubeBench external UI plugin (docs/design.md §6.8).",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",

@@ -30,7 +30,7 @@ before the cluster's RBAC.
    Kubernetes API servers (in-cluster ServiceAccount, stored kubeconfigs)
 ```
 
-The implementation contract is [`design-v0.5.md`](design-v0.5.md); section
+The design contract is [`design.md`](design.md); section
 numbers below (§n) refer to it. The HTTP API is listed in
 [`api.md`](api.md), plugin development in [`plugins.md`](plugins.md).
 

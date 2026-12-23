@@ -1,5 +1,5 @@
 // Package svcproxy is the service browser's reverse proxy
-// (docs/design-v0.5.md §7.14): it forwards a browser's requests for an
+// (docs/design.md §7.14): it forwards a browser's requests for an
 // in-cluster Service or Pod through the API server's proxy subresource
 // with KubeBench's cluster credential, and shapes the answers so that the
 // proxied pages stay isolated from KubeBench. Access is a short-lived

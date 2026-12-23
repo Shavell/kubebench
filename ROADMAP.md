@@ -186,8 +186,8 @@ service browser (a frontend plugin on new core proxy routes).
 
 ## Next (candidates)
 
-Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
-scope" list), the [v0.5 hand-off](docs/dev/v0.5-handoff.md#95-known-limitations-after-the-w4-review)
+Collected from the [design contract](docs/design.md), the
+[v0.5 hand-off](docs/dev/v0.5-handoff.md#95-known-limitations-after-the-w4-review)
 and the limitations documented in [docs/security.md](docs/security.md).
 
 ### Operations
@@ -195,7 +195,7 @@ and the limitations documented in [docs/security.md](docs/security.md).
 | Item | Value | Size |
 |---|---|---|
 | Port-forward for non-HTTP ports | The v0.6 service browser covers HTTP; databases and other TCP ports still need a local `kubectl port-forward` | M |
-| Exact service browser address with self-navigating nested frames | The address bar follows the page's first document load; a widget frame that navigates on its own between two page loads is taken for the page at the next load ([design §7.14](docs/design-v0.5.md#714-service-browser-core--service-browser-plugin--v06)). Knowing the page's frame for sure needs a report from inside the page itself | M |
+| Exact service browser address with self-navigating nested frames | The address bar follows the page's first document load; a widget frame that navigates on its own between two page loads is taken for the page at the next load ([design §7.14](docs/design.md#714-service-browser-core--service-browser-plugin--v06)). Knowing the page's frame for sure needs a report from inside the page itself | M |
 | Cluster compare | A/B diff of two clusters or namespaces on neat YAML, to find drift between environments | L |
 | Manifest Composer | Form wizards for common resources beyond storage, with templates | L |
 | Several active clusters per user | Side-by-side views instead of switching the one active cluster | L |

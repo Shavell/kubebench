@@ -1,6 +1,6 @@
 // kubebench serves the API and, in release builds, the embedded frontend
 // of the VSCode-style Kubernetes workbench. Configuration comes from the
-// environment (docs/design-v0.5.md §2, internal/config).
+// environment (docs/design.md §2, internal/config).
 package main
 
 import (

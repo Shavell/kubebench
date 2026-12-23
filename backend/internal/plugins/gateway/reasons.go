@@ -2,7 +2,7 @@ package gateway
 
 import "kubebench/internal/reason"
 
-// Reasons of the Gateway API plugin's own refusals (docs/design-v0.5.md §3.3).
+// Reasons of the Gateway API plugin's own refusals (docs/design.md §3.3).
 var (
 	reasonNotInstalled = reason.Define("gateway.not_installed", "the Gateway API is not installed: the cluster does not serve {{group}} Gateways")
 	reasonDiscovery    = reason.Define("gateway.discovery_failed", "cannot discover the Gateway API: {{detail}}")

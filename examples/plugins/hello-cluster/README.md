@@ -1,7 +1,7 @@
 # Hello Cluster — example KubeBench plugin
 
 An external (runtime-loaded) UI plugin for KubeBench, as described in
-[`docs/design-v0.5.md` §6.8](../../../docs/design-v0.5.md). It adds an
+[`docs/design.md` §6.8](../../../docs/design.md). It adds an
 activity bar entry, a side bar view, a command and a tab that lists the
 namespaces of the active cluster through KubeBench's read-only Kubernetes
 API. Its texts are available in English, Turkish and German.

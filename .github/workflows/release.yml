@@ -14,9 +14,10 @@ name: Release
 # failed job (or the stage) finishes the release.
 #
 # Source: only a v* tag whose commit is on main is released
-# (scripts/release-source.sh), and the CI and Trivy checks run again on
-# that commit before anything is built: documentation-only commits skip CI
-# on main, so its status is not enough.
+# (scripts/release-source.sh), and the CI and Trivy checks, the end-to-end
+# suite and the upgrade test run on that commit before anything is built:
+# documentation-only commits skip CI on main, so its status is not enough,
+# and the cluster suites are not pull-request checks.
 #
 # Supply chain: GoReleaser writes SPDX SBOMs (syft) for the archives and
 # packages and signs checksums.txt keylessly with cosign (Sigstore, this
@@ -121,11 +122,34 @@ jobs:
     permissions:
       contents: read
 
+  # The suites that need real clusters and are not pull-request checks:
+  # end-to-end on two k3d clusters (identity-provider scenarios included)
+  # and the upgrade from the previous release (Helm chart and binary).
+  e2e:
+    name: End-to-end
+    needs: verify-source
+    if: needs.verify-source.outputs.stage == 'draft'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ needs.verify-source.outputs.sha }}
+    permissions:
+      contents: read
+
+  upgrade:
+    name: Upgrade
+    needs: verify-source
+    if: needs.verify-source.outputs.stage == 'draft'
+    uses: ./.github/workflows/upgrade.yml
+    with:
+      ref: ${{ needs.verify-source.outputs.sha }}
+    permissions:
+      contents: read
+
   # Stage 1: the draft release with every asset (nothing can be added once
   # it is published) and the image tarballs of the offline bundle.
   release:
     name: Draft GitHub release
-    needs: [verify-source, ci, trivy]
+    needs: [verify-source, ci, trivy, e2e, upgrade]
     if: needs.verify-source.outputs.stage == 'draft'
     runs-on: ubuntu-latest
     timeout-minutes: 90

@@ -14,7 +14,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// OpenID Connect sign-in (docs/design-v0.5.md §3.6): /login sends the
+// OpenID Connect sign-in (docs/design.md §3.6): /login sends the
 // browser to the provider, the provider sends it back to /callback.
 const (
 	oidcLoginPath    = "/api/auth/oidc/login"

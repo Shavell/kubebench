@@ -11,7 +11,7 @@ import { answerState, denialReason, keyOf, scopeOf, type AccessState } from './c
 export { actionChecks, objectCheck, type AccessState } from './clusterAccessRules'
 
 /**
- * RBAC-aware permissions (docs/design-v0.5.md §7.20). On a cluster that
+ * RBAC-aware permissions (docs/design.md §7.20). On a cluster that
  * impersonates its users, the cluster's RBAC is a second gate after
  * KubeBench's role: a button whose request the cluster would refuse is
  * disabled with the reason. Answers come from POST /api/access/review

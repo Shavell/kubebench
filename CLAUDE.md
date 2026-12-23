@@ -4,7 +4,7 @@ VSCode-style Kubernetes workbench. **Frontend**: React 19 + TS + Vite,
 zustand, recharts, xterm.js, Monaco (bundled locally), i18next. **Backend**:
 single Go binary in `backend/` (client-go, Helm v3 SDK, modernc SQLite) that
 embeds the built frontend; ships as image, Helm chart (`charts/kubebench`),
-manifests, `.deb`/`.rpm` and `install.sh`. Contract: `docs/design-v0.5.md`
+manifests, `.deb`/`.rpm` and `install.sh`. Contract: `docs/design.md`
 (when code and contract disagree, fix one in the same change). Docs:
 `docs/architecture.md`, `docs/api.md` (every route), `docs/plugins.md`,
 `docs/configuration.md`, `docs/security.md`, `docs/i18n.md`,
@@ -62,6 +62,9 @@ Rules that matter here:
   JSON shape matching `src/data/types.ts` (or the plugin's `data/types.ts`),
   wired in `src/data/api`, mocked in `src/data/mock`, listed in
   `docs/api.md`. Errors are `{"error", "code"}` with the codes of design §3.3.
+  Routes, codes, reason codes, audit actions and the plugin SDK have
+  committed snapshots (`docs/compatibility.md`, How it is checked): after a
+  deliberate change run `make contract-update` and commit the result.
 - **External UI plugins** use the `window.KubeBench` SDK: template in
   `examples/plugins/hello-cluster`, types in `src/core/plugin/sdk/kubebench.d.ts`.
 - All colors via `--vscode-*` tokens in `src/core/theme/theme.css` (dark and

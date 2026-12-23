@@ -1,5 +1,5 @@
 // Package updates checks whether a newer KubeBench release is published
-// (docs/design-v0.5.md §7.11). It reads GitHub's "list releases" JSON, or
+// (docs/design.md §7.11). It reads GitHub's "list releases" JSON, or
 // a mirror of it, lazily and at most every few hours, and never installs
 // anything.
 package updates

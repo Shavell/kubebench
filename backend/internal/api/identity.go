@@ -18,7 +18,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// External identities (docs/design-v0.5.md §3.6): the sign-in methods, the
+// External identities (docs/design.md §3.6): the sign-in methods, the
 // completion of an external sign-in shared by every provider, and its
 // audit rows.
 

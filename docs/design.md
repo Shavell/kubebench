@@ -1,8 +1,11 @@
-# Design: KubeBench v0.5 — plugins, i18n, roles, live ops, packaging
+# KubeBench design contract
 
-Status: **accepted** (implementation contract for the v0.5.0 release).
-Every change in v0.5 implements against this document. When code and this
-document disagree, fix one of them in the same change.
+Status: **accepted**, the design contract for KubeBench 1.x. It specifies
+the behaviour behind the HTTP API, the plugin platform and the user
+interface. When code and this document disagree, fix one of them in the
+same change. Sections and settings note the release that added them
+(v0.6, v0.7, ...); the rest dates from v0.5. What is covered by the
+compatibility promise is listed in [compatibility.md](compatibility.md).
 
 Goals, in priority order:
 
@@ -18,18 +21,20 @@ Goals, in priority order:
    Access (RBAC), Topology.
 6. **Distribution**: Kubernetes (Helm chart + plain manifests), VM (.deb,
    tarball, `curl | bash` installer), online and offline (air-gapped)
-   bundles, GitHub Releases, manual-only GitHub Actions, Dependabot.
+   bundles, GitHub Releases, GitHub Actions, Dependabot.
 
-Out of scope for v0.5 (roadmap): AI assistant, manifest "Composer",
-cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
+Not specified here: the candidates in [ROADMAP.md](../ROADMAP.md).
 
 ---
 
 ## 0. Ground rules (all changes)
 
-- Read `CLAUDE.md`. Layering rules still hold: `core/shell` never imports
-  `plugins/*`; plugins never import each other or `core/shell`; cross-plugin
-  flows go through tab kinds (`useLayoutStore.getState().openTab(...)`).
+How to build, test and submit a change is in
+[CONTRIBUTING.md](../CONTRIBUTING.md). Every change keeps to these rules:
+
+- Layering: `core/shell` never imports `plugins/*`; plugins never import
+  each other or `core/shell`; cross-plugin flows go through tab kinds
+  (`useLayoutStore.getState().openTab(...)`).
 - **Every user-visible string goes through i18n** (`useTranslation(ns)`),
   with an entry in every language (`en.json`, `tr.json`, `de.json`).
   `npm run i18n:check` must pass.
@@ -42,18 +47,10 @@ cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
   small multiples without legends.
 - TS: `verbatimModuleSyntax`, `noUnusedLocals`, `erasableSyntaxOnly` (no
   enums, no parameter properties, no namespaces).
-- Verify: `npx tsc -b && npm run build && npm run lint && npm run i18n:check`;
-  backend `cd backend && go vet ./... && go test ./... && go build ./...`.
-- **The developer's k3s homelab cluster (`~/.kube/config`, context
-  `k3s-homelab`) may be used for read-only checks only.** Never send a
-  mutating request to it (no create/update/patch/delete/evict/exec-that-
-  mutates, not even `dryRun`). Test mutations with client-go fake clients
-  (`k8s.io/client-go/kubernetes/fake`, `k8s.io/client-go/dynamic/fake`)
-  or the mock frontend.
-- Never push, never touch the `origin` (Gitea) remote, never build or push
-  Docker images, never deploy to a cluster.
-- Commits: Conventional Commits (`feat(argocd): …`, `fix(api): …`), body
-  explains why, trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Tests of mutations use client-go fake clients
+  (`k8s.io/client-go/kubernetes/fake`, `k8s.io/client-go/dynamic/fake`),
+  the mock frontend or a disposable cluster (the end-to-end suite,
+  `e2e/README.md`), never a cluster someone depends on.
 
 ---
 
@@ -73,40 +70,18 @@ cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
 - `GET /healthz` (public) → `{"status":"ok"}`.
 - Frontend: `__APP_VERSION__` is defined by Vite from `package.json`
   (`define` in vite.config.ts); live mode prefers `/api/info.version`.
-- Release version for this work: **0.5.0** (package.json, Chart.yaml
-  `version`/`appVersion`).
+- One version identifies every artifact of a release (package.json,
+  Chart.yaml `version`/`appVersion`, the git tag):
+  [releasing.md](releasing.md#versioning).
 
 ## 2. Configuration (environment)
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `9876` | HTTP port |
-| `KUBEBENCH_LISTEN_ADDR` | `:$PORT` | Full bind address (overrides PORT), e.g. `127.0.0.1:9876` |
-| `KUBEBENCH_DB` | `kubebench.db` | SQLite file |
-| `KUBEBENCH_DATA_DIR` | dir of `KUBEBENCH_DB` | Writable state: helm repo cache, uploads, plugins |
-| `KUBEBENCH_PLUGINS_DIR` | `$KUBEBENCH_DATA_DIR/plugins` | External (frontend) plugins |
-| `KUBEBENCH_ADMIN_PASSWORD` | — | Bootstrap admin password (first run only). Unset: v0.11 generates a random one into `$KUBEBENCH_DATA_DIR/initial-admin-password` (0600, never logged; `kubebench initial-admin-password` prints it). The admin must change it at first login, a generated and a configured one alike |
-| `KUBEBENCH_SECURE_COOKIES` | `auto` | `auto` (Secure when request is TLS or trusted `X-Forwarded-Proto: https`), `true`, `false` |
-| `KUBEBENCH_TRUST_PROXY` | `false` | Honour `X-Forwarded-Proto/For` (behind ingress/reverse proxy) |
-| `KUBEBENCH_TLS_CERT` / `KUBEBENCH_TLS_KEY` | — | Serve HTTPS natively (VM installs without a proxy); renewed files are served without a restart (checked every 30 s, `internal/tlsreload`) |
-| `KUBEBENCH_SESSION_TTL` | `168h` | Session lifetime (Go duration) |
-| `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` | Audit rows older than this are pruned daily (0 = keep forever) |
-| `KUBEBENCH_SHUTDOWN_GRACE` | `25s` | How long running requests (Helm operations among them) may finish after SIGTERM; below the 30 s of `terminationGracePeriodSeconds` (the chart sets it to that minus 5 s) and systemd `TimeoutStopSec` |
-| `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `true` outside a cluster, `false` in-cluster | Allow adding clusters by server-side file path |
-| `KUBEBENCH_ALLOW_KUBECONFIG_EXEC` | `false` | Let pasted kubeconfigs run exec credential plugins and read server-side files (including an oidc auth provider's `idp-certificate-authority` file) (certificate, key and token files). This gives every admin command execution as the server's account |
-| `KUBEBENCH_ALLOW_AMBIENT_CLOUD_IDENTITY` | `false` | Let pasted EKS, GKE and AKS kubeconfigs sign in with the server's own cloud identity (§7.12). This gives every admin that identity's token |
-| `KUBECONFIG` | — | Dev/VM convenience: seeds the inventory on first run (a path list is merged the way kubectl merges it) |
-| `KUBEBENCH_NAMESPACE` | in a pod: the pod's namespace | The namespace KubeBench runs in; deleting a namespace of that name is refused unless forced (§7.3) |
-| `KUBEBENCH_UPDATE_MODE` | `stable` | Default update check mode (§7.11): `off` (never contacts GitHub; use it for air-gapped installs), `stable` (new releases) or `prerelease` (also prereleases). An admin's choice in Settings overrides it |
-| `KUBEBENCH_UPDATE_URL` | `https://api.github.com/repos/Shavell/kubebench/releases` | Releases endpoint the update check reads: GitHub's "list releases" JSON (a mirror or a GitHub Enterprise API works). `http` or `https` |
-| `KUBEBENCH_PUBLIC_URL` | derived from the request | v0.7: the URL users reach KubeBench at (`scheme://host[:port]`); the OIDC redirect URL is built from it (§3.6) |
-| `KUBEBENCH_AUTH_REQUIRE_GROUP` | `false` | v0.7: refuse external users whose groups grant nothing (§3.6) |
-| `KUBEBENCH_AUTH_GROUP_MAPPINGS` | — | v0.7: JSON list of group mappings seeded once (§3.6) |
-| `KUBEBENCH_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` (or `_CLIENT_SECRET_FILE`), `_NAME`, `_SCOPES`, `_USERNAME_CLAIM`, `_GROUPS_CLAIM`, `_ALLOWED_DOMAINS`, `_CA_FILE` | — | v0.7: OpenID Connect sign-in (§3.6, `docs/configuration.md`) |
-| `KUBEBENCH_LDAP_URL`, `_TYPE`, `_NAME`, `_START_TLS`, `_CA_FILE`, `_INSECURE_SKIP_VERIFY`, `_BIND_DN`, `_BIND_PASSWORD` (or `_BIND_PASSWORD_FILE`), `_USER_BASE_DN`, `_USER_FILTER`, `_USERNAME_ATTRIBUTE`, `_ID_ATTRIBUTE`, `_DISPLAY_NAME_ATTRIBUTE`, `_EMAIL_ATTRIBUTE`, `_GROUPS_FROM`, `_GROUP_BASE_DN`, `_GROUP_FILTER`, `_GROUP_NAME_ATTRIBUTE`, `_TIMEOUT` | — | v0.7: LDAP / Active Directory sign-in (§3.6, `docs/configuration.md`) |
-| `KUBEBENCH_PROXY_ORIGIN` | — | v0.6: separate origin (`http(s)://host[:port]`, no path) serving the service browser's proxy unsandboxed (§7.14); unset = sandboxed on KubeBench's own origin |
+KubeBench is configured through environment variables only. The
+variables, their defaults and how each install sets them are listed in
+[configuration.md](configuration.md); sections below refer to the ones
+they use.
 
-The backend parses these once into `internal/config.Config`; invalid values
+The backend parses them once into `internal/config.Config`; invalid values
 are all reported at once and the binary exits with status 2. Ports, in `PORT`
 and `KUBEBENCH_LISTEN_ADDR`, are numbers from 1 to 65535.
 `KUBEBENCH_ADMIN_PASSWORD` is only read for a new database and is checked
@@ -551,8 +526,8 @@ own password (`auth.password`, §3.5).
   "version": "0.5.0", "commit": "abc1234",
   "user": "alice", "role": "admin",
   "mustChangePassword": false,
-  "context": "k3s-homelab", "server": "https://10.0.0.1:6443",
-  "cluster": {"id": 1, "name": "k3s-homelab", "environment": "production", "readOnly": false,
+  "context": "prod-eu", "server": "https://10.0.0.1:6443",
+  "cluster": {"id": 1, "name": "prod-eu", "environment": "production", "readOnly": false,
               "platform": {"provider": "k3s", "cloud": "", "version": "v1.35.5+k3s1",
                            "support": {"status": "supported", "endDate": "2027-02-28", "basis": "kubernetes"}, "detected": true}},
   "permissions": {"role": "admin", "canRead": true, "canWrite": true, "canExec": true, "isAdmin": true, "readOnly": false},
@@ -1125,9 +1100,12 @@ instead (`terminal/shell/scale.ts`); log views use
   integer, is reserved for the SDK version the plugin is built for, not
   read yet) + the IIFE bundle.
 - Boot: after `/api/info`, the app fetches `/api/plugins`, injects
-  `<script src="/plugins/<id>/index.js">` for each enabled external plugin
-  (5 s timeout each, failures reported in Extensions), then renders.
-- The bundle calls `window.KubeBench.registerPlugin(manifest)`.
+  `<script src="/plugins/<id>/index.js">` for each enabled external plugin,
+  one after another (5 s timeout each, failures reported in Extensions),
+  then renders.
+- The bundle calls `window.KubeBench.registerPlugin(manifest)`; the call
+  belongs to the plugin whose script runs or loads, and another id is
+  refused.
   `window.KubeBench` (`src/core/plugin/globalSdk.ts`) exposes
   `{ apiVersion: 1, version, React, jsxRuntime, registerPlugin, i18n: {t, registerTranslations, useTranslation}, api: {apiFetch, pluginApi, k8sGet}, data: {usePluginQuery, refreshData}, layout: {openTab}, permissions: {usePermissions}, ui: {Table, Badge, EmptyState, Toolbar, Dialog, ConfirmDialog, CodeEditor, notify} }`.
   `i18n.useTranslation(ns)` is a hook returning `t` bound to the namespace
@@ -3137,7 +3115,10 @@ impersonated.
   weekly schedules; `release.yml` runs on pushed `v*` tags (a draft and an
   untagged candidate image) and on published releases (image tags, chart),
   `docker-image.yml` builds without pushing for pull requests that touch
-  the image, and `helm-chart.yml` stays manual. Releases carry SBOMs, a keyless cosign
+  the image, `e2e.yml` (the end-to-end suite on two k3d clusters) and
+  `upgrade.yml` (the previous release upgraded to the candidate) run
+  nightly and before every release is built, and `helm-chart.yml` stays
+  manual. Releases carry SBOMs, a keyless cosign
   signature of `checksums.txt` and build provenance attestations
   (`docs/releasing.md`).
 - **Dependabot**: npm, gomod (`/backend`), github-actions, docker; weekly,

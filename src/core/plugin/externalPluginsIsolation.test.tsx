@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerPlugin } from '@/data/types'
-import { loadExternalPlugin, registerExternalPlugin } from './externalPlugins'
+import { loadExternalPlugin, loadExternalPlugins, registerExternalPlugin } from './externalPlugins'
 import { usePluginStatusStore } from './pluginStatusStore'
 import { registry } from './registry'
 import type { PluginManifest } from './sdk/kubebench'
@@ -219,5 +219,102 @@ describe('loadExternalPlugin: failures are recorded and cleaned up', () => {
     await done
     await loadExternalPlugin(catalogEntry(id))
     expect(document.head.querySelectorAll(`script[data-kubebench-plugin="${id}"]`)).toHaveLength(1)
+  })
+})
+
+describe('external plugins load one after another', () => {
+  /** Runs fn while document.currentScript is script, as while that script's code runs. */
+  function whileRunning(script: HTMLScriptElement, fn: () => void) {
+    Object.defineProperty(document, 'currentScript', { configurable: true, get: () => script })
+    try {
+      fn()
+    } finally {
+      delete (document as { currentScript?: unknown }).currentScript
+    }
+  }
+
+  it('injects the next script only when the one before has finished', async () => {
+    const [a, b] = [uniqueId(), uniqueId()]
+    const first = loadExternalPlugin(catalogEntry(a))
+    const second = loadExternalPlugin(catalogEntry(b))
+    expect(scriptOf(a)).not.toBeNull()
+    expect(scriptOf(b)).toBeNull()
+    // b waits for its turn: it cannot register yet, not even under its own id.
+    expect(() => registerExternalPlugin(manifest(b))).toThrow(/not an enabled external plugin that is loading/)
+    registerExternalPlugin(manifest(a))
+    scriptOf(a)!.dispatchEvent(new Event('load'))
+    await first
+    expect(scriptOf(b)).not.toBeNull()
+    registerExternalPlugin(manifest(b))
+    scriptOf(b)!.dispatchEvent(new Event('load'))
+    await second
+    expect(registry.get(a)).toBeDefined()
+    expect(registry.get(b)).toBeDefined()
+  })
+
+  it('binds a registration to the plugin that is loading: another id is refused', async () => {
+    const [a, b] = [uniqueId(), uniqueId()]
+    const first = loadExternalPlugin(catalogEntry(a))
+    const second = loadExternalPlugin(catalogEntry(b))
+    // Whatever registers now registers for a, so b's id is refused.
+    expect(() => registerExternalPlugin(manifest(b))).toThrow(/not an enabled external plugin that is loading/)
+    expect(registry.get(b)).toBeUndefined()
+    scriptOf(a)!.dispatchEvent(new Event('load'))
+    await first
+    expect(errorOf(a)).toEqual({ reason: 'notRegistered' })
+    // a's slot is closed: its id is refused while b loads.
+    expect(() => registerExternalPlugin(manifest(a))).toThrow(/not an enabled external plugin that is loading/)
+    registerExternalPlugin(manifest(b))
+    scriptOf(b)!.dispatchEvent(new Event('load'))
+    await second
+    expect(errorOf(b)).toBeUndefined()
+  })
+
+  it('starts the next plugin when boot stops waiting for a slow one, which may still register itself', async () => {
+    const [slow, next] = [uniqueId(), uniqueId()]
+    const first = loadExternalPlugin(catalogEntry(slow))
+    const second = loadExternalPlugin(catalogEntry(next))
+    await vi.advanceTimersByTimeAsync(5000)
+    await first
+    expect(errorOf(slow)).toMatchObject({ reason: 'timeout' })
+    const slowScript = scriptOf(slow)!
+    const nextScript = scriptOf(next)!
+    expect(nextScript).not.toBeNull()
+    // While next loads, a call from outside both scripts is next's, and so
+    // is a call from next's own code: neither may take the slow plugin's id.
+    expect(() => registerExternalPlugin(manifest(slow))).toThrow(/not an enabled external plugin that is loading/)
+    whileRunning(nextScript, () => {
+      expect(() => registerExternalPlugin(manifest(slow))).toThrow(/not an enabled external plugin that is loading/)
+    })
+    // The slow plugin's own script, running at last, registers itself.
+    whileRunning(slowScript, () => {
+      expect(() => registerExternalPlugin(manifest(next))).toThrow(/not an enabled external plugin that is loading/)
+      registerExternalPlugin(manifest(slow))
+    })
+    slowScript.dispatchEvent(new Event('load'))
+    expect(registry.get(slow)).toBeDefined()
+    expect(errorOf(slow)).toBeUndefined()
+    registerExternalPlugin(manifest(next))
+    nextScript.dispatchEvent(new Event('load'))
+    await second
+    expect(errorOf(next)).toBeUndefined()
+  })
+
+  it('boot waits for each plugin in turn, at most its load timeout', async () => {
+    const [slow, next] = [uniqueId(), uniqueId()]
+    let booted = false
+    const boot = loadExternalPlugins([catalogEntry(slow), catalogEntry(next)]).then(() => (booted = true))
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(scriptOf(next)).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(scriptOf(next)).not.toBeNull()
+    expect(booted).toBe(false)
+    registerExternalPlugin(manifest(next))
+    scriptOf(next)!.dispatchEvent(new Event('load'))
+    await boot
+    expect(errorOf(slow)).toMatchObject({ reason: 'timeout' })
+    expect(errorOf(next)).toBeUndefined()
+    scriptOf(slow)!.dispatchEvent(new Event('load'))
+    expect(errorOf(slow)).toEqual({ reason: 'notRegistered' })
   })
 })

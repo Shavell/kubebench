@@ -14,7 +14,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// Namespace-scoped credentials (docs/design-v0.5.md §7.16). A credential
+// Namespace-scoped credentials (docs/design.md §7.16). A credential
 // that may only use some namespaces (a tenant ServiceAccount bound to
 // "edit" in one namespace) cannot list namespaces or use anything
 // cluster-wide. The capability probe then looks at a bounded set of

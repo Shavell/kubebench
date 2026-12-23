@@ -1,5 +1,5 @@
 // Package openshift reads the OpenShift-specific APIs KubeBench uses
-// (docs/design-v0.5.md §7.15): the cluster version and the
+// (docs/design.md §7.15): the cluster version and the
 // SecurityContextConstraints. It works over the dynamic client and plain
 // structs, without OpenShift's client libraries; on a cluster that does
 // not serve an API, the readers say so instead of failing.

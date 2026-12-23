@@ -1,5 +1,5 @@
 // Package api serves the HTTP API the frontend consumes
-// (docs/design-v0.5.md §3-§4): authentication, users, the cluster
+// (docs/design.md §3-§4): authentication, users, the cluster
 // inventory, the audit log, plugins and the Kubernetes endpoints of each
 // user's active cluster. Every route is registered through Server.handle
 // with the access level it requires; see router.go.

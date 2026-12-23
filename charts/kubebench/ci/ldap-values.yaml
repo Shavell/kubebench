@@ -1,5 +1,5 @@
 # Active Directory sign-in with nested group mappings, a bind password from
-# an existing Secret and a CA bundle (docs/design-v0.5.md §3.6).
+# an existing Secret and a CA bundle (docs/design.md §3.6).
 config:
   publicUrl: https://kubebench.example.com
 identity:

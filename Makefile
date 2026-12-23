@@ -34,7 +34,7 @@ FRONTEND_SRC  := index.html vite.config.ts package.json CHANGELOG.md $(wildcard 
 SHELL_SCRIPTS := install.sh $(wildcard scripts/*.sh packaging/scripts/*.sh)
 
 .PHONY: help version deps frontend embed build run test e2e e2e-k3d lint chart-lint manifests \
-        image snapshot deb offline-bundle release-check clean
+        contract-update image snapshot deb offline-bundle release-check clean
 
 ##@ General
 
@@ -92,13 +92,18 @@ e2e: node_modules/.package-lock.json ## Real-cluster end-to-end tests (needs KUB
 e2e-k3d: build ## End-to-end tests on two disposable k3d clusters it creates and removes (scripts/e2e-k3d.sh)
 	scripts/e2e-k3d.sh
 
-lint: node_modules/.package-lock.json ## Static analysis: gofmt, go vet, oxlint, shellcheck, actionlint
+lint: node_modules/.package-lock.json ## Static analysis: gofmt, go vet, oxlint, shellcheck, actionlint, documentation links
 	@unformatted="$$(gofmt -l backend)"; \
 	  if [[ -n "$$unformatted" ]]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	go -C backend vet ./...
 	npm run lint
 	shellcheck $(SHELL_SCRIPTS)
 	actionlint
+	node scripts/check-doc-links.mjs
+
+contract-update: ## Rewrite the compatibility snapshots after a deliberate change (docs/compatibility.md)
+	go -C backend test ./internal/api -run '^TestCompatibility' -count=1 -update-compat
+	UPDATE_CONTRACT=1 node --test src/core/plugin/sdk/surface.test.ts
 
 chart-lint: ## Lint the Helm chart and validate its manifests with kubeconform
 	scripts/lint-chart.sh

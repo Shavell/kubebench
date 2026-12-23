@@ -349,7 +349,7 @@ on (see below). Any other exec command
 still needs that setting. The Clusters view shows the detected provider
 (EKS, AKS, GKE, k3s, …) and warns when the Kubernetes version leaves the
 provider's standard support. Details:
-[design §7.12](design-v0.5.md#712-cloud-providers-core).
+[design §7.12](design.md#712-cloud-providers-core).
 
 Which identity signs in, per cluster:
 

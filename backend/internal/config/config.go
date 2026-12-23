@@ -1,5 +1,5 @@
 // Package config parses the server's environment once at startup
-// (docs/design-v0.5.md §2) into a validated, immutable Config.
+// (docs/design.md §2) into a validated, immutable Config.
 package config
 
 import (

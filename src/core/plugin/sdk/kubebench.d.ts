@@ -1,7 +1,7 @@
 /**
  * KubeBench plugin SDK, API version 1 — type declarations for the
  * `window.KubeBench` global that external (runtime-loaded) UI plugins use
- * (docs/design-v0.5.md §6.8).
+ * (docs/design.md §6.8).
  *
  * Hand-written for plugin authors: copy this file into your plugin project
  * (see examples/plugins/hello-cluster) and import its types with

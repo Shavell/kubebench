@@ -2,7 +2,7 @@ package storage
 
 import "kubebench/internal/reason"
 
-// Reasons of the storage plugin's own refusals (docs/design-v0.5.md §3.3).
+// Reasons of the storage plugin's own refusals (docs/design.md §3.3).
 // Validation reasons name the request field ({{field}}, filled in by
 // invalid); detail parameters carry Kubernetes' validation messages.
 var (
