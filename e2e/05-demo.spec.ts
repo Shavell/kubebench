@@ -6,16 +6,18 @@ import { openWorkload, shot } from './lib/ui.ts'
 
 /**
  * Kind, namespace, name and (for Deployments) replicas and generation of what the cluster holds,
- * without kube-system, where the cluster's own add-ons come and go while it settles.
+ * without kube-system, where the cluster's own add-ons come and go while it settles, and without
+ * the cluster-scoped objects of the add-ons installed into kube-system by Helm (k3s Traefik's roles).
  */
 function inventory(k: Kubectl): string {
-  const l = k.json<{ items: { kind: string; metadata: { namespace?: string; name: string; generation?: number }; spec?: { replicas?: number } }[] }>([
+  const l = k.json<{ items: { kind: string; metadata: { namespace?: string; name: string; generation?: number; annotations?: Record<string, string> }; spec?: { replicas?: number } }[] }>([
     'get',
     'namespaces,deployments,services,configmaps,serviceaccounts,clusterroles,clusterrolebindings',
     '-A',
   ])
   return l.items
     .filter((i) => i.metadata.namespace !== 'kube-system' && !i.metadata.name.startsWith('kube-system'))
+    .filter((i) => i.metadata.annotations?.['meta.helm.sh/release-namespace'] !== 'kube-system')
     .map((i) => `${i.kind} ${i.metadata.namespace ?? '-'}/${i.metadata.name} ${i.spec?.replicas ?? ''}/${i.metadata.generation ?? ''}`)
     .sort()
     .join('\n')
