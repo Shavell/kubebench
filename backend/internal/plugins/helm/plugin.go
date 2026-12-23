@@ -1,4 +1,4 @@
-// Package helm is the built-in Helm plugin (docs/design-v0.5.md §7.4):
+// Package helm is the built-in Helm plugin (docs/design.md §7.4):
 // releases (list, detail, values and manifest per revision, install,
 // upgrade, rollback, uninstall), chart repositories, chart search and
 // chart uploads for offline installs, through the Helm v3 SDK.

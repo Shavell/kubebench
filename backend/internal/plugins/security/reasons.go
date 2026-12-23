@@ -3,7 +3,7 @@ package security
 import "kubebench/internal/reason"
 
 // Reasons of the security plugin: its refusals, skipped checks and report
-// warnings (docs/design-v0.5.md §3.3).
+// warnings (docs/design.md §3.3).
 var (
 	reasonCannotList        = reason.Define("security.cannot_list", "cannot list {{kind}}: {{detail}}")
 	reasonNotListed         = reason.Define("security.not_listed", "the objects these checks need could not be listed")

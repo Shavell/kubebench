@@ -2,7 +2,7 @@ package argocd
 
 import "kubebench/internal/reason"
 
-// Reasons of the Argo CD plugin's own refusals (docs/design-v0.5.md §3.3).
+// Reasons of the Argo CD plugin's own refusals (docs/design.md §3.3).
 var (
 	reasonNotInstalled        = reason.Define("argocd.not_installed", "Argo CD is not installed: the cluster does not serve {{groupVersion}}")
 	reasonNoApplications      = reason.Define("argocd.no_applications", "Argo CD is not installed: the cluster does not serve {{groupVersion}} applications")

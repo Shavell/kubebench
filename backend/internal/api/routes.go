@@ -2,7 +2,7 @@ package api
 
 import "kubebench/internal/svcproxy"
 
-// routes is the API's route table (docs/design-v0.5.md §3.2, §4). The
+// routes is the API's route table (docs/design.md §3.2, §4). The
 // access level decides session, role, read-only and audit handling.
 func (s *Server) routes() {
 	// Routes that work on a cluster run under the request timeout

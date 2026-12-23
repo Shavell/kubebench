@@ -3,7 +3,7 @@ package kube
 import "kubebench/internal/reason"
 
 // Reasons of the operations KubeBench refuses itself (OpError, EditError,
-// ManifestError, RequestError; docs/design-v0.5.md §3.3). Parameters named
+// ManifestError, RequestError; docs/design.md §3.3). Parameters named
 // detail carry Kubernetes' own (English) validation messages.
 var (
 	reasonAuthProviderUnsupported = reason.Define("clusters.auth_provider_unsupported", "the kubeconfig uses the auth provider \"{{name}}\", which KubeBench does not support; use a token, a client certificate, an oidc auth provider or an exec credential plugin")

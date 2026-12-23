@@ -1,5 +1,5 @@
 /**
- * Hello Cluster — an example KubeBench external plugin (docs/design-v0.5.md
+ * Hello Cluster — an example KubeBench external plugin (docs/design.md
  * §6.8). Built as an IIFE (see vite.config.ts); when KubeBench loads the
  * script, it registers an activity bar entry, a side bar view, a tab that
  * lists namespaces and a command.

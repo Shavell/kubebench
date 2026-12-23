@@ -1,5 +1,5 @@
 // Package security is the built-in "security" backend plugin
-// (docs/design-v0.5.md §7.7): a posture scan of the active cluster against
+// (docs/design.md §7.7): a posture scan of the active cluster against
 // the Pod Security Standards, workload hygiene rules and the CIS
 // Kubernetes Benchmark's RBAC, network and secrets controls.
 //

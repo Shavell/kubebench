@@ -1,6 +1,6 @@
 // Package cloud recognises where a cluster runs (a managed Kubernetes
 // service, a distribution, the cloud underneath) and whether its
-// Kubernetes version is still supported there (docs/design-v0.5.md §7.12).
+// Kubernetes version is still supported there (docs/design.md §7.12).
 package cloud
 
 import (

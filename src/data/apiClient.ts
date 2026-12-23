@@ -1,5 +1,5 @@
 /**
- * JSON client for the KubeBench backend (docs/design-v0.5.md §6.2).
+ * JSON client for the KubeBench backend (docs/design.md §6.2).
  *
  * Every request goes to `/api<path>`. Bodies are sent as JSON, query
  * parameters are always built with `qs()` (never by hand), and failures

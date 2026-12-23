@@ -1,5 +1,5 @@
 // Package notes is the built-in "notes" backend plugin
-// (docs/design-v0.5.md §7.13): Markdown notes that users keep about a
+// (docs/design.md §7.13): Markdown notes that users keep about a
 // cluster, about one object of it, or (personal notes only) globally.
 //
 // Personal notes belong to their author alone; shared notes are read by

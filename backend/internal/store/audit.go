@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// AuditEntry is one audit_log row (docs/design-v0.5.md §3.4).
+// AuditEntry is one audit_log row (docs/design.md §3.4).
 type AuditEntry struct {
 	ID       int64
 	Time     time.Time

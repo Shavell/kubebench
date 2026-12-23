@@ -1,4 +1,4 @@
-{{/* External identities (docs/design-v0.5.md §3.6): environment, Secret and CA bundle. */}}
+{{/* External identities (docs/design.md §3.6): environment, Secret and CA bundle. */}}
 
 {{/* Name of the Secret holding the OIDC client secret ("" = a public client). */}}
 {{- define "kubebench.oidcSecretName" -}}

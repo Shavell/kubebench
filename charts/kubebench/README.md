@@ -408,7 +408,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `config.publicUrl` | `""` | `KUBEBENCH_PUBLIC_URL`: the URL users reach KubeBench at; the OIDC redirect URL is built from it. Empty: derived from each request. |
 | `identity.requireGroup` | `false` | `KUBEBENCH_AUTH_REQUIRE_GROUP`: refuse external users whose groups grant nothing (otherwise they sign in and see no cluster). |
 | `identity.groupMappings` | `[]` | `KUBEBENCH_AUTH_GROUP_MAPPINGS`, seeded on first start: `{group, role: admin\|operator\|viewer, cluster, source}`. |
-| `identity.oidc.enabled` | `false` | Sign-in with an OIDC provider ([Single sign-on](#single-sign-on-oidc)). |
+| `identity.oidc.enabled` | `false` | Sign-in with an OIDC provider ([Single sign-on](#single-sign-on-oidc-and-ldap)). |
 | `identity.oidc.issuer` / `clientId` | `""` | `KUBEBENCH_OIDC_ISSUER`, `KUBEBENCH_OIDC_CLIENT_ID` (required when enabled). |
 | `identity.oidc.name` | `SSO` | Shown as "Sign in with <name>". |
 | `identity.oidc.scopes` | `[openid, profile, email]` | Requested scopes. |

@@ -52,7 +52,7 @@ make build && ./bin/kubebench                       # the production binary with
   (UI kit), `src/i18n`.
 
 Read [docs/architecture.md](docs/architecture.md), and for behaviour the
-contract [docs/design-v0.5.md](docs/design-v0.5.md). When code and contract
+contract [docs/design.md](docs/design.md). When code and contract
 disagree, fix one of them in the same change.
 
 ## Rules

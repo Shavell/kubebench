@@ -2,7 +2,7 @@
 // of the exec credential plugins the clouds put into their kubeconfigs
 // (aws eks get-token, aws-iam-authenticator, gke-gcloud-auth-plugin,
 // kubelogin), so KubeBench never runs a command for them
-// (docs/design-v0.5.md §7.12).
+// (docs/design.md §7.12).
 package cloudauth
 
 import (

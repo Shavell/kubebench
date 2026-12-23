@@ -4,7 +4,7 @@ VSCode-style Kubernetes workbench. **Frontend**: React 19 + TS + Vite,
 zustand, recharts, xterm.js, Monaco (bundled locally), i18next. **Backend**:
 single Go binary in `backend/` (client-go, Helm v3 SDK, modernc SQLite) that
 embeds the built frontend; ships as image, Helm chart (`charts/kubebench`),
-manifests, `.deb`/`.rpm` and `install.sh`. Contract: `docs/design-v0.5.md`
+manifests, `.deb`/`.rpm` and `install.sh`. Contract: `docs/design.md`
 (when code and contract disagree, fix one in the same change). Docs:
 `docs/architecture.md`, `docs/api.md` (every route), `docs/plugins.md`,
 `docs/configuration.md`, `docs/security.md`, `docs/i18n.md`,

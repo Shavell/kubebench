@@ -21,7 +21,7 @@ import (
 	"kubebench/internal/reason"
 )
 
-// Resource editing (docs/design-v0.5.md §7.2): server-side apply with dry
+// Resource editing (docs/design.md §7.2): server-side apply with dry
 // runs, the generic delete, label and annotation patches and the Secret
 // reveal.
 

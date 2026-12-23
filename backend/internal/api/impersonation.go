@@ -14,7 +14,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// Kubernetes impersonation per user (docs/design-v0.5.md §7.20): the
+// Kubernetes impersonation per user (docs/design.md §7.20): the
 // router hands handlers the caller's view of the cluster runtime, whose
 // clients impersonate the caller, when the cluster's settings enable it.
 

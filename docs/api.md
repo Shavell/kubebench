@@ -9,7 +9,7 @@ the `Routes` method of each backend plugin under
 shapes the UI uses for these answers live in
 [`src/data/types.ts`](../src/data/types.ts) and, for plugins, in
 `src/plugins/<id>/data/types.ts`. The behaviour behind each route is
-specified in [`design-v0.5.md`](design-v0.5.md); the section is given where
+specified in [`design.md`](design.md); the section is given where
 it matters.
 
 The API is made for the KubeBench UI and external UI plugins. It is not a

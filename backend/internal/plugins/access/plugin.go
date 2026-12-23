@@ -1,5 +1,5 @@
 // Package access is the built-in "access" backend plugin
-// (docs/design-v0.5.md §7.8): an RBAC explorer. It answers who may do
+// (docs/design.md §7.8): an RBAC explorer. It answers who may do
 // what from the cluster's Roles, ClusterRoles and their bindings — who
 // can perform a request and through which binding, a subject's effective
 // rules by namespace, risky roles and the subject → binding → role graph —

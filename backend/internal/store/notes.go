@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Note visibilities (docs/design-v0.5.md §7.13).
+// Note visibilities (docs/design.md §7.13).
 const (
 	NotePersonal = "personal"
 	NoteShared   = "shared"

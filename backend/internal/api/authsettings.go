@@ -16,7 +16,7 @@ import (
 	"kubebench/internal/store"
 )
 
-// Settings > Authentication (docs/design-v0.5.md §3.6): the configured
+// Settings > Authentication (docs/design.md §3.6): the configured
 // providers (without their secrets), the group mappings and the "who would
 // I be" preview. Admins only; mapping changes are audited.
 

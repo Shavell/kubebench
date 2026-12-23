@@ -1,5 +1,5 @@
 // Package storage is the built-in "storage" backend plugin
-// (docs/design-v0.5.md §7.6): an overview of the cluster's storage, CSI
+// (docs/design.md §7.6): an overview of the cluster's storage, CSI
 // drivers and volume snapshots, and creators for PersistentVolumeClaims,
 // PersistentVolumes and StorageClasses that validate their input before
 // anything reaches the cluster, plus PVC expansion.

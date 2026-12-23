@@ -2,7 +2,7 @@ package access
 
 import "kubebench/internal/reason"
 
-// Reasons of the access plugin's own refusals (docs/design-v0.5.md §3.3).
+// Reasons of the access plugin's own refusals (docs/design.md §3.3).
 // Validation reasons name the request field ({{field}}, filled in by
 // invalidField).
 var (

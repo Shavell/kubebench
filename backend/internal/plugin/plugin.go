@@ -1,5 +1,5 @@
 // Package plugin is the contract between KubeBench and its built-in backend
-// plugins (docs/design-v0.5.md §5).
+// plugins (docs/design.md §5).
 //
 // A plugin is a Go package under internal/plugins/<id> that calls Register
 // from init(). The API server mounts its routes under /api/plugins/<id>/

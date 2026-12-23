@@ -2,7 +2,7 @@ package helm
 
 import "kubebench/internal/reason"
 
-// Reasons of the Helm plugin's own refusals (docs/design-v0.5.md §3.3).
+// Reasons of the Helm plugin's own refusals (docs/design.md §3.3).
 // Messages of Helm itself (a chart that does not render, a failed
 // download) are passed as the detail parameter.
 var (

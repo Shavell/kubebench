@@ -15,7 +15,7 @@ export type { ActiveCluster, ClusterEnvironment, ClusterRole, SessionPermissions
 
 /**
  * Which data source the app was booted with, plus the session facts
- * reported by `/api/info` (docs/design-v0.5.md §4.1; mock mode builds the
+ * reported by `/api/info` (docs/design.md §4.1; mock mode builds the
  * same facts from the mock inventory).
  *
  * Boot sets it before the first render. It changes afterwards only when

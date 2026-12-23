@@ -22,7 +22,7 @@ disabled, or whose `Detect` reports it unavailable on the active cluster
 reason.
 
 Read [`architecture.md`](architecture.md) first; the contracts are §5
-(backend) and §6.4–§6.8 (frontend) of [`design-v0.5.md`](design-v0.5.md).
+(backend) and §6.4–§6.8 (frontend) of [`design.md`](design.md).
 
 ## Core UI plugin
 

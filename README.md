@@ -233,7 +233,7 @@ packages, snapshot release). Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.
 | [docs/compatibility.md](docs/compatibility.md) | What stays compatible from 1.0 on, and what is experimental |
 | [docs/i18n.md](docs/i18n.md) | Translations and adding a language |
 | [docs/releasing.md](docs/releasing.md) | Versioning and cutting a release |
-| [docs/design-v0.5.md](docs/design-v0.5.md) | The v0.5 implementation contract |
+| [docs/design.md](docs/design.md) | The design contract: the behaviour behind the API, plugins and UI |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [ROADMAP.md](ROADMAP.md) | What is in progress and what may come next |
 

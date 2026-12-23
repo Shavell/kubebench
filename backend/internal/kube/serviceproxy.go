@@ -9,7 +9,7 @@ import (
 
 // ProxyTransport is an HTTP transport to the API server that adds the
 // runtime's credential to every request, for the service browser's
-// reverse proxy (docs/design-v0.5.md §7.14), and the server URL it is
+// reverse proxy (docs/design.md §7.14), and the server URL it is
 // meant for. It speaks HTTP/1.1 only, so that WebSocket upgrades through
 // the API server's proxy subresources work. A transport never follows
 // redirects; the caller decides what to do with one. It is built on first

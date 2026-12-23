@@ -1,5 +1,5 @@
 // Package oidcauth signs users in with an OpenID Connect provider
-// (docs/design-v0.5.md §3.6): the authorization code flow with PKCE, state
+// (docs/design.md §3.6): the authorization code flow with PKCE, state
 // and nonce, discovery and JWKS verification of the ID token.
 package oidcauth
 

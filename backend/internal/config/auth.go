@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// AuthConfig configures external identities (docs/design-v0.5.md §3.6):
+// AuthConfig configures external identities (docs/design.md §3.6):
 // the providers users may sign in with besides local accounts, and the
 // group mappings that grant them roles.
 type AuthConfig struct {

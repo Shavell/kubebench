@@ -1,6 +1,6 @@
 // Package reason gives KubeBench's own explanations (error messages,
 // unavailable reasons, refused operations) stable codes with parameters,
-// so the UI can show them in the user's language (docs/design-v0.5.md
+// so the UI can show them in the user's language (docs/design.md
 // §3.3). Every code is defined once, with its English text, by the package
 // that emits it; the English text is what the API sends as the fallback
 // message and must equal the frontend's English string for the code

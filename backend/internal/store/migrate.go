@@ -268,7 +268,7 @@ CREATE TABLE IF NOT EXISTS user_clusters (
 }
 
 // migrateV2 adds v0.5 roles, cluster safety flags, the audit log and
-// plugin state (docs/design-v0.5.md §3, §4.6, §5).
+// plugin state (docs/design.md §3, §4.6, §5).
 func migrateV2(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 -- New assignments default to the least privilege; v0.4 assignments granted
@@ -323,7 +323,7 @@ CREATE TABLE plugin_kv (
 }
 
 // migrateV3 adds server-wide settings (the update check mode) and the
-// release whose What's new each user has seen (docs/design-v0.5.md §7.11).
+// release whose What's new each user has seen (docs/design.md §7.11).
 func migrateV3(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 CREATE TABLE app_settings (
@@ -335,14 +335,14 @@ ALTER TABLE users ADD COLUMN last_seen_version TEXT NOT NULL DEFAULT '';`)
 	return err
 }
 
-// migrateV4 adds per-cluster cloud credentials (docs/design-v0.5.md
+// migrateV4 adds per-cluster cloud credentials (docs/design.md
 // §7.12), stored like the kubeconfig: JSON, never returned by the API.
 func migrateV4(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE clusters ADD COLUMN credentials TEXT NOT NULL DEFAULT '';`)
 	return err
 }
 
-// migrateV5 adds notes (docs/design-v0.5.md §7.13). The foreign keys
+// migrateV5 adds notes (docs/design.md §7.13). The foreign keys
 // carry the lifecycle: a deleted cluster takes its notes along, a deleted
 // user their personal notes (owner_id), while shared notes stay with an
 // unknown author (created_by/updated_by set to NULL).
@@ -396,7 +396,7 @@ func migrateV6(tx *sql.Tx) error {
 	return hashSessionTokens(tx)
 }
 
-// migrateV7 adds external identities (docs/design-v0.5.md §3.6, v0.7):
+// migrateV7 adds external identities (docs/design.md §3.6, v0.7):
 // where a user comes from (local, oidc, ldap) and their identity at that
 // source, the ID token an OIDC session ends at the identity provider with,
 // and the group mappings that grant external users their roles.
@@ -433,7 +433,7 @@ CREATE UNIQUE INDEX idx_auth_group_mappings
 	return err
 }
 
-// migrateV8 adds a cluster's allowed namespaces (docs/design-v0.5.md
+// migrateV8 adds a cluster's allowed namespaces (docs/design.md
 // §7.16): the namespaces the UI offers when the cluster's credential
 // cannot list namespaces, comma-separated (empty when none is set). They only
 // shape the UI; they grant and deny nothing.
@@ -457,7 +457,7 @@ UPDATE clusters SET origin = 'address' WHERE source = 'address';`)
 	return err
 }
 
-// migrateV10 adds Kubernetes impersonation (docs/design-v0.5.md §7.20,
+// migrateV10 adds Kubernetes impersonation (docs/design.md §7.20,
 // v0.9): a cluster's impersonation settings (JSON, empty when off) and,
 // in the audit log, whom a request was sent to the cluster as.
 func migrateV10(tx *sql.Tx) error {

@@ -7,7 +7,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 )
 
-// Mode selects which releases the check reports (docs/design-v0.5.md §7.11).
+// Mode selects which releases the check reports (docs/design.md §7.11).
 type Mode string
 
 const (

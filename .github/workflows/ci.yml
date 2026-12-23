@@ -75,6 +75,8 @@ jobs:
         run: node --test e2e/safety.test.mjs
       - name: Release script and installer self-tests
         run: node --test scripts/check-release.test.mjs scripts/install.test.mjs scripts/release-source.test.mjs scripts/promote-image.test.mjs scripts/publish-chart.test.mjs
+      - name: Documentation links
+        run: node scripts/check-doc-links.mjs
 
   backend:
     name: backend

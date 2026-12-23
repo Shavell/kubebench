@@ -1,4 +1,4 @@
-// Package password holds the password policy (docs/design-v0.5.md §3.5),
+// Package password holds the password policy (docs/design.md §3.5),
 // shared by the API and the bootstrap admin's configuration.
 package password
 
