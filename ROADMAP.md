@@ -171,6 +171,19 @@ service browser (a frontend plugin on new core proxy routes).
   to finish on shutdown.
 - **Clusters by ID** and TLS certificates renewed without a restart.
 
+## v0.13 (released 2026-12-23)
+
+- **Reliable live updates**: an invalid topic or a refused stream no longer
+  stops updates, changes are not lost when streams switch, and a transient
+  refresh failure keeps the loaded rows.
+- **Resilient cluster connections**: bounded discovery, informers and
+  capability checks that recover from rejected credentials and transient
+  failures without a restart.
+- **Correct details**: a Deployment's Pods come from its selector, detail
+  pages read their object by name, and late containers' logs are followed.
+- **Safer actions**: one-step scales cannot act on a stale count, and
+  counts that could not be read show as unknown instead of 0.
+
 ## Next (candidates)
 
 Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
