@@ -89,6 +89,10 @@ those commits.
 - Clusters: An API server or proxy that does not answer discovery no longer
   holds up that cluster's requests, live updates and counts indefinitely;
   discovery requests time out after 30 seconds.
+- Live updates: A rejected credential (`401`), e.g. while a cloud token is
+  renewed, no longer stops live updates of a resource type or the tracking of
+  CustomResourceDefinitions until the cluster connection is rebuilt; they
+  are polled meanwhile and retried with backoff.
 
 ## [0.12.0] - 2026-12-23
 

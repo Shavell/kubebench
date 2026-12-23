@@ -67,6 +67,7 @@ var (
 	reasonDenied          = reason.Define("watch.denied", "the cluster credential may not list and watch {{resource}}")
 	reasonCannotWatch     = reason.Define("watch.cannot_watch", "{{resource}} cannot be watched: {{detail}}")
 	reasonCannotList      = reason.Define("watch.cannot_list", "cannot list {{resource}}: {{detail}}")
+	reasonUnauthorized    = reason.Define("watch.unauthorized", "the cluster did not accept the credential for {{resource}}; retrying")
 	reasonOwnerTypes      = reason.Define("watch.too_many_own_types", "you watch too many resource types on this cluster at once")
 	reasonClusterTypes    = reason.Define("watch.too_many_types", "too many resource types are watched on this cluster at once")
 	reasonClosed          = reason.Define("watch.closed", "the cluster connection was closed")

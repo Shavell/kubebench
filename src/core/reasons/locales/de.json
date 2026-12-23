@@ -519,7 +519,8 @@
     "too_many_own_types": "Sie beobachten auf diesem Cluster zu viele Ressourcentypen gleichzeitig",
     "too_many_subscribers": "Zu viele Live-Update-Abonnenten auf diesem Cluster",
     "too_many_topics": "Höchstens {{max}} Themen pro Stream",
-    "too_many_types": "Auf diesem Cluster werden zu viele Ressourcentypen gleichzeitig beobachtet"
+    "too_many_types": "Auf diesem Cluster werden zu viele Ressourcentypen gleichzeitig beobachtet",
+    "unauthorized": "Der Cluster hat die Anmeldedaten für {{resource}} nicht akzeptiert; neuer Versuch folgt"
   },
   "workload": {
     "replicas_negative": "replicas muss mindestens 0 sein",

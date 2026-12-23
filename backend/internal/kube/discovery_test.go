@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -155,6 +156,41 @@ func TestDiscoveryHangIsBounded(t *testing.T) {
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("a lookup waited for discovery without bound")
+		}
+	}
+}
+
+// A credential the cluster does not accept for a while (401, e.g. while a
+// cloud token is renewed) does not end the CRD watch: it is retried.
+func TestCRDWatchRetriesUnauthorized(t *testing.T) {
+	rt, _ := testRuntime(t)
+	defer rt.Close()
+	m := fakeCRDMeta()
+	var lists atomic.Int32
+	m.PrependReactor("list", "customresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if lists.Add(1) == 1 {
+			return true, nil, apierrors.NewUnauthorized("token expired")
+		}
+		return false, nil, nil
+	})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rt.watchCRDs(stop, m)
+	}()
+	defer func() {
+		close(stop)
+		<-done
+	}()
+	deadline := time.After(5 * time.Second)
+	for lists.Load() < 2 {
+		select {
+		case <-done:
+			t.Fatal("the CRD watch gave up after a 401")
+		case <-deadline:
+			t.Fatal("the CRD watch did not list again")
+		case <-time.After(10 * time.Millisecond):
 		}
 	}
 }

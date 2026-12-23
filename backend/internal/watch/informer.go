@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -11,6 +12,7 @@ import (
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/metadata/metadatainformer"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/utils/clock"
 
 	"kubebench/internal/reason"
 )
@@ -26,7 +28,7 @@ type informer struct {
 	// the informer is stopped (a later subscriber after that tries again).
 	denied bool
 	subs   map[*Subscription][]string // subscriber → its topics of gvr
-	idle   *time.Timer                // armed while there are no subscribers
+	idle   clock.Timer                // armed while there are no subscribers
 	// idleSince is when the last subscriber left, while subs is empty.
 	idleSince time.Time
 	// full is set when the resource cannot be listed as metadata only
@@ -103,11 +105,32 @@ func (h *Hub) dispatch(inf *informer, namespace string) {
 }
 
 // run checks access to inf's resource, then runs its informer until ctx
-// ends or access is denied.
+// ends or access is denied. An informer interrupted by a failure that
+// retrying can fix (the cluster no longer accepts the credential, e.g.
+// while a cloud token is renewed) is stopped, and checked and started
+// again after a pause that doubles up to Options.MaxRetry.
 func (h *Hub) run(ctx context.Context, inf *informer) {
-	if !h.probe(ctx, inf) {
-		return
+	for attempt := 0; ; attempt++ {
+		if !h.probe(ctx, inf) {
+			return
+		}
+		interrupted, synced := h.watch(ctx, inf)
+		if !interrupted || ctx.Err() != nil {
+			return
+		}
+		if synced {
+			attempt = 0
+		}
+		if !h.pause(ctx, attempt) {
+			return
+		}
 	}
+}
+
+// watch runs inf's informer until ctx ends, access is denied or the
+// watch is interrupted (see run), which it reports, with whether the
+// informer synced.
+func (h *Hub) watch(ctx context.Context, inf *informer) (interrupted, synced bool) {
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 
@@ -123,14 +146,23 @@ func (h *Hub) run(ctx context.Context, inf *informer) {
 	// annotations (kubectl's last-applied-configuration of a Secret holds
 	// its values) or managed fields.
 	_ = si.SetTransform(stripObject)
+	var failed sync.Once
 	_ = si.SetWatchErrorHandlerWithContext(func(_ context.Context, _ *cache.Reflector, err error) {
-		if denied(err) {
+		switch {
+		case denied(err):
 			h.setMode(inf, ModePolling, deniedReason(inf.gvr, err), true)
 			h.opts.Logf("[watch] cluster=%s informer %s denied: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 			stop()
-			return
+		case apierrors.IsUnauthorized(err):
+			failed.Do(func() {
+				interrupted = true
+				h.setMode(inf, ModePolling, unauthorizedReason(inf.gvr), false)
+				h.opts.Logf("[watch] cluster=%s informer %s: credential not accepted, restarting: %v", h.opts.Cluster, gvrName(inf.gvr), err)
+				stop()
+			})
+		default:
+			h.opts.Logf("[watch] cluster=%s informer %s: watch failed, retrying: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 		}
-		h.opts.Logf("[watch] cluster=%s informer %s: watch failed, retrying: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 	})
 	_, _ = si.AddEventHandler(cache.ResourceEventHandlerDetailedFuncs{
 		AddFunc: func(obj any, initial bool) {
@@ -153,12 +185,40 @@ func (h *Hub) run(ctx context.Context, inf *informer) {
 		si.RunWithContext(runCtx)
 	}()
 	if cache.WaitForCacheSync(runCtx.Done(), si.HasSynced) {
+		synced = true
 		h.setStore(inf, si.GetStore())
 		h.setMode(inf, ModeLive, nil, false)
 		h.opts.Logf("[watch] cluster=%s informer %s synced", h.opts.Cluster, gvrName(inf.gvr))
 	}
 	<-ran
 	h.setStore(inf, nil)
+	// The error handler ran on the informer's goroutine, which has ended.
+	return interrupted, synced
+}
+
+// pause waits retryDelay(attempt) before the next attempt of an
+// informer. It reports false when ctx ended first.
+func (h *Hub) pause(ctx context.Context, attempt int) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-h.opts.Clock.After(h.retryDelay(attempt)):
+		return true
+	}
+}
+
+// retryDelay is the pause before an informer's next attempt after
+// attempt failed (the first is attempt 0): Options.Retry, doubled per
+// attempt up to Options.MaxRetry.
+func (h *Hub) retryDelay(attempt int) time.Duration {
+	d := h.opts.Retry
+	for range attempt {
+		if d >= h.opts.MaxRetry {
+			break
+		}
+		d *= 2
+	}
+	return min(d, h.opts.MaxRetry)
 }
 
 func (h *Hub) setStore(inf *informer, store cache.Store) {
@@ -168,11 +228,12 @@ func (h *Hub) setStore(inf *informer, store cache.Store) {
 }
 
 // probe lists the metadata of one object of inf's resource: a denial
-// makes the topic polled for good, other failures until a retry succeeds.
-// A resource that cannot be listed as metadata is probed again, and then
-// watched, as whole objects. It reports whether the informer may start.
+// makes the topic polled for good, other failures until a retry succeeds
+// (after a pause, see pause). A resource that cannot be listed as
+// metadata is probed again, and then watched, as whole objects. It
+// reports whether the informer may start.
 func (h *Hub) probe(ctx context.Context, inf *informer) bool {
-	for {
+	for attempt := 0; ; attempt++ {
 		pctx, cancel := context.WithTimeout(ctx, h.opts.ProbeTimeout)
 		var err error
 		if !inf.full {
@@ -197,12 +258,13 @@ func (h *Hub) probe(ctx context.Context, inf *informer) bool {
 			h.opts.Logf("[watch] cluster=%s informer %s denied: %v", h.opts.Cluster, gvrName(inf.gvr), err)
 			return false
 		}
-		h.setMode(inf, ModePolling, reason.Wrap(err, reasonCannotList,
-			reason.Params{"resource": inf.gvr.Resource, "detail": err.Error()}), false)
-		select {
-		case <-ctx.Done():
+		why := reason.Wrap(err, reasonCannotList, reason.Params{"resource": inf.gvr.Resource, "detail": err.Error()})
+		if apierrors.IsUnauthorized(err) {
+			why = unauthorizedReason(inf.gvr)
+		}
+		h.setMode(inf, ModePolling, why, false)
+		if !h.pause(ctx, attempt) {
 			return false
-		case <-time.After(h.opts.Retry):
 		}
 	}
 }
@@ -215,16 +277,22 @@ func noMetadata(err error) bool {
 
 // denied reports a failure that retrying with the same credential does
 // not fix: no permission, or a resource that cannot be listed or watched.
+// A credential the cluster does not accept (401) is not one: cloud tokens
+// are renewed after it, and a clock skew passes.
 func denied(err error) bool {
-	return apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) ||
+	return apierrors.IsForbidden(err) ||
 		apierrors.IsNotFound(err) || apierrors.IsMethodNotSupported(err) || meta.IsNoMatchError(err)
 }
 
 func deniedReason(gvr schema.GroupVersionResource, err error) *reason.Error {
-	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+	if apierrors.IsForbidden(err) {
 		return reason.Wrap(err, reasonDenied, reason.Params{"resource": gvr.Resource})
 	}
 	return reason.Wrap(err, reasonCannotWatch, reason.Params{"resource": gvr.Resource, "detail": err.Error()})
+}
+
+func unauthorizedReason(gvr schema.GroupVersionResource) *reason.Error {
+	return reason.New(reasonUnauthorized, reason.Params{"resource": gvr.Resource})
 }
 
 // stripObject keeps what change events need of an object: its name,

@@ -13,6 +13,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/metadata"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/utils/clock"
 
 	"kubebench/internal/reason"
 )
@@ -28,6 +29,7 @@ const (
 	DefaultMaxOwnerTypes = 32
 	defaultProbeTimeout  = 15 * time.Second
 	defaultRetry         = 30 * time.Second
+	defaultMaxRetry      = 5 * time.Minute
 )
 
 var (
@@ -55,10 +57,15 @@ type Options struct {
 	// ProbeTimeout bounds the list request that checks access to a
 	// resource before its informer starts.
 	ProbeTimeout time.Duration
-	// Retry is the pause before a failed probe (other than a denial), or
-	// a topic that failed to resolve (other than NotServedError), is
-	// tried again.
+	// Retry is the pause before a topic that failed to resolve (other
+	// than NotServedError) is resolved again, and the first pause before
+	// a failed probe (other than a denial) or an interrupted informer is
+	// tried again; those pauses double up to MaxRetry.
 	Retry time.Duration
+	// MaxRetry bounds the pauses between an informer's attempts.
+	MaxRetry time.Duration
+	// Clock tells the time and waits; the real clock by default.
+	Clock clock.WithDelayedExecution
 	// Logf writes log lines; log.Printf by default.
 	Logf func(format string, args ...any)
 }
@@ -70,6 +77,10 @@ func (o Options) withDefaults() Options {
 	o.MaxOwnerTypes = cmp.Or(o.MaxOwnerTypes, DefaultMaxOwnerTypes)
 	o.ProbeTimeout = cmp.Or(o.ProbeTimeout, defaultProbeTimeout)
 	o.Retry = cmp.Or(o.Retry, defaultRetry)
+	o.MaxRetry = max(cmp.Or(o.MaxRetry, defaultMaxRetry), o.Retry)
+	if o.Clock == nil {
+		o.Clock = clock.RealClock{}
+	}
 	if o.Logf == nil {
 		o.Logf = log.Printf
 	}
@@ -185,7 +196,7 @@ func (h *Hub) retryResolve(sub *Subscription, topics []string, reasons map[strin
 			return
 		case <-sub.gone:
 			return
-		case <-time.After(h.opts.Retry):
+		case <-h.opts.Clock.After(h.opts.Retry):
 		}
 		resolved, failed := h.resolveAll(ctx, topics)
 		h.mu.Lock()
@@ -268,8 +279,8 @@ func (h *Hub) unsubscribe(sub *Subscription) {
 // armIdle stops inf after Options.Idle unless it gets a subscriber
 // before. h.mu is held.
 func (h *Hub) armIdle(inf *informer) {
-	inf.idleSince = time.Now()
-	inf.idle = time.AfterFunc(h.opts.Idle, func() {
+	inf.idleSince = h.opts.Clock.Now()
+	inf.idle = h.opts.Clock.AfterFunc(h.opts.Idle, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if h.closed || h.informers[inf.gvr] != inf || len(inf.subs) > 0 {

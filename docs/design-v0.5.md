@@ -1809,7 +1809,12 @@ start lazily and stop when unused. Frontend: scoped invalidation
   serve the resource, the credential may not list/watch it, the cluster's
   or the caller's informer limit is reached, or the topic could not be
   resolved yet — discovery failed; it is resolved again every 30 s;
-  `reason` says which) — the first
+  `reason` says which). A refusal (`403`) is final until the informer is
+  started anew; a credential the cluster does not accept (`401`, e.g.
+  while a cloud token is renewed) or another listing failure is retried
+  after 30 s, doubling up to 5 min, and a running informer whose watch
+  gets a `401` is stopped, polled meanwhile and started again the same
+  way: it turns `live` once the new informer synced — the first
   ones at once, then on every change; `event: change` `{topic, namespace}`
   collected for 500 ms (`namespace` `""` = cluster-scoped, or anywhere
   after more than 256 pending changes); `event: end` with the reason (a

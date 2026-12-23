@@ -519,7 +519,8 @@
     "too_many_own_types": "Bu cluster'da aynı anda çok fazla kaynak türünü izliyorsunuz",
     "too_many_subscribers": "Bu cluster'da çok fazla canlı güncelleme abonesi var",
     "too_many_topics": "Akış başına en fazla {{max}} konu",
-    "too_many_types": "Bu cluster'da aynı anda çok fazla kaynak türü izleniyor"
+    "too_many_types": "Bu cluster'da aynı anda çok fazla kaynak türü izleniyor",
+    "unauthorized": "Cluster, {{resource}} için kimlik bilgisini kabul etmedi; yeniden deneniyor"
   },
   "workload": {
     "replicas_negative": "replicas en az 0 olmalı",

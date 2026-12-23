@@ -2,14 +2,18 @@ package watch
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
 	k8stesting "k8s.io/client-go/testing"
 )
 
@@ -117,5 +121,84 @@ func TestStripObject(t *testing.T) {
 	}
 	if out, err := stripObject("not an object"); err != nil || out != "not an object" {
 		t.Fatalf("non-object: %v, %v", out, err)
+	}
+}
+
+func unauthorized() error { return apierrors.NewUnauthorized("token expired") }
+
+// A credential the cluster does not accept once (a cloud token being
+// renewed) makes the topic polled only until a retry succeeds.
+func TestProbeUnauthorizedRecovers(t *testing.T) {
+	m := newFakeMeta()
+	var lists atomic.Int32
+	m.PrependReactor("list", "pods", func(k8stesting.Action) (bool, k8sruntime.Object, error) {
+		if lists.Add(1) == 1 {
+			return true, nil, unauthorized()
+		}
+		return false, nil, nil
+	})
+	h, _ := newTestHub(t, m, Options{Retry: 5 * time.Millisecond})
+	sub := subscribe(t, h, "pods")
+	if st := waitStatus(t, sub, "pods", ModePolling); st.ReasonCode != "watch.unauthorized" {
+		t.Fatalf("status = %+v", st)
+	}
+	waitStatus(t, sub, "pods", ModeLive)
+}
+
+// A running informer whose watch the cluster refuses with 401 is polled,
+// restarted, and live again once it synced anew.
+func TestWatchUnauthorizedRecovers(t *testing.T) {
+	m := newFakeMeta()
+	first := watch.NewFake()
+	var watches atomic.Int32
+	m.PrependWatchReactor("pods", func(k8stesting.Action) (bool, watch.Interface, error) {
+		switch watches.Add(1) {
+		case 1:
+			return true, first, nil
+		case 2:
+			return true, nil, unauthorized()
+		}
+		return false, nil, nil
+	})
+	h, _ := newTestHub(t, m, Options{Retry: 5 * time.Millisecond})
+	sub := subscribe(t, h, "pods")
+	waitStatus(t, sub, "pods", ModeLive)
+	first.Stop() // the watch ends; the next one is refused
+	if st := waitStatus(t, sub, "pods", ModePolling); st.ReasonCode != "watch.unauthorized" {
+		t.Fatalf("status = %+v", st)
+	}
+	waitStatus(t, sub, "pods", ModeLive)
+	if n, ok := h.Count(context.Background(), "pods", ""); !ok || n != 0 {
+		t.Fatalf("count after the restart = %d, %v", n, ok)
+	}
+}
+
+// A refusal (403) stays final: the informer is not tried again.
+func TestForbiddenIsNotRetried(t *testing.T) {
+	m := newFakeMeta()
+	var lists atomic.Int32
+	m.PrependReactor("list", "pods", func(k8stesting.Action) (bool, k8sruntime.Object, error) {
+		lists.Add(1)
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("RBAC"))
+	})
+	h, _ := newTestHub(t, m, Options{Retry: time.Millisecond})
+	sub := subscribe(t, h, "pods")
+	if st := waitStatus(t, sub, "pods", ModePolling); st.ReasonCode != "watch.denied" {
+		t.Fatalf("status = %+v", st)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if n := lists.Load(); n != 1 {
+		t.Fatalf("lists = %d, want 1", n)
+	}
+}
+
+func TestRetryDelay(t *testing.T) {
+	h := NewHub(newFakeMeta(), nil, testResolver, Options{Retry: time.Second, MaxRetry: 5 * time.Second})
+	var got []time.Duration
+	for attempt := range 5 {
+		got = append(got, h.retryDelay(attempt))
+	}
+	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}; !slices.Equal(got, want) {
+		t.Fatalf("delays = %v, want %v", got, want)
 	}
 }

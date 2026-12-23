@@ -118,7 +118,9 @@ const crdSettle = 3 * time.Second
 // CustomResourceDefinition is added, changed or deleted (e.g. a version
 // removed), and again crdSettle later, until stop is closed. It watches
 // the CRDs' metadata only. Without access to CRDs it gives up, and only
-// retryOnNoMatch refreshes discovery.
+// retryOnNoMatch refreshes discovery; other failures, also a credential
+// the cluster does not accept (401, e.g. while a cloud token is renewed),
+// are retried with the informer's backoff.
 func (r *Runtime) watchCRDs(stopped <-chan struct{}, client metadata.Interface) {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -140,7 +142,7 @@ func (r *Runtime) watchCRDs(stopped <-chan struct{}, client metadata.Interface) 
 		}}, nil
 	})
 	_ = si.SetWatchErrorHandlerWithContext(func(_ context.Context, _ *cache.Reflector, err error) {
-		if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) || apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
+		if apierrors.IsForbidden(err) || apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
 			log.Printf("[discovery] cluster=%s cannot watch CRDs, discovery refreshes on misses only: %v", r.Cluster.Name, err)
 			stop()
 		}
