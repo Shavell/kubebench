@@ -143,11 +143,19 @@ func TestCountConstraints(t *testing.T) {
 	t.Run("constraints of two templates, one kind in another case", func(t *testing.T) {
 		templates := []Policy{{Name: "labels", Targets: []string{"K8sRequiredLabels"}}, {Name: "repos", Targets: []string{"K8sAllowedRepos"}}, {Name: "none", Targets: []string{}}}
 		constraints := []Policy{{Kind: "K8sRequiredLabels"}, {Kind: "k8srequiredlabels"}, {Kind: "K8sOther"}}
-		countConstraints(templates, constraints)
+		countConstraints(templates, constraints, nil)
 		equal(t, "templates", templates, []Policy{
 			{Name: "labels", Targets: []string{"K8sRequiredLabels"}, Constraints: ptr(2)},
 			{Name: "repos", Targets: []string{"K8sAllowedRepos"}, Constraints: ptr(0)},
 			{Name: "none", Targets: []string{}, Constraints: ptr(0)},
+		})
+	})
+	t.Run("a kind whose constraints could not be listed", func(t *testing.T) {
+		templates := []Policy{{Name: "labels", Targets: []string{"K8sRequiredLabels"}}, {Name: "repos", Targets: []string{"K8sAllowedRepos"}}}
+		countConstraints(templates, []Policy{{Kind: "K8sAllowedRepos"}}, map[string]bool{"k8srequiredlabels": true})
+		equal(t, "templates", templates, []Policy{
+			{Name: "labels", Targets: []string{"K8sRequiredLabels"}},
+			{Name: "repos", Targets: []string{"K8sAllowedRepos"}, Constraints: ptr(1)},
 		})
 	})
 }
@@ -199,6 +207,9 @@ func TestListGatekeeper(t *testing.T) {
 		c.fail(constraintRes, errConnection)
 		withError := served
 		withError.Error = "connection refused"
-		equal(t, "gatekeeper", run(c), gatekeeperResult{withError, []Policy{templateRead(0)}})
+		// The template's count is unknown, not 0.
+		unknown := templateRead(0)
+		unknown.Constraints = nil
+		equal(t, "gatekeeper", run(c), gatekeeperResult{withError, []Policy{unknown}})
 	})
 }

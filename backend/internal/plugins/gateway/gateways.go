@@ -10,14 +10,15 @@ import (
 	"kubebench/internal/plugin"
 )
 
-// GatewayClass is one GatewayClass with the number of Gateways using it.
+// GatewayClass is one GatewayClass with the number of Gateways using it;
+// null when the credential may not list the Gateways.
 type GatewayClass struct {
 	Name        string      `json:"name"`
 	Controller  string      `json:"controller"`
 	Description string      `json:"description"`
 	Accepted    string      `json:"accepted"`
 	Conditions  []Condition `json:"conditions"`
-	Gateways    int         `json:"gateways"`
+	Gateways    *int        `json:"gateways"`
 	Age         string      `json:"age"`
 }
 
@@ -38,7 +39,8 @@ type Listener struct {
 
 // Gateway is one Gateway. AttachedRoutes is what its controller reports
 // (the sum over its listeners); Routes counts the routes whose parentRefs
-// name it, accepted or not.
+// name it, accepted or not: null in a list when the routes could not be
+// listed.
 type Gateway struct {
 	Namespace      string      `json:"namespace"`
 	Name           string      `json:"name"`
@@ -49,7 +51,7 @@ type Gateway struct {
 	Programmed     string      `json:"programmed"`
 	Conditions     []Condition `json:"conditions"`
 	AttachedRoutes int64       `json:"attachedRoutes"`
-	Routes         int         `json:"routes"`
+	Routes         *int        `json:"routes"`
 	Age            string      `json:"age"`
 }
 
@@ -176,17 +178,22 @@ func listGatewayClasses(w http.ResponseWriter, r *http.Request, c *plugin.Contex
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	counts := map[string]int{}
+	// Counted where the credential may list Gateways; else unknown (nil).
+	var counts map[string]int
 	if gk, ok := kinds["gateways"]; ok {
-		// Counted where the credential may list Gateways; else 0.
 		if gws, err := c.Runtime.Dyn.Resource(gk.gvr()).List(r.Context(), metav1.ListOptions{}); err == nil {
 			counts = classCounts(gws.Items)
 		}
+	} else {
+		counts = map[string]int{} // no Gateways without the resource
 	}
 	out := make([]GatewayClass, 0, len(list.Items))
 	for _, item := range list.Items {
 		gc := toGatewayClass(item.Object)
-		gc.Gateways = counts[gc.Name]
+		if counts != nil {
+			n := counts[gc.Name]
+			gc.Gateways = &n
+		}
 		out = append(out, gc)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -215,14 +222,16 @@ func listGateways(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	routes, err := attachableRoutes(r.Context(), c.Runtime, kinds, ns)
-	if err != nil {
-		routes = nil // the counts stay 0; the Gateways are still worth showing
-	}
+	// Routes that cannot be listed leave the counts unknown (nil); the
+	// Gateways are still worth showing.
+	routes, routesErr := attachableRoutes(r.Context(), c.Runtime, kinds, ns)
 	out := make([]Gateway, 0, len(list.Items))
 	for _, item := range list.Items {
 		g := toGateway(item.Object)
-		g.Routes = len(attachedTo(routes, g.Namespace, g.Name))
+		if routesErr == nil {
+			n := len(attachedTo(routes, g.Namespace, g.Name))
+			g.Routes = &n
+		}
 		out = append(out, g)
 	}
 	sortGateways(out)
@@ -254,7 +263,8 @@ func getGateway(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		return
 	}
 	d := GatewayDetail{Gateway: toGateway(obj.Object), AttachedRouteList: attachedTo(routes, ns, name)}
-	d.Routes = len(d.AttachedRouteList)
+	n := len(d.AttachedRouteList)
+	d.Routes = &n
 	resolveServices(r.Context(), c.Runtime, d.AttachedRouteList)
 	plugin.WriteJSON(w, d)
 }

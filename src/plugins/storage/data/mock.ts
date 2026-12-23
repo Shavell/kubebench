@@ -252,6 +252,7 @@ function overview(): StorageOverview {
     },
     csiDrivers: CSI_DRIVERS.length,
     snapshotsAvailable: true,
+    errors: [],
   }
 }
 

@@ -40,6 +40,11 @@ those commits.
   need `get` as well as `patch` on the scale subresource and are disabled
   with the reason otherwise. The Deployment row menu gains "Scale…", which
   needs only `patch`.
+- Plugins: Requests to plugin pages (Argo CD, Storage, Access, Admission,
+  Gateway and the others) now end after `KUBEBENCH_REQUEST_TIMEOUT` with `504`
+  when the cluster does not answer, like the core pages. Helm installs,
+  upgrades, rollbacks and uninstalls and security scans keep their own
+  limits; Helm chart, index and registry downloads give up after 2 minutes.
 
 ### Fixed
 
@@ -113,6 +118,18 @@ those commits.
   `capabilities.probeIncomplete` meanwhile, and open pages pick up the
   recovered capabilities without a reload; until then they show these
   capabilities as not checked yet instead of not permitted.
+- Argo CD: Sync, rollback and refresh no longer fail with "the object has been
+  modified" when the Argo CD controller updates the application at the same
+  moment.
+- Argo CD: While an operation runs, the application page re-reads only Argo CD
+  applications every 3 seconds instead of every open view.
+- Storage, Admission: The overviews no longer fail as a whole when the
+  credential may not list one kind of object (for example webhook
+  configurations or PersistentVolumeClaims); they say which list is missing and
+  show the rest.
+- Storage, Gateway API, Admission: Counts that could not be read (claims,
+  volumes, capacity, Gateways per class, routes per Gateway, Gatekeeper
+  constraints) show as unknown instead of 0.
 
 ## [0.12.0] - 2026-12-23
 

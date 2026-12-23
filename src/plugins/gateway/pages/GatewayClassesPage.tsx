@@ -27,7 +27,13 @@ export function GatewayClassesPage() {
       { key: 'name', header: t('columns.name'), render: (c) => c.name, sortValue: (c) => c.name },
       { key: 'controller', header: t('columns.controller'), render: (c) => <span className="gateway-mono">{c.controller}</span> },
       { key: 'accepted', header: t('columns.accepted'), render: (c) => <StatusBadge status={c.accepted} kind="accepted" /> },
-      { key: 'gateways', header: t('columns.gateways'), render: (c) => String(c.gateways), sortValue: (c) => c.gateways },
+      {
+        key: 'gateways',
+        header: t('columns.gateways'),
+        render: (c) =>
+          c.gateways === null ? <span className="gateway-muted" title={t('classes.gatewaysUnknownHint')}>{t('classes.gatewaysUnknown')}</span> : String(c.gateways),
+        sortValue: (c) => c.gateways ?? -1,
+      },
       { key: 'description', header: t('columns.description'), render: (c) => c.description || '—' },
       { key: 'age', header: t('columns.age'), render: (c) => c.age },
     ],

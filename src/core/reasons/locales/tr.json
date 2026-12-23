@@ -32,6 +32,7 @@
     "namespace_ignored": "{{kind}} cluster kapsamlıdır: metadata.namespace \"{{namespace}}\" yok sayıldı"
   },
   "argocd": {
+    "application_replaced": "{{namespace}}/{{name}} uygulaması silinip yeniden oluşturuldu; yeniden yükleyip tekrar deneyin",
     "deleting_without_cascade": "{{namespace}}/{{name}} uygulaması zaten cascade olmadan siliniyor",
     "discovery_failed": "Argo CD bulunamadı: {{detail}}",
     "history_without_source": "{{id}} numaralı geçmiş kaydı kaynağını içermiyor (Argo CD 1.4 veya daha eski bir sürümle dağıtılmış)",

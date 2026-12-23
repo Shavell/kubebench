@@ -46,13 +46,15 @@ to a request that uses one carries the header `Deprecation: true`.
 - **Bodies** are JSON (`Content-Type: application/json`) unless stated.
   They must arrive within one minute. Most query parameters that name an
   object are `ns` and `name`.
-- **Request timeout.** Core routes of level `read`, `write`, `exec` and
-  `browse` end after `KUBEBENCH_REQUEST_TIMEOUT` (default 30 s) with
-  `504 kubernetes` when the cluster has not answered by then. Not
-  limited: `GET /api/logs/stream`, `GET /api/watch`, `GET /api/exec/ws`,
-  `POST /api/exec` (20 s of its own), `POST /api/nodes/drain`
-  (`timeoutSeconds`), `POST /api/pods/debug` (waits for the container),
-  the passthrough (60 s of its own) and plugin routes.
+- **Request timeout.** Core and plugin routes of level `read`, `write`,
+  `exec`, `contribute` and `browse` end after `KUBEBENCH_REQUEST_TIMEOUT`
+  (default 30 s) with `504 kubernetes` when the cluster has not answered
+  by then. Not limited: admin routes, `GET /api/logs/stream`,
+  `GET /api/watch`, `GET /api/exec/ws`, `POST /api/exec` (20 s of its
+  own), `POST /api/nodes/drain` (`timeoutSeconds`), `POST /api/pods/debug`
+  (waits for the container), the passthrough (60 s of its own), Helm
+  install, upgrade, rollback and uninstall (below) and the security
+  `POST /scan` (2 minutes of its own).
 - **Booleans** in query strings are `true` or `false`; anything else is
   `400 bad_request`, except on the passthrough (below).
 - **Mutations without a result** answer `{"ok": true}`.
@@ -570,7 +572,10 @@ Available when the credential can list the Helm release Secrets. Routes
 that download a chart (install, upgrade, `/charts/values`,
 `/charts/oci/values`) run at most 4 downloads at a time and answer
 `429 rate_limited` when no slot frees up within 30 s; a download larger
-than 50 MiB fails with `400`.
+than 50 MiB, or one that takes more than 2 minutes, fails with `400`.
+Install, upgrade, rollback and uninstall are not limited by
+`KUBEBENCH_REQUEST_TIMEOUT`: Helm gives hooks and deletions 5 minutes.
+The other Helm routes end at the request timeout.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
@@ -616,13 +621,19 @@ Works through the CRDs; no Argo CD API token.
 | GET | `/projects` | read | — | AppProjects |
 | GET | `/applicationsets` | read | — | ApplicationSets |
 
+Sync and rollback try again when the controller wrote the Application
+between KubeBench's read and its change; they answer `409` when an
+operation started meanwhile or the Application was deleted and created
+again (`argocd.application_replaced`). Refresh only sets the refresh
+annotation.
+
 ### Storage — `/api/plugins/storage` (§7.6)
 
 Always available.
 
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
-| GET | `/overview` | read | — | storage classes (default marker), counts, capacity |
+| GET | `/overview` | read | — | `{classes, defaultClass, pvcs, pvs, capacity: {requestedBytes, provisionedBytes, availableBytes}, csiDrivers, snapshotsAvailable, errors}`: storage classes (default marker, each with `pvcs`, `pvs`, `requestedBytes`), counts and capacity. A list the credential cannot read leaves what depends on it `null` (unknown, never 0) and adds `{section: classes\|pvcs\|pvs\|csiDrivers\|snapshots, error, errorReason?, errorParams?}` to `errors`; the request fails only when no list could be read |
 | GET | `/pvcs` | read | `?ns=` | claim summaries (with `expandBlocker`) |
 | GET | `/pvs` | read | — | volume summaries |
 | GET | `/csidrivers` | read | — | CSI drivers |
@@ -670,8 +681,8 @@ version that serves it; a resource the cluster does not serve answers
 | Method | Path | Parameters | Answer |
 |---|---|---|---|
 | GET | `/kinds` | — | the served resources `[{resource, kind, apiVersion, namespaced, route}]` (GatewayClass, Gateway, HTTPRoute, GRPCRoute, TLSRoute, TCPRoute, UDPRoute, ReferenceGrant, BackendTLSPolicy) |
-| GET | `/gatewayclasses` | — | `[{name, controller, description, accepted, conditions, gateways, age}]` |
-| GET | `/gateways` | `?ns=` | `[{namespace, name, class, addresses, listeners, accepted, programmed, conditions, attachedRoutes, routes, age}]`; a listener is `{name, protocol, port, hostname, tlsMode, certificateRefs, allowedRoutes, allowedKinds, attachedRoutes, programmed, conditions}`; `attachedRoutes` is the controller's count, `routes` the routes of any namespace whose parentRefs name the Gateway |
+| GET | `/gatewayclasses` | — | `[{name, controller, description, accepted, conditions, gateways, age}]`; `gateways` is `null` when the Gateways cannot be listed |
+| GET | `/gateways` | `?ns=` | `[{namespace, name, class, addresses, listeners, accepted, programmed, conditions, attachedRoutes, routes, age}]`; a listener is `{name, protocol, port, hostname, tlsMode, certificateRefs, allowedRoutes, allowedKinds, attachedRoutes, programmed, conditions}`; `attachedRoutes` is the controller's count, `routes` the routes of any namespace whose parentRefs name the Gateway (`null` when the routes cannot be listed) |
 | GET | `/gateways/{ns}/{name}` | — | the Gateway plus `routeList`: those routes, backends resolved |
 | GET | `/routes` | `?ns=&resource=` | routes of every served route kind, or of one (`resource=httproutes`; `400` for a resource that is not a route): `[{resource, kind, apiVersion, namespace, name, hostnames, parents, rules, accepted, age}]`; a parent is `{group, kind, namespace, name, sectionName, port?, controller, accepted, resolvedRefs, reason, message}`, a rule `{name?, matches, filters, backends}`, a backend `{group, kind, namespace, name, port?, weight?, service, exists}` (`exists` is `null` when the Services could not be listed) |
 | GET | `/routes/{resource}/{ns}/{name}` | — | one route |
@@ -689,7 +700,7 @@ Always available; every route is `read`.
 
 | Method | Path | Parameters | Answer |
 |---|---|---|---|
-| GET | `/overview` | — | `{engines, policies, bindings, webhooks, reports}`: `engines` `[{id: vap\|map\|kyverno\|gatekeeper, served, apiVersion, error?, errorReason?, errorParams?}]` (an engine whose list failed explains why; the others are still listed); `policies` `[{engine, group, resource, kind, apiVersion, namespace, name, status: Ready\|NotReady\|Unbound\|Unknown, message, actions, rules, targets, bindings, violations, constraints, age}]` (`null` where a count does not apply); `bindings` of ValidatingAdmissionPolicies and MutatingAdmissionPolicies `[{engine, resource, kind, apiVersion, name, policy, actions, paramRef, scoped, age}]`; `webhooks` `[{resource, kind, name, webhooks, failurePolicies, targets, age}]`; `reports` (Kyverno policy reports per namespace) `[{namespace, reports, pass, fail, warn, error, skip}]` |
+| GET | `/overview` | — | `{engines, policies, bindings, webhooks, reports}`: `engines` `[{id: vap\|map\|kyverno\|gatekeeper, served, apiVersion, error?, errorReason?, errorParams?}]` (an engine whose list failed explains why; the others are still listed); `policies` `[{engine, group, resource, kind, apiVersion, namespace, name, status: Ready\|NotReady\|Unbound\|Unknown, message, actions, rules, targets, bindings, violations, constraints, age}]` (`null` where a count does not apply); `bindings` of ValidatingAdmissionPolicies and MutatingAdmissionPolicies `[{engine, resource, kind, apiVersion, name, policy, actions, paramRef, scoped, age}]`; `webhooks` `[{resource, kind, name, webhooks, failurePolicies, targets, age}]` (when the mutating or the validating configurations cannot be listed, the others still are and `webhooksError`, `webhooksErrorReason`, `webhooksErrorParams` say why); a template's `constraints` is `null` when its constraints could not be listed; `reports` (Kyverno policy reports per namespace) `[{namespace, reports, pass, fail, warn, error, skip}]` |
 | GET | `/policies/{group}/{resource}/{name}` | `?ns=` (Kyverno Policies) | the policy plus `ruleList` `[{name, type, detail, message}]`, `bindingList`, `constraintList` (a template's constraints), `violationList` `[{namespace, kind, name, message, action, rule?}]` (at most 200, `truncated`); `400` for a resource that is not a policy, `503 capability_unavailable` when not served |
 
 ### Notes — `/api/plugins/notes` (§7.13)

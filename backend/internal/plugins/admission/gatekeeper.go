@@ -109,24 +109,31 @@ func listGatekeeper(ctx context.Context, rt *kube.Runtime, cat catalog) (eng Eng
 	for _, item := range list.Items {
 		templates = append(templates, toTemplate(tinfo, item.Object))
 	}
+	unlisted := map[string]bool{} // constraint kinds (lower case) whose list failed
 	for _, info := range cat.constraints() {
 		items, err := rt.Dyn.Resource(info.GVR).List(ctx, metav1.ListOptions{})
 		if err != nil {
 			setError(&eng, err)
+			unlisted[strings.ToLower(info.Kind)] = true
 			continue
 		}
 		for _, item := range items.Items {
 			constraints = append(constraints, toConstraint(info, item.Object))
 		}
 	}
-	countConstraints(templates, constraints)
+	countConstraints(templates, constraints, unlisted)
 	return eng, append(templates, constraints...)
 }
 
 // countConstraints sets each template's Constraints: the constraints of
-// the kind it defines.
-func countConstraints(templates, constraints []Policy) {
+// the kind it defines; nil (unknown) when that kind is unlisted, keyed in
+// lower case.
+func countConstraints(templates, constraints []Policy, unlisted map[string]bool) {
 	for i := range templates {
+		if len(templates[i].Targets) > 0 && unlisted[strings.ToLower(templates[i].Targets[0])] {
+			templates[i].Constraints = nil
+			continue
+		}
 		n := 0
 		for _, c := range constraints {
 			if len(templates[i].Targets) > 0 && strings.EqualFold(c.Kind, templates[i].Targets[0]) {

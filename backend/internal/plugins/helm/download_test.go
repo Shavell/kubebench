@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -176,5 +177,37 @@ func TestConcurrentDownloadsAreBounded(t *testing.T) {
 	}
 	if _, err := env.loadChart(ChartRef{UploadID: up.UploadID}); err != nil {
 		t.Fatalf("an upload with every download slot taken: %v", err)
+	}
+}
+
+// Chart, index and registry downloads give up after downloadTimeout, also
+// on routes that the request timeout does not limit.
+func TestDownloadTimeout(t *testing.T) {
+	saved := downloadTimeout
+	t.Cleanup(func() { downloadTimeout = saved })
+	downloadTimeout = 200 * time.Millisecond
+
+	release := make(chan struct{})
+	hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(hung.Close)
+	t.Cleanup(func() { close(release) })
+
+	h := newHarness(t)
+	start := time.Now()
+	rec := h.do(http.MethodPost, "/repos", RepoInput{Name: "hung", URL: hung.URL})
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("adding a repository that never answers took %v, want about %v", d, downloadTimeout)
+	}
+	if rec.Code == http.StatusOK {
+		t.Fatalf("adding a repository that never answers succeeded: %s", rec.Body)
+	}
+
+	if client := registryHTTPClient(); client.Timeout != downloadTimeout {
+		t.Fatalf("the registry client's timeout is %v, want %v", client.Timeout, downloadTimeout)
 	}
 }

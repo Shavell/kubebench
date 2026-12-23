@@ -13,8 +13,11 @@ import { openResource } from '../tabs'
  */
 export function ClassesTable({ classes, defaultClass }: { classes: StorageClassSummary[]; defaultClass: string }) {
   const { t } = useTranslation(NS)
-  const columns = useMemo<Column<StorageClassSummary>[]>(
-    () => [
+  const columns = useMemo<Column<StorageClassSummary>[]>(() => {
+    // A count whose list failed is unknown, never 0.
+    const known = (value: number | null, format: (n: number) => string) =>
+      value === null ? <span className="storage-muted" title={t('overview.unknownHint')}>{t('common.unknown')}</span> : format(value)
+    return [
       {
         key: 'name',
         header: t('columns.name'),
@@ -47,18 +50,17 @@ export function ClassesTable({ classes, defaultClass }: { classes: StorageClassS
         header: t('columns.expansion'),
         render: (c) => (c.allowVolumeExpansion ? t('common.yes') : t('common.no')),
       },
-      { key: 'pvcs', header: t('columns.pvcs'), sortValue: (c) => c.pvcs, render: (c) => formatNumber(c.pvcs) },
-      { key: 'pvs', header: t('columns.pvs'), sortValue: (c) => c.pvs, render: (c) => formatNumber(c.pvs) },
+      { key: 'pvcs', header: t('columns.pvcs'), sortValue: (c) => c.pvcs ?? -1, render: (c) => known(c.pvcs, formatNumber) },
+      { key: 'pvs', header: t('columns.pvs'), sortValue: (c) => c.pvs ?? -1, render: (c) => known(c.pvs, formatNumber) },
       {
         key: 'requested',
         header: t('columns.requested'),
-        sortValue: (c) => c.requestedBytes,
-        render: (c) => formatBytes(c.requestedBytes),
+        sortValue: (c) => c.requestedBytes ?? -1,
+        render: (c) => known(c.requestedBytes, formatBytes),
       },
       { key: 'age', header: t('columns.age'), render: (c) => c.age },
-    ],
-    [t, defaultClass],
-  )
+    ]
+  }, [t, defaultClass])
   return (
     <Table
       columns={columns}

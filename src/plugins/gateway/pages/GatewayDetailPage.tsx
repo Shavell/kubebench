@@ -9,6 +9,7 @@ import { Table, type Column } from '@/shared/Table'
 import { Unavailable } from '@/shared/Unavailable'
 import { BackendList } from '../components/BackendList'
 import { ConditionsTable } from '../components/ConditionsTable'
+import { RouteCounts } from '../components/RouteCounts'
 import { StatusBadge } from '../components/StatusBadge'
 import { gatewayData } from '../data'
 import type { GatewayListener, GatewayRoute } from '../data/types'
@@ -115,7 +116,7 @@ export function GatewayDetailPage({ tab }: { tab: TabDescriptor }) {
         <span className="detail__label">{t('columns.programmed')}</span>
         <span className="detail__value"><StatusBadge status={g.programmed} kind="programmed" /></span>
         <span className="detail__label">{t('columns.routes')}</span>
-        <span className="detail__value" title={t('gateways.routesHint')}>{t('gateways.routes', { attached: g.attachedRoutes, total: g.routes })}</span>
+        <span className="detail__value"><RouteCounts gateway={g} /></span>
         <span className="detail__label">{t('columns.age')}</span>
         <span className="detail__value">{g.age}</span>
       </div>

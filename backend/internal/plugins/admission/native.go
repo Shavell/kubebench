@@ -195,35 +195,38 @@ func failurePolicy(p *admissionv1.FailurePolicyType) string {
 }
 
 // listWebhooks lists the mutating and validating webhook configurations.
+// The two lists fail on their own: the webhooks of one that could be read
+// are returned with the first error.
 func listWebhooks(ctx context.Context, rt *kube.Runtime) ([]Webhook, error) {
 	out := []Webhook{}
-	mutatingList, err := rt.CS.AdmissionregistrationV1().MutatingWebhookConfigurations().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range mutatingList.Items {
-		w := Webhook{Resource: "mutatingwebhookconfigurations", Kind: "MutatingWebhookConfiguration", Name: c.Name,
-			Webhooks: len(c.Webhooks), Age: kube.FormatAge(c.CreationTimestamp.Time)}
-		var policies, targets []string
-		for _, h := range c.Webhooks {
-			policies, targets = append(policies, failurePolicy(h.FailurePolicy)), append(targets, webhookTarget(h.ClientConfig))
+	mutatingList, mutatingErr := rt.CS.AdmissionregistrationV1().MutatingWebhookConfigurations().List(ctx, metav1.ListOptions{})
+	if mutatingErr == nil {
+		for _, c := range mutatingList.Items {
+			w := Webhook{Resource: "mutatingwebhookconfigurations", Kind: "MutatingWebhookConfiguration", Name: c.Name,
+				Webhooks: len(c.Webhooks), Age: kube.FormatAge(c.CreationTimestamp.Time)}
+			var policies, targets []string
+			for _, h := range c.Webhooks {
+				policies, targets = append(policies, failurePolicy(h.FailurePolicy)), append(targets, webhookTarget(h.ClientConfig))
+			}
+			w.FailurePolicies, w.Targets = unique(policies), unique(targets)
+			out = append(out, w)
 		}
-		w.FailurePolicies, w.Targets = unique(policies), unique(targets)
-		out = append(out, w)
 	}
-	validatingList, err := rt.CS.AdmissionregistrationV1().ValidatingWebhookConfigurations().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range validatingList.Items {
-		w := Webhook{Resource: "validatingwebhookconfigurations", Kind: "ValidatingWebhookConfiguration", Name: c.Name,
-			Webhooks: len(c.Webhooks), Age: kube.FormatAge(c.CreationTimestamp.Time)}
-		var policies, targets []string
-		for _, h := range c.Webhooks {
-			policies, targets = append(policies, failurePolicy(h.FailurePolicy)), append(targets, webhookTarget(h.ClientConfig))
+	validatingList, validatingErr := rt.CS.AdmissionregistrationV1().ValidatingWebhookConfigurations().List(ctx, metav1.ListOptions{})
+	if validatingErr == nil {
+		for _, c := range validatingList.Items {
+			w := Webhook{Resource: "validatingwebhookconfigurations", Kind: "ValidatingWebhookConfiguration", Name: c.Name,
+				Webhooks: len(c.Webhooks), Age: kube.FormatAge(c.CreationTimestamp.Time)}
+			var policies, targets []string
+			for _, h := range c.Webhooks {
+				policies, targets = append(policies, failurePolicy(h.FailurePolicy)), append(targets, webhookTarget(h.ClientConfig))
+			}
+			w.FailurePolicies, w.Targets = unique(policies), unique(targets)
+			out = append(out, w)
 		}
-		w.FailurePolicies, w.Targets = unique(policies), unique(targets)
-		out = append(out, w)
 	}
-	return out, nil
+	if mutatingErr != nil {
+		return out, mutatingErr
+	}
+	return out, validatingErr
 }

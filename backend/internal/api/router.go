@@ -43,13 +43,13 @@ const (
 
 func (a access) level() access { return a &^ (allowDryRun | longRunning) }
 
-// bounded reports whether requests of a route with access a from plugin p
-// run under the request timeout: core routes that work on a cluster,
-// unless marked longRunning. Plugin routes bound their own work (Helm
-// operations carry their own timeouts).
-func (a access) bounded(p plugin.Plugin) bool {
+// bounded reports whether requests of a route with access a run under the
+// request timeout: core and plugin routes that work on a cluster (levels
+// read, write, exec, contribute and browse), unless marked longRunning.
+// Admin routes work on KubeBench's own state and are not limited.
+func (a access) bounded() bool {
 	level := a.level()
-	return p == nil && a&longRunning == 0 && level >= accessRead && level != accessAdmin
+	return a&longRunning == 0 && level >= accessRead && level != accessAdmin
 }
 
 // handlerFunc serves a request after the router authorized it.
@@ -126,7 +126,7 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 	}
 	level := a.level()
 	dryRunnable := a&allowDryRun != 0
-	bounded := a.bounded(p)
+	bounded := a.bounded()
 	// Use the declared level even for dry runs. Plugins can mutate their
 	// own data with read access (personal notes, for example).
 	requireCluster := level == accessWrite || level == accessExec || level == accessBrowse ||

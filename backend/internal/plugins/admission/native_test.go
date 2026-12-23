@@ -287,14 +287,21 @@ func TestListWebhooks(t *testing.T) {
 	t.Run("no configurations", func(t *testing.T) {
 		equal(t, "webhooks", run(newCluster(t, nil)), result{Webhooks: []Webhook{}})
 	})
+	// The other kind's configurations are still listed.
 	t.Run("mutating configurations that cannot be listed", func(t *testing.T) {
-		c := newCluster(t, nil)
+		c := newCluster(t, nil, &admissionv1.ValidatingWebhookConfiguration{ObjectMeta: metav1.ObjectMeta{Name: "empty"}})
 		c.cs.PrependReactor("list", "mutatingwebhookconfigurations", failWith(errConnection))
-		equal(t, "webhooks", run(c), result{Err: errConnection})
+		equal(t, "webhooks", run(c), result{Webhooks: []Webhook{
+			{Resource: "validatingwebhookconfigurations", Kind: "ValidatingWebhookConfiguration", Name: "empty",
+				FailurePolicies: []string{}, Targets: []string{}, Age: "—"},
+		}, Err: errConnection})
 	})
 	t.Run("validating configurations that cannot be listed", func(t *testing.T) {
-		c := newCluster(t, nil)
+		c := newCluster(t, nil, &admissionv1.MutatingWebhookConfiguration{ObjectMeta: metav1.ObjectMeta{Name: "empty"}})
 		c.cs.PrependReactor("list", "validatingwebhookconfigurations", failWith(errConnection))
-		equal(t, "webhooks", run(c), result{Err: errConnection})
+		equal(t, "webhooks", run(c), result{Webhooks: []Webhook{
+			{Resource: "mutatingwebhookconfigurations", Kind: "MutatingWebhookConfiguration", Name: "empty",
+				FailurePolicies: []string{}, Targets: []string{}, Age: "—"},
+		}, Err: errConnection})
 	})
 }

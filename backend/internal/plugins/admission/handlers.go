@@ -60,12 +60,15 @@ func getOverview(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 		plugin.WriteK8sError(w, err)
 		return
 	}
-	webhooks, err := listWebhooks(ctx, c.Runtime)
-	if err != nil {
-		plugin.WriteK8sError(w, err)
-		return
-	}
+	// A list that fails is explained in the overview (per engine, or for
+	// the webhooks); the rest is still listed.
+	webhooks, webhooksErr := listWebhooks(ctx, c.Runtime)
 	out := Overview{Policies: []Policy{}, Bindings: []Binding{}, Webhooks: webhooks, Reports: []ReportSummary{}}
+	if webhooksErr != nil {
+		var e Engine
+		setError(&e, webhooksErr)
+		out.WebhooksError, out.WebhooksErrorReason, out.WebhooksErrorParams = e.Error, e.ErrorReason, e.ErrorParams
+	}
 	for _, e := range []nativeEngine{vap, mutating} {
 		eng, policies, bindings := listNative(ctx, c.Runtime, cat, e)
 		out.Engines = append(out.Engines, eng)
@@ -81,6 +84,11 @@ func getOverview(w http.ResponseWriter, r *http.Request, c *plugin.Context) {
 	eng, policies = listGatekeeper(ctx, c.Runtime, cat)
 	out.Engines = append(out.Engines, eng)
 	out.Policies = append(out.Policies, policies...)
+	// A request that ended (timeout, client gone) failed every list.
+	if err := ctx.Err(); err != nil {
+		plugin.WriteK8sError(w, err)
+		return
+	}
 	sortPolicies(out.Policies)
 	sortBindings(out.Bindings)
 	sortWebhooks(out.Webhooks)

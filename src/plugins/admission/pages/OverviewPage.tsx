@@ -152,7 +152,7 @@ export function OverviewPage({ tab }: { tab: TabDescriptor }) {
           </PageSection>
         )}
         {!engine && (
-          <PageSection title={t('overview.webhooks', { count: o.webhooks.length })}>
+          <PageSection title={o.webhooksError ? t('overview.webhooksPartial') : t('overview.webhooks', { count: o.webhooks.length })}>
             <div className="admission-badges admission-webhook-lists">
               <Button variant="secondary" icon="list-flat" onClick={() => openWebhookList('validatingwebhookconfigurations')}>
                 {t('webhooks.lists.validatingwebhookconfigurations')}
@@ -161,8 +161,16 @@ export function OverviewPage({ tab }: { tab: TabDescriptor }) {
                 {t('webhooks.lists.mutatingwebhookconfigurations')}
               </Button>
             </div>
+            {o.webhooksError && (
+              <Unavailable
+                compact
+                reasonCode={o.webhooksErrorReason}
+                reason={reasonText(o.webhooksErrorReason, o.webhooksErrorParams, o.webhooksError)}
+                title={t('overview.webhooksUnavailable')}
+              />
+            )}
             {o.webhooks.length === 0 ? (
-              <p className="admission-muted">{t('overview.noWebhooks')}</p>
+              !o.webhooksError && <p className="admission-muted">{t('overview.noWebhooks')}</p>
             ) : (
               <Table columns={webhookColumns} rows={o.webhooks} rowKey={(w) => `${w.resource}/${w.name}`} onRowClick={(w) => openWebhook(w.resource, w.name)} />
             )}

@@ -52,8 +52,10 @@ func (*Plugin) Manifest() plugin.Manifest {
 }
 
 func (p *Plugin) Routes(r plugin.Router) {
-	// A scan only reads the cluster: read access, not audited.
-	r.Handle(http.MethodPost, "/scan", plugin.AccessRead, p.scan)
+	// A scan only reads the cluster: read access, not audited. It is
+	// long-running: it outlives the request that started it, up to
+	// scanTimeout, and requests for the same scan wait for it.
+	r.Handle(http.MethodPost, "/scan", plugin.AccessRead|plugin.LongRunning, p.scan)
 	r.Handle(http.MethodGet, "/report", plugin.AccessRead, p.report)
 	r.Handle(http.MethodGet, "/checks", plugin.AccessRead, listChecks)
 	r.Handle(http.MethodGet, "/export", plugin.AccessRead, p.export)

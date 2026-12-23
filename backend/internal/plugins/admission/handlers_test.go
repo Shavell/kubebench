@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -232,17 +233,46 @@ func TestGETOverview(t *testing.T) {
 			Policies: []Policy{}, Bindings: []Binding{}, Webhooks: []Webhook{}, Reports: []ReportSummary{},
 		})
 	})
-	t.Run("403: webhook configurations the credential may not list", func(t *testing.T) {
-		c := newCluster(t, everyEngine)
+	t.Run("200: webhook configurations of one kind the credential may not list", func(t *testing.T) {
+		c := newCluster(t, everyEngine, checksWebhook)
 		c.cs.PrependReactor("list", "mutatingwebhookconfigurations", failWith(forbidden(groupNative, "mutatingwebhookconfigurations")))
 
 		rec := serve(c, getOverview, "/overview")
 
-		equal(t, "status", rec.Code, http.StatusForbidden)
-		equal(t, "error", body[plugin.ErrorBody](t, rec), plugin.ErrorBody{
-			Error: forbiddenText(groupNative, "mutatingwebhookconfigurations"), Code: "kubernetes",
-			Reason: "kubernetes.forbidden_cluster", Params: forbiddenParams(groupNative, "mutatingwebhookconfigurations"),
+		equal(t, "status", rec.Code, http.StatusOK)
+		o := body[Overview](t, rec)
+		equal(t, "webhooks", o.Webhooks, []Webhook{{
+			Resource: "validatingwebhookconfigurations", Kind: "ValidatingWebhookConfiguration", Name: "checks", Webhooks: 1,
+			FailurePolicies: []string{"Fail"}, Targets: []string{"policy/webhook"}, Age: "—",
+		}})
+		equal(t, "webhooks error", []any{o.WebhooksError, o.WebhooksErrorReason, o.WebhooksErrorParams}, []any{
+			forbiddenText(groupNative, "mutatingwebhookconfigurations"), "kubernetes.forbidden_cluster",
+			reason.Params(forbiddenParams(groupNative, "mutatingwebhookconfigurations")),
 		})
+		equal(t, "engines", len(o.Engines), 4)
+	})
+	t.Run("200: no webhook configuration can be listed", func(t *testing.T) {
+		c := newCluster(t, everyEngine, limitPolicy)
+		for _, resource := range []string{"mutatingwebhookconfigurations", "validatingwebhookconfigurations"} {
+			c.cs.PrependReactor("list", resource, failWith(forbidden(groupNative, resource)))
+		}
+
+		rec := serve(c, getOverview, "/overview")
+
+		equal(t, "status", rec.Code, http.StatusOK)
+		o := body[Overview](t, rec)
+		equal(t, "webhooks", o.Webhooks, []Webhook{})
+		equal(t, "webhooks error reason", o.WebhooksErrorReason, "kubernetes.forbidden_cluster")
+		equal(t, "policies", len(o.Policies), 1)
+	})
+	t.Run("504: the request ended", func(t *testing.T) {
+		c := newCluster(t, everyEngine)
+		ctx, cancel := context.WithTimeout(context.Background(), 0)
+		defer cancel()
+		rec := httptest.NewRecorder()
+		getOverview(rec, httptest.NewRequest(http.MethodGet, "/overview", nil).WithContext(ctx), c.ctx)
+
+		equal(t, "status", rec.Code, http.StatusGatewayTimeout)
 	})
 	t.Run("502: discovery down", func(t *testing.T) {
 		c := newCluster(t, everyEngine)

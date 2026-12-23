@@ -31,9 +31,10 @@ export function StorageSidebar() {
   })
   const nodes: TreeNode[] = [
     list('overview', 'database'),
-    list('pvcs', 'save', data?.pvcs.total),
-    list('pvs', 'save-all', data?.pvs.total),
-    list('classes', 'layers', data?.classes.length),
+    // An unknown count (its list failed) is left out, never shown as 0.
+    list('pvcs', 'save', data?.pvcs?.total),
+    list('pvs', 'save-all', data?.pvs?.total),
+    list('classes', 'layers', data?.classes?.length),
     list('snapshots', 'history'),
     {
       id: 'storage-create',

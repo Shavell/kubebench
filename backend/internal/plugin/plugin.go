@@ -47,6 +47,14 @@ const (
 // perform a dry run (e.g. metav1.DryRunAll).
 const DryRunnable Access = 1 << 8
 
+// LongRunning may be combined with any level (AccessWrite|LongRunning) for
+// a route whose handler bounds its own duration, such as a Helm install
+// that waits for hooks. Other routes of levels read, write, exec and
+// contribute end at the request timeout (KUBEBENCH_REQUEST_TIMEOUT): their
+// context's deadline passes and a cluster call then fails with
+// context.DeadlineExceeded, which WriteK8sError reports as 504.
+const LongRunning Access = 1 << 9
+
 // ParseBoolFlag accepts only the literal query values "true" and "false".
 // The second result reports whether the spelling is valid.
 func ParseBoolFlag(raw string) (value, valid bool) {
@@ -77,11 +85,14 @@ func IsDryRun(r *http.Request) bool {
 	return dryRun
 }
 
-// Level is the access level without the DryRunnable flag.
-func (a Access) Level() Access { return a &^ DryRunnable }
+// Level is the access level without the DryRunnable and LongRunning flags.
+func (a Access) Level() Access { return a &^ (DryRunnable | LongRunning) }
 
 // IsDryRunnable reports whether the DryRunnable flag is set.
 func (a Access) IsDryRunnable() bool { return a&DryRunnable != 0 }
+
+// IsLongRunning reports whether the LongRunning flag is set.
+func (a Access) IsLongRunning() bool { return a&LongRunning != 0 }
 
 // Manifest describes a plugin in the Extensions view (GET /api/plugins).
 type Manifest struct {

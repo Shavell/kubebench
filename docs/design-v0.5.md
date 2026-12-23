@@ -343,9 +343,13 @@ error text. Pruned per `KUBEBENCH_AUDIT_RETENTION_DAYS`.
   `0` = none): a hung API server ends them with `504 kubernetes`. Routes
   registered `longRunning` are exempt: log streams, live updates (SSE),
   terminals, one-shot exec, drain, debug containers and the passthrough,
-  which bound their own duration where they need to. Plugin routes bound
-  their own work (Helm operations carry their own timeouts). The server
-  sets no `WriteTimeout`, which would cut streams.
+  which bound their own duration where they need to. Plugin routes of
+  those levels (and `contribute`) run under the same deadline unless the
+  plugin marks them `plugin.LongRunning`: Helm install, upgrade, rollback
+  and uninstall (5-minute `actionTimeout`, chart downloads 2 minutes per
+  request) and the security scan (`scanTimeout`, 2 minutes). Admin routes
+  are not limited. The server sets no `WriteTimeout`, which would cut
+  streams.
 - The SQLite file and its `-wal`/`-shm` files are created `0600` (existing
   ones are tightened on start): they hold cluster credentials and sessions.
 - Non-GET requests with an `Origin` header that does not match the request
@@ -810,6 +814,11 @@ const (
 // handler performs a dry run whenever IsDryRun(r): such requests are
 // checked as AccessRead and not audited (§3.2).
 const DryRunnable Access = 1 << 8
+
+// LongRunning is combined with any level for a route whose handler
+// bounds its own duration: it is exempt from KUBEBENCH_REQUEST_TIMEOUT
+// (§3.5).
+const LongRunning Access = 1 << 9
 
 func IsDryRun(r *http.Request) bool // exactly dryRun=true
 
@@ -1562,7 +1571,12 @@ automated sync is on); `DELETE …?cascade=` (adds
   `revision` is refused with `400`). Rollback (`{historyId, prune?}`)
   copies the history entry's revision and source(s) and uses the apply
   strategy (no hooks). `409 conflict` also while `.operation` is still
-  pending; the patch carries the checked `resourceVersion`.
+  pending; the patch carries the checked `resourceVersion`. When the
+  controller wrote the Application in between (a Kubernetes Conflict),
+  the Get, the check and the patch are tried again (client-go's default
+  retry, 5 attempts); `409 argocd.application_replaced` when the
+  Application was deleted and created again meanwhile (another UID).
+  Refresh merge-patches only the annotation, without a `resourceVersion`.
 - `DELETE …?cascade=` defaults to `true` (as in Argo CD); `false` removes
   the resources finalizer, so the managed resources stay.
 - Every mutation is `write` (not DryRunnable: an Argo CD dry-run sync
@@ -1583,7 +1597,9 @@ clusters) before it is sent; a plain or dry-run sync is sent at once.
 ### 7.6 Storage plugin (backend plugin `storage`, new) — PV/PVC creator
 
 Detect: always available. `GET /overview` (storage classes incl. default
-marker, counts, capacity), `GET /csidrivers`, `GET /snapshots?ns=` (when
+marker, counts, capacity; a list the credential cannot read leaves what
+depends on it `null`, never 0, and is named in `errors`; the overview fails
+only when every list failed or the request ended), `GET /csidrivers`, `GET /snapshots?ns=` (when
 snapshot CRDs exist), `POST /pvcs?dryRun=`, `POST /pvs?dryRun=`,
 `POST /storageclasses?dryRun=`, `PATCH /pvcs/{ns}/{name}/resize {size}`.
 Bodies are validated server-side (DNS-1123 names, quantities, access modes).
@@ -2816,7 +2832,9 @@ Unavailable otherwise (`gateway.not_installed`); the plugin is then hidden.
 - A Gateway's `attachedRoutes` is its controller's count; `routes` counts
   the routes of all namespaces that name it (routes may attach across
   namespaces). A credential that may not list routes cluster-wide gets the
-  Gateway's namespace (§7.16).
+  Gateway's namespace (§7.16). In `GET /gateways`, `routes` is `null`
+  (unknown) when the routes cannot be listed; a GatewayClass's `gateways`
+  is `null` when the Gateways cannot. Counts are never 0 for "unknown".
 - Service backends (`group ""`, kind `Service`) are checked against the
   Services of their namespaces (one list per namespace, at most 10, else
   one cluster-wide list); `exists` stays `null` when the list fails.
@@ -2855,8 +2873,13 @@ serves.
   `map`: `mutatingadmissionpolicies` at the version served, `kyverno`:
   `clusterpolicies`/`policies`, `gatekeeper`: `constrainttemplates`). An
   engine whose list fails reports the error (with its reason, e.g.
-  `kubernetes.forbidden_cluster`) and the others are still shown; only a
-  failing discovery or webhook list fails the overview.
+  `kubernetes.forbidden_cluster`) and the others are still shown. The
+  mutating and validating webhook configurations are listed separately:
+  one that fails is explained by `webhooksError` (`webhooksErrorReason`,
+  `webhooksErrorParams`) while the other is still listed. Only a failing
+  discovery, or a request that ended (timeout), fails the overview. A
+  ConstraintTemplate whose constraints could not be listed has
+  `constraints: null` (unknown), never 0.
 - Policy states: `Ready`, `NotReady` (Kyverno's `Ready` condition False, a
   template that failed to compile, a constraint not enforced by every
   Gatekeeper pod), `Unbound` (an admission policy without a binding: it

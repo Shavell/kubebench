@@ -23,8 +23,13 @@ export function PolicyTable({ policies, showEngine }: { policies: AdmissionPolic
       {
         key: 'links',
         header: t('columns.bindings'),
-        render: (p) =>
-          p.bindings !== null ? String(p.bindings) : p.constraints !== null ? t('values.constraints', { count: p.constraints }) : '—',
+        render: (p) => {
+          if (p.bindings !== null) return String(p.bindings)
+          if (p.constraints !== null) return t('values.constraints', { count: p.constraints })
+          // A template whose constraints could not be listed: unknown, not 0.
+          if (p.resource === 'constrainttemplates') return <span className="admission-muted">{t('values.constraintsUnknown')}</span>
+          return '—'
+        },
       },
       {
         key: 'violations',

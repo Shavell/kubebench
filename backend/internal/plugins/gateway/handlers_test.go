@@ -44,7 +44,7 @@ func publicGatewayRead(routes int) Gateway {
 			AllowedKinds: []string{}, AttachedRoutes: 1, Conditions: []Condition{},
 		}},
 		Programmed: "True", Conditions: []Condition{{Type: "Programmed", Status: "True"}},
-		AttachedRoutes: 1, Routes: routes, Age: "—",
+		AttachedRoutes: 1, Routes: ptr(routes), Age: "—",
 	}
 }
 
@@ -104,11 +104,11 @@ func TestGETGatewayClasses(t *testing.T) {
 		rec := serve(c, listGatewayClasses, "/gatewayclasses")
 
 		archive, counted := edge, edge
-		archive.Name, counted.Gateways = "archive", 1
+		archive.Name, archive.Gateways, counted.Gateways = "archive", ptr(0), ptr(1)
 		equal(t, "status", rec.Code, http.StatusOK)
 		equal(t, "classes", body[[]GatewayClass](t, rec), []GatewayClass{archive, counted})
 	})
-	t.Run("200: Gateways the credential may not list count as none", func(t *testing.T) {
+	t.Run("200: Gateways the credential may not list leave the counts unknown", func(t *testing.T) {
 		c := newCluster(t, standardChannel, gatewayClass("edge"), publicGatewayObject())
 		c.forbid("gateways", "")
 
@@ -158,14 +158,16 @@ func TestGETGateways(t *testing.T) {
 		equal(t, "status", rec.Code, http.StatusOK)
 		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{publicGatewayRead(2)})
 	})
-	t.Run("200: routes that cannot be listed count as none", func(t *testing.T) {
+	t.Run("200: routes that cannot be listed leave the counts unknown", func(t *testing.T) {
 		c := newCluster(t, standardChannel, publicGatewayObject(), routeToAPI("shop", "web"))
 		c.forbid("httproutes", "")
 
 		rec := serve(c, listGateways, "/gateways")
 
 		equal(t, "status", rec.Code, http.StatusOK)
-		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{publicGatewayRead(0)})
+		unknown := publicGatewayRead(0)
+		unknown.Routes = nil
+		equal(t, "gateways", body[[]Gateway](t, rec), []Gateway{unknown})
 	})
 	t.Run("400: an invalid namespace", func(t *testing.T) {
 		c := newCluster(t, standardChannel)

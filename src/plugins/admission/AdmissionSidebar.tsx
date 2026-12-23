@@ -17,6 +17,8 @@ export function AdmissionSidebar() {
   const query = useOverview()
   const data = query.data
   const engines = (data?.engines ?? []).filter((e) => e.served)
+  // A count whose list failed is left out, never shown as 0.
+  const complete = !engines.some((e) => e.error)
 
   // Node ids equal the ids of the tabs they open, so the open tab is highlighted.
   const nodes: TreeNode[] = [
@@ -24,12 +26,12 @@ export function AdmissionSidebar() {
       id: overviewTabId(),
       label: t('sidebar.overview'),
       icon: ICON,
-      count: data?.policies.length,
+      count: complete ? data?.policies.length : undefined,
       children: engines.map((e) => ({
         id: overviewTabId(e.id),
         label: t(`engines.${e.id}`),
         icon: e.error ? 'warning' : ENGINE_ICONS[e.id],
-        count: data?.policies.filter((p) => p.engine === e.id).length,
+        count: e.error ? undefined : data?.policies.filter((p) => p.engine === e.id).length,
       })),
     },
     {
@@ -40,7 +42,7 @@ export function AdmissionSidebar() {
         id: `reslist:${key}`,
         label: t(`webhooks.lists.${key}`),
         icon: 'symbol-event',
-        count: data?.webhooks.filter((w) => w.resource === key).length,
+        count: data?.webhooksError ? undefined : data?.webhooks.filter((w) => w.resource === key).length,
       })),
     },
   ]

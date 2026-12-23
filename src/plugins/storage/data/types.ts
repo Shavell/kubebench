@@ -16,21 +16,39 @@ export interface StorageClassSummary {
   isDefault: boolean
   parameters: Record<string, string>
   mountOptions: string[]
-  pvcs: number
-  pvs: number
-  requestedBytes: number
+  /** Null (unknown) when the claims could not be listed. */
+  pvcs: number | null
+  /** Null (unknown) when the volumes could not be listed. */
+  pvs: number | null
+  /** Null (unknown) when the claims could not be listed. */
+  requestedBytes: number | null
   age: string
 }
 
+/** A section of the storage overview whose list failed. */
+export type StorageSection = 'classes' | 'pvcs' | 'pvs' | 'csiDrivers' | 'snapshots'
+
+export interface StorageSectionError {
+  section: StorageSection
+  error: string
+  errorReason?: string
+  errorParams?: Record<string, unknown>
+}
+
+/**
+ * Counts and sums that need a list the credential could not read are null
+ * (unknown), never 0; `errors` says which lists failed and why.
+ */
 export interface StorageOverview {
-  classes: StorageClassSummary[]
+  classes: StorageClassSummary[] | null
   /** The class claims without one get: the newest default; '' when none. */
   defaultClass: string
-  pvcs: { total: number; bound: number; pending: number; lost: number }
-  pvs: { total: number; available: number; bound: number; released: number; failed: number; pending: number }
-  capacity: { requestedBytes: number; provisionedBytes: number; availableBytes: number }
-  csiDrivers: number
-  snapshotsAvailable: boolean
+  pvcs: { total: number; bound: number; pending: number; lost: number } | null
+  pvs: { total: number; available: number; bound: number; released: number; failed: number; pending: number } | null
+  capacity: { requestedBytes: number | null; provisionedBytes: number | null; availableBytes: number | null }
+  csiDrivers: number | null
+  snapshotsAvailable: boolean | null
+  errors: StorageSectionError[]
 }
 
 /** Why a claim cannot be expanded; '' when it can. */

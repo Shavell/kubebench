@@ -5,6 +5,7 @@ import { ListFilterBar } from '@/shared/ListFilterBar'
 import { Page } from '@/shared/Page'
 import { Table, type Column } from '@/shared/Table'
 import { QueryBody } from '../components/QueryBody'
+import { RouteCounts } from '../components/RouteCounts'
 import { StatusBadge } from '../components/StatusBadge'
 import { gatewayData } from '../data'
 import type { Gateway } from '../data/types'
@@ -43,8 +44,8 @@ export function GatewaysPage() {
       {
         key: 'routes',
         header: t('columns.routes'),
-        render: (g) => <span title={t('gateways.routesHint')}>{t('gateways.routes', { attached: g.attachedRoutes, total: g.routes })}</span>,
-        sortValue: (g) => g.routes,
+        render: (g) => <RouteCounts gateway={g} />,
+        sortValue: (g) => g.routes ?? -1,
       },
       { key: 'age', header: t('columns.age'), render: (g) => g.age },
     ],

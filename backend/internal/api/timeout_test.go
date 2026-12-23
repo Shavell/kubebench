@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
+	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 )
 
@@ -98,4 +100,91 @@ type rateLimitErr struct{}
 
 func (*rateLimitErr) Error() string {
 	return "client rate limiter Wait returned an error: rate: Wait(n=1) would exceed context deadline"
+}
+
+// timedPlugin records whether its routes run under a deadline.
+type timedPlugin struct {
+	mu        sync.Mutex
+	deadlines map[string]bool
+}
+
+func (*timedPlugin) Manifest() plugin.Manifest {
+	return plugin.Manifest{ID: "timed", Name: "Timed", Version: "0.0.1", Description: "test plugin", Category: "tools"}
+}
+
+func (*timedPlugin) Detect(context.Context, *kube.Runtime) plugin.Status {
+	return plugin.Status{Available: true}
+}
+
+func (p *timedPlugin) Routes(r plugin.Router) {
+	r.Handle(http.MethodGet, "/hung", plugin.AccessRead, func(w http.ResponseWriter, r *http.Request, _ *plugin.Context) {
+		select {
+		case <-r.Context().Done():
+			plugin.WriteK8sError(w, r.Context().Err())
+		case <-time.After(10 * time.Second):
+			plugin.WriteJSON(w, map[string]bool{"ok": true})
+		}
+	})
+	probe := func(name string) plugin.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request, _ *plugin.Context) {
+			_, bounded := r.Context().Deadline()
+			p.mu.Lock()
+			p.deadlines[name] = bounded
+			p.mu.Unlock()
+			plugin.WriteJSON(w, map[string]bool{"ok": true})
+		}
+	}
+	r.Handle(http.MethodGet, "/read", plugin.AccessRead, probe("read"))
+	r.Handle(http.MethodPost, "/write", plugin.AccessWrite|plugin.DryRunnable, probe("write"))
+	r.Handle(http.MethodGet, "/exec", plugin.AccessExec, probe("exec"))
+	r.Handle(http.MethodPost, "/contribute", plugin.AccessContribute, probe("contribute"))
+	r.Handle(http.MethodPost, "/long", plugin.AccessWrite|plugin.LongRunning, probe("long"))
+	r.Handle(http.MethodPost, "/long-read", plugin.AccessRead|plugin.LongRunning, probe("long-read"))
+	r.Handle(http.MethodPost, "/admin", plugin.AccessAdmin, probe("admin"))
+}
+
+// Plugin routes end at the request timeout like core routes, unless the
+// plugin marks them long-running.
+func TestPluginRequestTimeout(t *testing.T) {
+	p := &timedPlugin{deadlines: map[string]bool{}}
+	e := newTestEnv(t, map[string]string{"KUBEBENCH_REQUEST_TIMEOUT": "1s"}, p)
+
+	start := time.Now()
+	expect(t, e.do(http.MethodGet, "/api/plugins/timed/hung", "bob", nil), http.StatusGatewayTimeout, plugin.CodeKubernetes)
+	if d := time.Since(start); d < time.Second || d > 5*time.Second {
+		t.Fatalf("the hung plugin request took %v, want about the 1s timeout", d)
+	}
+
+	expect(t, e.do(http.MethodGet, "/api/plugins/timed/read", "bob", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/plugins/timed/write", "alice", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodGet, "/api/plugins/timed/exec", "alice", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/plugins/timed/contribute", "alice", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/plugins/timed/long", "alice", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/plugins/timed/long-read", "bob", nil), http.StatusOK, "")
+	expect(t, e.do(http.MethodPost, "/api/plugins/timed/admin", "admin", nil), http.StatusOK, "")
+	want := map[string]bool{
+		"read": true, "write": true, "exec": true, "contribute": true,
+		"long": false, "long-read": false, "admin": false,
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for name, bounded := range want {
+		got, ok := p.deadlines[name]
+		if !ok {
+			t.Errorf("%s: the route did not run", name)
+		} else if got != bounded {
+			t.Errorf("%s: deadline = %v, want %v", name, got, bounded)
+		}
+	}
+}
+
+// LongRunning is a flag: the level stays what it was combined with.
+func TestLongRunningAccess(t *testing.T) {
+	a := plugin.AccessWrite | plugin.DryRunnable | plugin.LongRunning
+	if a.Level() != plugin.AccessWrite || !a.IsDryRunnable() || !a.IsLongRunning() {
+		t.Fatalf("Level = %v, dry-runnable = %v, long-running = %v", a.Level(), a.IsDryRunnable(), a.IsLongRunning())
+	}
+	if plugin.AccessRead.IsLongRunning() {
+		t.Fatal("AccessRead must not be long-running")
+	}
 }

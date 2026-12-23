@@ -27,7 +27,8 @@
   "common": {
     "yes": "Yes",
     "no": "No",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "unknown": "Unknown"
   },
   "actions": {
     "newPvc": "New PVC",
@@ -88,14 +89,23 @@
       "noDefault": "No default class",
       "csiDrivers": "CSI drivers",
       "snapshotsOn": "VolumeSnapshots available",
-      "snapshotsOff": "VolumeSnapshots not installed"
+      "snapshotsOff": "VolumeSnapshots not installed",
+      "snapshotsUnknown": "VolumeSnapshots: unknown"
     },
     "capacity": "Capacity",
     "bars": {
       "requested": "Requested by claims / provisioned",
       "available": "Unclaimed volumes / provisioned"
     },
-    "capacityDetail": "Claims request {{requested}}; PersistentVolumes hold {{provisioned}}."
+    "capacityDetail": "Claims request {{requested}}; PersistentVolumes hold {{provisioned}}.",
+    "unknownHint": "Not counted: the list could not be read.",
+    "sectionUnavailable": {
+      "classes": "StorageClasses could not be listed",
+      "pvcs": "PersistentVolumeClaims could not be listed",
+      "pvs": "PersistentVolumes could not be listed",
+      "csiDrivers": "CSI drivers could not be listed",
+      "snapshots": "VolumeSnapshot support could not be checked"
+    }
   },
   "classes": {
     "title": "StorageClasses",

@@ -62,7 +62,8 @@
     "constraints_other": "{{count}} Constraints",
     "scoped": "Ausgewählte Objekte",
     "everything": "Alles, worauf die Policy passt",
-    "clusterScope": "Clusterweit"
+    "clusterScope": "Clusterweit",
+    "constraintsUnknown": "Constraints unbekannt"
   },
   "results": {
     "pass": "Bestanden",
@@ -83,7 +84,9 @@
     "bindings": "Bindings · {{count}}",
     "reports": "Policy-Reports",
     "webhooks": "Webhook-Konfigurationen · {{count}}",
-    "noWebhooks": "Es sind keine Admission-Webhooks konfiguriert."
+    "noWebhooks": "Es sind keine Admission-Webhooks konfiguriert.",
+    "webhooksPartial": "Webhook-Konfigurationen",
+    "webhooksUnavailable": "Nicht alle Webhook-Konfigurationen konnten aufgelistet werden"
   },
   "webhooks": {
     "lists": {

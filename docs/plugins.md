@@ -153,6 +153,12 @@ The contract:
   the cluster sees (shared notes): operator or admin, also on a read-only
   cluster, mutations audited. `c.Role` is the caller's role on the active
   cluster.
+- **Time limit**: routes of every level but `AccessAdmin` run under
+  `KUBEBENCH_REQUEST_TIMEOUT` (30 s by default): pass `r.Context()` to
+  cluster calls and report errors with `plugin.WriteK8sError`, which turns
+  the passed deadline into `504`. Combine the level with `LongRunning`
+  (`plugin.AccessWrite|plugin.LongRunning`) only for a handler that bounds
+  its own duration, such as a Helm install that waits for hooks.
 - **Audit**: write/exec/admin requests are audited automatically. Refine the
   row once the body is read with `c.SetAudit(target, detail)` (never
   secrets); add extra rows with `c.Audit(action, target, detail)`.
