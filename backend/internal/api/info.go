@@ -9,6 +9,7 @@ import (
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
+	"kubebench/internal/store"
 )
 
 // probeWait bounds how long /api/info waits for a fresh runtime's
@@ -85,12 +86,32 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request, c *call) {
 		plugin.WriteJSON(w, info)
 		return
 	}
-	info.Context = cluster.Name
-	info.Cluster = &clusterSummary{ID: cluster.ID, Name: cluster.Name, Environment: cluster.Environment, ReadOnly: cluster.ReadOnly}
-	info.Permissions = permissionsFor(c.user, role, cluster)
-	rt, err := s.manager.Runtime(cluster)
+	describe := func(cluster *store.Cluster, role string) {
+		info.Context = cluster.Name
+		info.Cluster = &clusterSummary{ID: cluster.ID, Name: cluster.Name, Environment: cluster.Environment, ReadOnly: cluster.ReadOnly}
+		info.Permissions = permissionsFor(c.user, role, cluster)
+	}
+	describe(cluster, role)
+	// A retry reads the same (now active) cluster again; see runtimeFor.
+	cluster, rt, err := s.runtimeFor(cluster, func() (*store.Cluster, error) {
+		fresh, freshRole, err := s.activeCluster(c.user)
+		if err == nil {
+			role = freshRole
+		}
+		return fresh, err
+	})
+	if refusal, ok := rereadFailed(err); ok {
+		info.Context, info.Cluster, info.Permissions = "", nil, permissionsFor(c.user, "", nil)
+		info.setClusterError(refusal)
+		plugin.WriteJSON(w, info)
+		return
+	}
+	describe(cluster, role)
 	if err != nil {
-		info.setClusterError(reason.New(reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()}))
+		if !isAPIError(err) {
+			err = reason.New(reasonClusterDown, reason.Params{"cluster": cluster.Name, "detail": err.Error()})
+		}
+		info.setClusterError(err)
 		plugin.WriteJSON(w, info)
 		return
 	}

@@ -105,7 +105,8 @@
     "read_only": "cluster \"{{cluster}}\" is read-only; an administrator can clear the flag in the Clusters view",
     "rebuilding": "the connection to cluster \"{{cluster}}\" is being rebuilt; try again",
     "removed": "cluster \"{{cluster}}\" was removed",
-    "unavailable": "cluster \"{{cluster}}\" is unavailable: {{detail}}"
+    "unavailable": "cluster \"{{cluster}}\" is unavailable: {{detail}}",
+    "updated": "cluster \"{{cluster}}\" was changed while the request was handled; try again"
   },
   "clusters": {
     "address_only": "address-only entries cannot be activated",

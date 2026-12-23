@@ -98,6 +98,10 @@ those commits.
   reported as polled with the reason and restarted, and shows as live again
   once it has caught up. One that takes long to list the first time is
   polled meanwhile instead of staying in "starting".
+- Clusters: Requests that arrive while an administrator saves a cluster are
+  retried with the saved settings instead of failing with "cluster
+  unavailable" (`503`) or, when activating it, "cannot connect" (`400`); a
+  cluster saved again meanwhile is a `409` conflict to retry.
 - Clusters: A capability check that fails because the cluster does not answer
   (network, server error, timeout) no longer turns off the terminal, custom
   resources, Helm or OpenShift resources until the cluster connection is

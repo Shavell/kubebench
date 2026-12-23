@@ -249,7 +249,22 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 		}
 		return
 	}
-	rt, err := s.manager.Runtime(cluster)
+	// A retry checks the grant's access again; see runtimeFor.
+	cluster, rt, err := s.runtimeFor(cluster, func() (*store.Cluster, error) {
+		fresh, freshReadOnly, freshUser, freshRole, err := s.proxyAccess(g)
+		if err == nil {
+			readOnly, user, role = freshReadOnly, freshUser, freshRole
+		}
+		return fresh, err
+	})
+	if refusal, ok := rereadFailed(err); ok {
+		err = refusal
+	}
+	var ae *apiError
+	if errors.As(err, &ae) {
+		failPage(ae.status, ae.Error())
+		return
+	}
 	if err != nil {
 		failPage(http.StatusServiceUnavailable, "cluster "+cluster.Name+" is unavailable: "+err.Error())
 		return

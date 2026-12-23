@@ -91,6 +91,13 @@ activation ignore the header.
   Stop and ask the user which cluster to use. Never retry a mutation
   automatically with a new ID.
 
+When an administrator saves the cluster while a request on it is being
+handled, the server reads the cluster and the caller's role again and
+retries once on the same cluster (a role removed meanwhile refuses the
+request as usual). A cluster saved again during that retry returns `409
+conflict` (`cluster.updated`); the request can be sent again with the same
+ID.
+
 ### Access levels
 
 | Level | Needs | Audited |

@@ -188,6 +188,14 @@ personal notes. Other reads allow omission. The normal audit rules apply.
 Session, user and cluster administration and activation remain independent
 of the pin.
 
+A request whose cluster record an administrator saved between the
+request's read and the runtime lookup (`kube.ErrClusterChanged`) reads the
+record and the role again, repeats its checks (pin, role) for the same
+cluster id and retries once; it never moves to another cluster. A record
+saved again meanwhile is `409 conflict` (`cluster.updated`); `/api/info`
+and `GET /api/plugins` report it in their usual shapes (`clusterError`,
+the plugins' status).
+
 Dry-run requests (exactly `dryRun=true`) need `read` and are not audited —
 on routes that opt in (core flag `allowDryRun`, plugin flag
 `plugin.DryRunnable`) and whose handlers then really perform a dry run

@@ -341,7 +341,7 @@ func TestManagerRejectsLateClusterRecord(t *testing.T) {
 			}
 			before := builds
 			late, err := m.Runtime(&old)
-			if late != nil || !errors.Is(err, errClusterChanged) || builds != before {
+			if late != nil || !errors.Is(err, ErrClusterChanged) || builds != before {
 				t.Fatalf("late request error = %v (builds %d -> %d)", err, before, builds)
 			}
 			rt, err := m.Runtime(&current)

@@ -105,7 +105,8 @@
     "read_only": "Der Cluster \"{{cluster}}\" ist schreibgeschützt; ein Administrator kann die Markierung in der Cluster-Ansicht aufheben",
     "rebuilding": "Die Verbindung zum Cluster \"{{cluster}}\" wird neu aufgebaut; versuchen Sie es erneut",
     "removed": "Der Cluster \"{{cluster}}\" wurde entfernt",
-    "unavailable": "Der Cluster \"{{cluster}}\" ist nicht verfügbar: {{detail}}"
+    "unavailable": "Der Cluster \"{{cluster}}\" ist nicht verfügbar: {{detail}}",
+    "updated": "Der Cluster \"{{cluster}}\" wurde geändert, während die Anfrage bearbeitet wurde; versuchen Sie es erneut"
   },
   "clusters": {
     "address_only": "Einträge, die nur eine Adresse enthalten, können nicht aktiviert werden",

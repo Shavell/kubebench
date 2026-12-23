@@ -105,7 +105,8 @@
     "read_only": "\"{{cluster}}\" cluster'ı salt okunur; bir yönetici bu işareti Cluster'lar görünümünden kaldırabilir",
     "rebuilding": "\"{{cluster}}\" cluster'ına bağlantı yeniden kuruluyor; tekrar deneyin",
     "removed": "\"{{cluster}}\" cluster'ı kaldırıldı",
-    "unavailable": "\"{{cluster}}\" cluster'ı kullanılamıyor: {{detail}}"
+    "unavailable": "\"{{cluster}}\" cluster'ı kullanılamıyor: {{detail}}",
+    "updated": "\"{{cluster}}\" cluster'ı istek işlenirken değiştirildi; tekrar deneyin"
   },
   "clusters": {
     "address_only": "Yalnızca adres içeren kayıtlar etkinleştirilemez",
