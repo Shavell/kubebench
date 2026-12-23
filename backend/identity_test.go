@@ -24,7 +24,7 @@ func TestSeedGroupMappingsOnceAndAudited(t *testing.T) {
 	if len(mappings) != 2 {
 		t.Fatalf("mappings = %+v", mappings)
 	}
-	rows, _ := st.ListAudit(store.AuditQuery{Limit: 10, Action: "auth.mappings.seed"})
+	rows, _ := st.ListAudit(t.Context(), store.AuditQuery{Limit: 10, Action: "auth.mappings.seed"})
 	if len(rows) != 1 || rows[0].Detail != `{"count":2}` {
 		t.Fatalf("audit = %+v", rows)
 	}

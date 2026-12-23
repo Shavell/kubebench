@@ -28,6 +28,9 @@
     "shutting_down": "Der Server wird heruntergefahren",
     "websocket_no_origin": "WebSocket-Anfrage ohne Origin abgelehnt"
   },
+  "audit": {
+    "query_timeout": "Die Abfrage des Audit-Logs dauerte länger als {{seconds}} s: Grenzen Sie sie mit einem Benutzer- oder Cluster-Filter ein"
+  },
   "apply": {
     "namespace_ignored": "{{kind}} ist clusterweit: metadata.namespace \"{{namespace}}\" wurde ignoriert"
   },

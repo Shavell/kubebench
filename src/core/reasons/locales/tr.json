@@ -28,6 +28,9 @@
     "shutting_down": "Sunucu kapanıyor",
     "websocket_no_origin": "Origin başlığı olmayan WebSocket isteği reddedildi"
   },
+  "audit": {
+    "query_timeout": "denetim günlüğü sorgusu {{seconds}} sn'den uzun sürdü: bir kullanıcı veya cluster süzgeciyle daraltın"
+  },
   "apply": {
     "namespace_ignored": "{{kind}} cluster kapsamlıdır: metadata.namespace \"{{namespace}}\" yok sayıldı"
   },

@@ -111,7 +111,7 @@ func TestUpgradeFromV10BindsMappings(t *testing.T) {
 	if next.ID <= 9 {
 		t.Fatalf("new mapping got ID %d, which a deleted mapping had", next.ID)
 	}
-	rows, err := s.ListAudit(AuditQuery{Limit: 10})
+	rows, err := s.ListAudit(t.Context(), AuditQuery{Limit: 10})
 	if err != nil || len(rows) != 1 || rows[0].Action != "POST /api/clusters" || rows[0].Cluster != "prod" {
 		t.Fatalf("audit = %+v (err %v)", rows, err)
 	}

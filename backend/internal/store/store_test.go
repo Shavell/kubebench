@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -229,24 +230,24 @@ func TestAuditLog(t *testing.T) {
 		}
 	}
 
-	page, err := s.ListAudit(AuditQuery{Limit: 2})
+	page, err := s.ListAudit(t.Context(), AuditQuery{Limit: 2})
 	if err != nil || len(page) != 2 || page[0].Action != "exec.session" {
 		t.Fatalf("first page = %+v (err %v)", page, err)
 	}
-	next, _ := s.ListAudit(AuditQuery{Limit: 2, Before: page[1].ID})
+	next, _ := s.ListAudit(t.Context(), AuditQuery{Limit: 2, Before: page[1].ID})
 	if len(next) != 2 || next[1].Action != "DELETE /api/pods" {
 		t.Fatalf("second page = %+v", next)
 	}
-	if rows, _ := s.ListAudit(AuditQuery{Limit: 10, User: "alice", Cluster: "dev"}); len(rows) != 1 {
+	if rows, _ := s.ListAudit(t.Context(), AuditQuery{Limit: 10, User: "alice", Cluster: "dev"}); len(rows) != 1 {
 		t.Fatalf("user+cluster filter = %+v", rows)
 	}
-	if rows, _ := s.ListAudit(AuditQuery{Limit: 10, Action: "DEPLOYMENTS"}); len(rows) != 2 {
+	if rows, _ := s.ListAudit(t.Context(), AuditQuery{Limit: 10, Action: "DEPLOYMENTS"}); len(rows) != 2 {
 		t.Fatalf("action filter = %+v", rows)
 	}
-	if rows, _ := s.ListAudit(AuditQuery{Limit: 10, Action: "%"}); len(rows) != 0 {
+	if rows, _ := s.ListAudit(t.Context(), AuditQuery{Limit: 10, Action: "%"}); len(rows) != 0 {
 		t.Fatalf("LIKE wildcards must be literal: %+v", rows)
 	}
-	if rows, _ := s.ListAudit(AuditQuery{Limit: 10}); rows[2].Detail != `{"replicas":"3"}` || rows[2].Target != "default/web" {
+	if rows, _ := s.ListAudit(t.Context(), AuditQuery{Limit: 10}); rows[2].Detail != `{"replicas":"3"}` || rows[2].Target != "default/web" {
 		t.Fatalf("row fields = %+v", rows[2])
 	}
 
@@ -300,5 +301,31 @@ func TestPluginSettingsAndKV(t *testing.T) {
 	}
 	if err := kv.Set("", "v"); err == nil {
 		t.Fatal("empty key accepted")
+	}
+}
+
+// A long audit query ends when its context does, so it cannot hold the
+// store's single connection.
+func TestListAuditStopsWithItsContext(t *testing.T) {
+	s, _ := openTemp(t)
+	if _, err := s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300000)
+	                        INSERT INTO audit_log (ts, username, action, status) SELECT '2026-01-01', 'u' || (i % 50), 'GET /api/pods', 200 FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.ListAudit(cancelled, AuditQuery{Limit: 10, Action: "never"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled query: %v", err)
+	}
+	// Interrupted while it scans the table (the action filter uses no index).
+	ctx, stop := context.WithTimeout(t.Context(), 2*time.Millisecond)
+	defer stop()
+	start := time.Now()
+	if _, err := s.ListAudit(ctx, AuditQuery{Limit: 10, Action: "never"}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("query past its deadline: %v (after %v)", err, time.Since(start))
+	}
+	// The store works afterwards.
+	if rows, err := s.ListAudit(t.Context(), AuditQuery{Limit: 1, User: "u7"}); err != nil || len(rows) != 1 {
+		t.Fatalf("next query = %v, %v", rows, err)
 	}
 }

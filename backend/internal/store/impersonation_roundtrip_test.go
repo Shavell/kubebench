@@ -150,7 +150,7 @@ func TestAuditImpersonationRoundTrip(t *testing.T) {
 			if err := s.InsertAudit(tc.entry); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := s.ListAudit(AuditQuery{Limit: 10})
+			rows, err := s.ListAudit(t.Context(), AuditQuery{Limit: 10})
 			if err != nil || len(rows) != 1 || rows[0].ID <= 0 {
 				t.Fatalf("ListAudit = %+v, %v", rows, err)
 			}
@@ -263,7 +263,7 @@ func TestMigrateV10(t *testing.T) {
 	if c, err := s.ClusterByName("prod"); err != nil || c.Impersonation != (Impersonation{}) {
 		t.Fatalf("cluster = %+v, %v; want no settings", c, err)
 	}
-	rows, err := s.ListAudit(AuditQuery{Limit: 10})
+	rows, err := s.ListAudit(t.Context(), AuditQuery{Limit: 10})
 	if err != nil || len(rows) != 1 || rows[0].ImpersonatedUser != "" || rows[0].ImpersonatedGroups != "" {
 		t.Fatalf("audit = %+v, %v; want no impersonated identity", rows, err)
 	}

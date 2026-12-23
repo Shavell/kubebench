@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 )
@@ -44,7 +46,20 @@ func (s *Store) InsertAudit(e AuditEntry) error {
 	return err
 }
 
-func (s *Store) ListAudit(q AuditQuery) ([]AuditEntry, error) {
+// ListAudit returns a page of the log. The user and cluster filters walk
+// an index newest first; the action filter (a substring) has none and may
+// scan the table, so the query ends with ctx: it runs on the store's only
+// connection, which other requests wait for meanwhile.
+func (s *Store) ListAudit(ctx context.Context, q AuditQuery) ([]AuditEntry, error) {
+	out, err := s.listAudit(ctx, q)
+	if err != nil && ctx.Err() != nil {
+		// An interrupted statement reports SQLite's own error.
+		return nil, errors.Join(ctx.Err(), err)
+	}
+	return out, err
+}
+
+func (s *Store) listAudit(ctx context.Context, q AuditQuery) ([]AuditEntry, error) {
 	var where []string
 	var args []any
 	if q.Before > 0 {
@@ -64,7 +79,7 @@ func (s *Store) ListAudit(q AuditQuery) ([]AuditEntry, error) {
 		query += ` WHERE ` + strings.Join(where, " AND ")
 	}
 	query += ` ORDER BY id DESC LIMIT ?`
-	rows, err := s.db.Query(query, append(args, q.Limit)...)
+	rows, err := s.db.QueryContext(ctx, query, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}

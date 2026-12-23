@@ -35,7 +35,9 @@ those commits.
   (`clusters.rename_mapping_conflict` is gone).
 - Audit: Filtering the audit log by user or cluster uses an index. The first
   start after the upgrade builds the indexes, which takes longer on a large
-  audit log.
+  audit log. A page of the audit log that takes longer than 10 s (an action
+  filter on a large log) ends with `503` instead of holding up other
+  requests.
 
 ## [0.13.0] - 2026-12-23
 
