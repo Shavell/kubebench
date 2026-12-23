@@ -10,6 +10,14 @@ export interface PendingTabClose {
   tabIds: string[]
   /** Performs the close once confirmed. */
   close: () => void
+  /** Called when the user keeps the changes instead. */
+  cancel?: () => void
+  /**
+   * What discards the changes when it is not a close: a cluster switch,
+   * which reloads the page. The tabs then stay marked dirty, so a switch
+   * that fails keeps them guarded.
+   */
+  action?: 'switchCluster'
 }
 
 interface LayoutState {
@@ -43,6 +51,8 @@ interface LayoutState {
   setTabDirty: (id: string, dirty: boolean) => void
   /** Confirms (discarding the tabs' changes) or cancels the pending close. */
   resolvePendingClose: (discard: boolean) => void
+  /** The page is being reloaded on purpose (see core/cluster reloadPage): leaving it is not guarded. */
+  leaving: boolean
 }
 
 const SIDEBAR_MIN = 170
@@ -132,6 +142,7 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   setActiveTab: (id) => set({ activeTabId: id }),
 
   pendingClose: null,
+  leaving: false,
 
   setTabDirty: (id, dirty) =>
     set((s) => ({ tabs: s.tabs.map((t) => (t.id === id && Boolean(t.dirty) !== dirty ? { ...t, dirty } : t)) })),
@@ -139,7 +150,15 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   resolvePendingClose: (discard) => {
     const pending = useLayoutStore.getState().pendingClose
     set({ pendingClose: null })
-    if (!discard || !pending) return
+    if (!pending) return
+    if (!discard) {
+      pending.cancel?.()
+      return
+    }
+    if (pending.action) {
+      pending.close()
+      return
+    }
     set((s) => ({ tabs: s.tabs.map((t) => (pending.tabIds.includes(t.id) ? { ...t, dirty: false } : t)) }))
     pending.close()
   },

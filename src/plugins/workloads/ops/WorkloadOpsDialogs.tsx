@@ -45,6 +45,8 @@ export function WorkloadOpsDialogs() {
           target={request.target}
           replicas={request.replicas}
           managedBy={request.managedBy}
+          initial={request.initial}
+          expectCurrent={request.expectCurrent}
           onClose={close}
         />
       )

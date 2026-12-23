@@ -11,10 +11,16 @@ import type { PluginManifest as SdkPluginManifest } from './sdk/kubebench'
  * recorded in the plugin status store, where the Extensions view shows them.
  */
 
+/** How long boot waits for a script; after it the plugin shows a timeout but may still register. */
 const LOAD_TIMEOUT_MS = 5000
+/** After this a script that is still loading is given up: it may no longer register. */
+const LATE_LIMIT_MS = 60_000
 
-/** Plugins whose script is loading: only these may register, each once. */
-const loading = new Map<string, { registered: boolean }>()
+/**
+ * Plugins whose script is loading: only these may register, each once.
+ * `late`: boot stopped waiting for it (LOAD_TIMEOUT_MS).
+ */
+const loading = new Map<string, { registered: boolean; late: boolean }>()
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -37,6 +43,8 @@ export function registerExternalPlugin(manifest: SdkPluginManifest): void {
   const server = usePluginStatusStore.getState().serverPlugins[manifest.id]
   registry.register({ ...manifest, version: manifest.version ?? server?.version, core: false }, 'external')
   slot.registered = true
+  // A slow script that boot stopped waiting for: it is not broken after all.
+  if (slot.late) usePluginStatusStore.getState().setExternalError(manifest.id, null)
 }
 
 /** The plugin's script URL, if the catalog entry points into its own /plugins/<id>/ directory. */
@@ -51,7 +59,12 @@ function entryUrl(plugin: ServerPlugin): URL | null {
   }
 }
 
-/** Loads one external plugin's script. Resolves when it registered or failed (never rejects). */
+/**
+ * Loads one external plugin's script. Resolves when it registered or
+ * failed, or after LOAD_TIMEOUT_MS with a timeout error (never rejects).
+ * A script that is still loading then may register until LATE_LIMIT_MS,
+ * which clears the error; meanwhile the plugin is not loaded again.
+ */
 export function loadExternalPlugin(plugin: ServerPlugin): Promise<void> {
   const store = usePluginStatusStore.getState()
   if (registry.get(plugin.id) || loading.has(plugin.id)) return Promise.resolve()
@@ -63,7 +76,7 @@ export function loadExternalPlugin(plugin: ServerPlugin): Promise<void> {
   }
 
   return new Promise((resolve) => {
-    const slot = { registered: false }
+    const slot = { registered: false, late: false }
     loading.set(plugin.id, slot)
     const script = document.createElement('script')
     let thrown: string | null = null
@@ -75,6 +88,7 @@ export function loadExternalPlugin(plugin: ServerPlugin): Promise<void> {
     }
     const finish = (error: PluginLoadError | null) => {
       clearTimeout(timer)
+      clearTimeout(limit)
       window.removeEventListener('error', onWindowError)
       script.onload = script.onerror = null
       loading.delete(plugin.id)
@@ -84,9 +98,16 @@ export function loadExternalPlugin(plugin: ServerPlugin): Promise<void> {
       }
       resolve()
     }
-    const timer = setTimeout(
-      () => finish({ reason: 'timeout', detail: String(LOAD_TIMEOUT_MS / 1000) }),
-      LOAD_TIMEOUT_MS,
+    const seconds = (ms: number) => String(ms / 1000)
+    // Boot goes on without the plugin; the script keeps its chance to register.
+    const timer = setTimeout(() => {
+      slot.late = true
+      usePluginStatusStore.getState().setExternalError(plugin.id, { reason: 'timeout', detail: seconds(LOAD_TIMEOUT_MS) })
+      resolve()
+    }, LOAD_TIMEOUT_MS)
+    const limit = setTimeout(
+      () => finish(slot.registered ? null : { reason: 'timeout', detail: seconds(LATE_LIMIT_MS) }),
+      LATE_LIMIT_MS,
     )
 
     window.addEventListener('error', onWindowError)

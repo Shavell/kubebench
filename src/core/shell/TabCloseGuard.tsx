@@ -7,8 +7,9 @@ import { tabTitle } from './tabTitle'
 
 /**
  * The unsaved-changes guard of the editor tabs: asks before a close
- * discards the changes of dirty tabs (layoutStore.pendingClose), and lets
- * the browser ask before the page is left while any tab has some.
+ * discards the changes of dirty tabs (layoutStore.pendingClose) or a
+ * cluster switch would, and lets the browser ask before the page is left
+ * while any tab has some (not on a reload the user already agreed to).
  */
 export function TabCloseGuard() {
   const { t } = useTranslation()
@@ -19,7 +20,10 @@ export function TabCloseGuard() {
 
   useEffect(() => {
     if (!anyDirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const warn = (event: BeforeUnloadEvent) => {
+      // A reload after a cluster switch the user already agreed to.
+      if (!useLayoutStore.getState().leaving) event.preventDefault()
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [anyDirty])
@@ -30,6 +34,7 @@ export function TabCloseGuard() {
     return tab ? [tabTitle(tab, t)] : []
   })
   const count = titles.length
+  const switching = pending.action === 'switchCluster'
   return (
     <Dialog
       open
@@ -37,7 +42,10 @@ export function TabCloseGuard() {
       size="small"
       icon="warning"
       title={t('shell.tabs.unsaved.title', { count })}
-      description={t('shell.tabs.unsaved.message', { count, titles: titles.join(', ') })}
+      description={t(switching ? 'shell.tabs.unsaved.switchMessage' : 'shell.tabs.unsaved.message', {
+        count,
+        titles: titles.join(', '),
+      })}
       onClose={() => resolve(false)}
       footer={
         <>
@@ -45,7 +53,7 @@ export function TabCloseGuard() {
             {t('common.cancel')}
           </Button>
           <Button variant="danger" onClick={() => resolve(true)}>
-            {t('shell.tabs.unsaved.discard')}
+            {t(switching ? 'shell.tabs.unsaved.switchDiscard' : 'shell.tabs.unsaved.discard')}
           </Button>
         </>
       }

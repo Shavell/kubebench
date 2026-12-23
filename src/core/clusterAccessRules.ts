@@ -102,6 +102,16 @@ export const actionChecks = {
     crd
       ? { verb: 'patch', group: crd.group, resource: crd.name.split('.')[0], subresource: 'scale', namespace: ref.namespace ?? '', name: ref.name }
       : objectCheck(ref, 'patch', 'scale'),
+  /**
+   * A one-step scale (row menu "Scale up", Deployment detail −/+): it sends
+   * the count shown, so the server reads the scale subresource before it
+   * patches it. The Scale… dialog needs only `scale`.
+   */
+  quickScale: (ref: Target): AccessCheck[] | null => {
+    const read = objectCheck(ref, 'get', 'scale')
+    const write = objectCheck(ref, 'patch', 'scale')
+    return read && write ? [read, write] : null
+  },
   trigger: (ref: Target) => objectCheck({ kind: 'Job', namespace: ref.namespace }, 'create'),
   createNamespace: () => objectCheck({ kind: 'Namespace' }, 'create'),
   delete: (ref: Target) => objectCheck(ref, 'delete'),

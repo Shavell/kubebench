@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { confirmDiscardForSwitch, reloadPage, switchCluster } from '@/core/cluster/switchCluster'
 import { Can, usePermission } from '@/core/permissions'
 import { refreshData, useProviderQuery, useProviders } from '@/data/DataContext'
 import { useDataMode } from '@/data/mode'
@@ -52,23 +53,25 @@ export function ClustersPage() {
   const close = () => setDialog(null)
 
   const activate = async (cluster: ClusterEntry) => {
-    setActivating(cluster.name)
     try {
-      await inventory.activateCluster(cluster.id)
-    } catch (err) {
+      await switchCluster(inventory, cluster.id, () => setActivating(cluster.name))
+    } finally {
       setActivating(null)
-      notify.error(err)
-      return
     }
-    // Every view and permission depends on the active cluster: start over.
-    window.location.reload()
+  }
+
+  // Removing the active cluster switches this session to another one, so
+  // unsaved changes are asked about before the removal is.
+  const askRemove = async (cluster: ClusterEntry) => {
+    if (cluster.active && !(await confirmDiscardForSwitch())) return
+    setDialog({ kind: 'remove', cluster })
   }
 
   const remove = async (cluster: ClusterEntry) => {
     await inventory.removeCluster(cluster.id)
     if (cluster.active) {
       // The server picks another cluster for this session; boot again to follow it.
-      window.location.reload()
+      reloadPage()
       return
     }
     refreshData()
@@ -154,7 +157,7 @@ export function ClustersPage() {
               icon="trash"
               aria-label={t('actions.removeNamed', { name: c.name })}
               title={t('actions.removeNamed', { name: c.name })}
-              onClick={() => setDialog({ kind: 'remove', cluster: c })}
+              onClick={() => void askRemove(c)}
             />
           </Can>
         </span>

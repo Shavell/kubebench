@@ -2,14 +2,17 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"regexp"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
@@ -144,7 +147,7 @@ func TestScaleWorkload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rt, _, dyn := scaleCluster()
 
-			if err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas); err != nil {
+			if err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas, nil); err != nil {
 				t.Fatal(err)
 			}
 			if got := patchCalls(dyn); !reflect.DeepEqual(got, []patchCall{tc.want}) {
@@ -179,7 +182,7 @@ func TestScaleWorkload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rt, _, dyn := scaleCluster()
 
-			err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas)
+			err := rt.ScaleWorkload(context.Background(), tc.apiVersion, tc.kind, tc.ns, "app", tc.replicas, nil)
 
 			if !reflect.DeepEqual(err, tc.want) {
 				t.Fatalf("error = %#v, want %#v", err, tc.want)
@@ -193,7 +196,7 @@ func TestScaleWorkload(t *testing.T) {
 	t.Run("a kind the cluster does not serve", func(t *testing.T) {
 		rt, _, dyn := scaleCluster()
 
-		err := rt.ScaleWorkload(context.Background(), "example.com/v1", "Gadget", "shop", "app", 2)
+		err := rt.ScaleWorkload(context.Background(), "example.com/v1", "Gadget", "shop", "app", 2, nil)
 
 		if !meta.IsNoMatchError(err) {
 			t.Fatalf("error = %v", err)
@@ -216,7 +219,7 @@ func TestScaleWorkload(t *testing.T) {
 			}
 		}
 
-		if err := rt.ScaleWorkload(context.Background(), "argoproj.io/v1alpha1", "Widget", "shop", "app", 2); err != nil {
+		if err := rt.ScaleWorkload(context.Background(), "argoproj.io/v1alpha1", "Widget", "shop", "app", 2, nil); err != nil {
 			t.Fatal(err)
 		}
 		want := []patchCall{{gvr("argoproj.io", "v1alpha1", "widgets"), "shop", "app", "scale", `{"spec":{"replicas":2}}`}}
@@ -227,10 +230,98 @@ func TestScaleWorkload(t *testing.T) {
 	t.Run("an object that does not exist", func(t *testing.T) {
 		rt, _, _ := scaleCluster()
 
-		err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "ghost", 2)
+		err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "ghost", 2, nil)
 
 		if want := `deployments.apps "ghost" not found`; err == nil || err.Error() != want {
 			t.Fatalf("error = %v, want %s", err, want)
+		}
+	})
+}
+
+func TestScaleWorkloadExpectedReplicas(t *testing.T) {
+	deployments := gvr("apps", "v1", "deployments")
+	// withVersion gives the Deployment resource version 7 and replicas.
+	withVersion := func(t *testing.T, dyn *dynamicfake.FakeDynamicClient, replicas int64) {
+		t.Helper()
+		obj, err := dyn.Resource(deployments).Namespace("shop").Get(context.Background(), "app", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj.SetResourceVersion("7")
+		if err := unstructured.SetNestedField(obj.Object, replicas, "spec", "replicas"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dyn.Resource(deployments).Namespace("shop").Update(context.Background(), obj, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		dyn.ClearActions()
+	}
+	expected := func(n int32) *int32 { return &n }
+
+	t.Run("the count it expects: patched on the resource version it read", func(t *testing.T) {
+		rt, _, dyn := scaleCluster()
+		withVersion(t, dyn, 1)
+
+		if err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "app", 2, expected(1)); err != nil {
+			t.Fatal(err)
+		}
+		want := []patchCall{{deployments, "shop", "app", "scale", `{"metadata":{"resourceVersion":"7"},"spec":{"replicas":2}}`}}
+		if got := patchCalls(dyn); !reflect.DeepEqual(got, want) {
+			t.Fatalf("patches = %+v, want %+v", got, want)
+		}
+		var read bool
+		for _, a := range dyn.Actions() {
+			if g, ok := a.(k8stesting.GetAction); ok && g.GetSubresource() == "scale" {
+				read = true
+			}
+		}
+		if !read {
+			t.Fatalf("the scale subresource was not read: %v", dyn.Actions())
+		}
+	})
+	t.Run("zero replicas, which the scale subresource leaves out", func(t *testing.T) {
+		rt, _, dyn := scaleCluster()
+		withVersion(t, dyn, 0)
+		obj, _ := dyn.Resource(deployments).Namespace("shop").Get(context.Background(), "app", metav1.GetOptions{})
+		unstructured.RemoveNestedField(obj.Object, "spec", "replicas")
+		if _, err := dyn.Resource(deployments).Namespace("shop").Update(context.Background(), obj, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		dyn.ClearActions()
+
+		if err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "app", 1, expected(0)); err != nil {
+			t.Fatal(err)
+		}
+		if got := patchCalls(dyn); len(got) != 1 {
+			t.Fatalf("patches = %+v", got)
+		}
+	})
+	t.Run("another count: refused without a patch", func(t *testing.T) {
+		rt, _, dyn := scaleCluster()
+		withVersion(t, dyn, 6)
+
+		err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "app", 2, expected(1))
+
+		want := &OpError{Kind: OpConflict, Code: reasonScaleChanged, Params: reason.Params{"kind": "Deployment", "name": "app", "expected": int32(1), "replicas": int32(6)}}
+		if !reflect.DeepEqual(err, want) {
+			t.Fatalf("error = %#v, want %#v", err, want)
+		}
+		if got := patchCalls(dyn); len(got) != 0 {
+			t.Fatalf("patches = %+v", got)
+		}
+	})
+	t.Run("a change between the read and the patch", func(t *testing.T) {
+		rt, _, dyn := scaleCluster()
+		withVersion(t, dyn, 1)
+		dyn.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, "app", errors.New("the object has been modified"))
+		})
+
+		err := rt.ScaleWorkload(context.Background(), "", "Deployment", "shop", "app", 2, expected(1))
+
+		want := &OpError{Kind: OpConflict, Code: reasonScaleChanged, Params: reason.Params{"kind": "Deployment", "name": "app", "expected": int32(1)}}
+		if !reflect.DeepEqual(err, want) {
+			t.Fatalf("error = %#v, want %#v", err, want)
 		}
 	})
 }

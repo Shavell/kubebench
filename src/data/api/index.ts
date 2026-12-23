@@ -17,18 +17,20 @@ import { createApiIdentity } from './identity'
 
 /**
  * Live providers backed by the Go backend (`/api`). Capabilities come from
- * /api/info for the active cluster; a missing capability makes its
- * provider reject with `capability_unavailable` — never mock data.
+ * /api/info for the active cluster (updateCapabilities takes newer ones);
+ * a missing capability makes its provider reject with
+ * `capability_unavailable` — never mock data.
  */
-export function createApiProviders(capabilities: LiveCapabilities): DataProviders {
+export function createApiProviders(initial: LiveCapabilities): DataProviders {
+  // One object the gated providers read at call time: an update reaches the
+  // providers components already took from the context.
+  const capabilities: LiveCapabilities = { ...initial }
   const providers: DataProviders = {
     updateCapabilities(next) {
-      if (next.crds !== capabilities.crds) providers.crd = createApiCrd(next.crds)
-      if (next.exec !== capabilities.exec) providers.cluster = createApiCluster(next)
-      capabilities = next
+      Object.assign(capabilities, next)
     },
     cluster: createApiCluster(capabilities),
-    crd: createApiCrd(capabilities.crds),
+    crd: createApiCrd(capabilities),
     metrics: createApiMetrics(),
     inventory: createApiInventory(),
     users: createApiUsers(),

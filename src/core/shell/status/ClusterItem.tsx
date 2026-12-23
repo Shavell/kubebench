@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { switchCluster } from '@/core/cluster/switchCluster'
 import { PLATFORM_NS } from '@/core/locales'
 import { reasonText } from '@/core/reasons'
 import { useLayoutStore } from '@/core/store/layoutStore'
@@ -65,13 +66,8 @@ export function ClusterItem() {
   const envLabel = (environment: ClusterEnvironment | undefined) =>
     environment ? t(`environment.${environment}`) : ''
 
-  const activate = ({ id, name }: ClusterEntry) => {
-    notify.info(t('statusBar.cluster.switching', { name }))
-    providers.inventory.activateCluster(id).then(
-      () => window.location.reload(),
-      (err: unknown) => notify.error(err),
-    )
-  }
+  const activate = ({ id, name }: ClusterEntry) =>
+    void switchCluster(providers.inventory, id, () => notify.info(t('statusBar.cluster.switching', { name })))
 
   const clusterEntries: StatusMenuEntry[] = clusters
     ? clusters.map((c) => ({

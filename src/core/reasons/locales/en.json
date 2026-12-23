@@ -524,6 +524,7 @@
   "workload": {
     "replicas_negative": "replicas must be at least 0",
     "restart_kind": "only a Deployment, StatefulSet or DaemonSet can be restarted, not \"{{kind}}\"",
+    "scale_changed": "{{kind}} {{name}} no longer has {{expected}} replicas: it changed since it was shown; check the current count and scale again",
     "scale_kind": "{{kind}} cannot be scaled: it has no scale subresource"
   }
 }

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { reasonMessageText } from '@/core/reasons'
 import { useProviderQuery } from '@/data/DataContext'
-import { useSettingsStore } from '@/core/store/settingsStore'
+import { useMetricsSource, useSettingsStore } from '@/core/store/settingsStore'
 import { useDataMode } from '@/data/mode'
 import type { ResourceAllocation } from '@/data/types'
 import { formatNumber, formatPercent } from '@/i18n/format'
@@ -21,12 +21,13 @@ import './metrics.css'
 export function ClusterOverviewPage() {
   const { t } = useTranslation(NS)
   const minutes = useSettingsStore((s) => s.metricsWindow)
+  const source = useMetricsSource()
   const overview = useProviderQuery((p) => p.metrics.clusterOverview(), [])
   const { data: allocation } = useProviderQuery((p) => p.metrics.clusterAllocation(), [])
-  const cpu = useProviderQuery((p) => p.metrics.clusterSeries('cpu', minutes), [minutes])
-  const memory = useProviderQuery((p) => p.metrics.clusterSeries('memory', minutes), [minutes])
-  const network = useProviderQuery((p) => p.metrics.clusterSeries('network', minutes), [minutes])
-  const fs = useProviderQuery((p) => p.metrics.clusterSeries('fs', minutes), [minutes])
+  const cpu = useProviderQuery((p) => p.metrics.clusterSeries('cpu', minutes), [minutes, source])
+  const memory = useProviderQuery((p) => p.metrics.clusterSeries('memory', minutes), [minutes, source])
+  const network = useProviderQuery((p) => p.metrics.clusterSeries('network', minutes), [minutes, source])
+  const fs = useProviderQuery((p) => p.metrics.clusterSeries('fs', minutes), [minutes, source])
   const platform = useDataMode().cluster?.platform
 
   const stats = overview.data

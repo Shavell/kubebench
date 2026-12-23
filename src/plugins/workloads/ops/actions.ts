@@ -1,6 +1,7 @@
 import type { WorkloadOpsProvider } from '@/data/providers'
 import type { Deployment, K8sNode, KubeObject, Pod, RestartableKind, ScalableKind } from '@/data/types'
 import { useLayoutStore } from '@/core/store/layoutStore'
+import { dataMode } from '@/data/mode'
 import { notify } from '@/shared/notify'
 import { tw } from '../i18n'
 import { openOpsDialog } from './opsDialogs'
@@ -43,6 +44,33 @@ export function restartWorkload(ops: WorkloadOpsProvider, kind: RestartableKind,
 
 export function scaleWorkload(kind: ScalableKind, obj: KubeObject) {
   openOpsDialog({ type: 'scale', kind, target: meta(obj), replicas: desiredReplicas(obj), managedBy: controllerOf(obj) })
+}
+
+/** Opens the Scale dialog for a Deployment of a list row. */
+export function scaleDeployment(d: Deployment) {
+  openOpsDialog({ type: 'scale', kind: 'Deployment', target: { namespace: d.namespace, name: d.name }, replicas: d.replicas })
+}
+
+/**
+ * A one-step change of a Deployment's replicas to `to` (row menu, detail
+ * toolbar). It carries the count shown, so a change made meanwhile (e.g.
+ * by an autoscaler) is refused rather than undone. Scaling to 0, and any
+ * change on a production cluster, opens the Scale dialog prefilled with
+ * `to` instead; then it returns null.
+ */
+export function quickScale(ops: WorkloadOpsProvider, d: Deployment, to: number): Promise<void> | null {
+  if (to === 0 || dataMode.cluster?.environment === 'production') {
+    openOpsDialog({
+      type: 'scale',
+      kind: 'Deployment',
+      target: { namespace: d.namespace, name: d.name },
+      replicas: d.replicas,
+      initial: to,
+      expectCurrent: true,
+    })
+    return null
+  }
+  return ops.scaleWorkload('Deployment', d.namespace, d.name, to, undefined, d.replicas)
 }
 
 /** Runs a CronJob now; the toast offers to open the new Job. */

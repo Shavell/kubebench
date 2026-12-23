@@ -47,3 +47,12 @@ export const useSettingsStore = create<SettingsState>()(
     { name: 'kubebench.settings' },
   ),
 )
+
+/**
+ * The metrics source chosen in Settings. Series queries list it among
+ * their dependencies: the provider reads it at request time, so a chart
+ * that is already open asks again when it changes.
+ */
+export function useMetricsSource(): SettingsState['metricsSource'] {
+  return useSettingsStore((s) => s.metricsSource)
+}

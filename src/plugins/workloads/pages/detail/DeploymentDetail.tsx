@@ -10,6 +10,7 @@ import { Icon } from '@/shared/Icon'
 import { Toolbar } from '@/shared/Toolbar'
 import { ResourceEditButtons } from '../../editing/ResourceEditButtons'
 import { useWorkloadsTranslation } from '../../i18n'
+import { quickScale } from '../../ops/actions'
 import { DeploymentOpsActions } from '../../ops/DeploymentOpsActions'
 import { RolloutHistory } from '../../ops/RolloutHistory'
 import { WorkloadOpsDialogs } from '../../ops/WorkloadOpsDialogs'
@@ -21,7 +22,8 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
   const { t } = useWorkloadsTranslation()
   // Scale and restart are mutations; without the permission the controls stay visible but disabled.
   const resource = { kind: 'Deployment', apiVersion: 'apps/v1', namespace: d.namespace, name: d.name }
-  const resize = useAccessPermission('write', actionChecks.scale(resource))
+  // The −/+ send the count shown, which the server reads first: get and patch on the scale subresource.
+  const resize = useAccessPermission('write', actionChecks.quickScale(resource))
   const write = useAccessPermission('write', actionChecks.restart(resource))
   const providers = useProviders()
   const [busy, setBusy] = useState(false)
@@ -42,17 +44,19 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
     setOpError(null)
     try {
       await op()
-      refreshData()
     } catch (err) {
       setOpError(errorMessage(err))
     } finally {
+      // Also after a failure: a scale refused because the count changed shows the new count.
+      refreshData()
       setBusy(false)
     }
   }
 
   const scale = (replicas: number) => {
-    if (replicas < 0) return
-    return runOp(() => providers.workloadOps.scaleWorkload('Deployment', d.namespace, d.name, replicas))
+    if (replicas < 0 || busy) return
+    const request = quickScale(providers.workloadOps, d, replicas)
+    return request ? runOp(() => request) : undefined
   }
 
   const restart = () => runOp(() => providers.cluster.restartDeployment(d.namespace, d.name))

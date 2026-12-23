@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useProviderQuery, type QueryState } from '@/data/DataContext'
-import { useSettingsStore } from '@/core/store/settingsStore'
+import { useMetricsSource, useSettingsStore } from '@/core/store/settingsStore'
 import type { TabDescriptor } from '@/core/plugin/types'
 import { chartColor } from '@/shared/charts/chartTheme'
 import { MetricChart } from '@/shared/charts/MetricChart'
@@ -16,10 +16,11 @@ export function NodeMetricsPage({ tab }: { tab: TabDescriptor }) {
   const { t } = useTranslation(NS)
   const node = tab.props?.node as string
   const minutes = useSettingsStore((s) => s.metricsWindow)
-  const cpu = useProviderQuery((p) => p.metrics.nodeSeries(node, 'cpu', minutes), [node, minutes])
-  const memory = useProviderQuery((p) => p.metrics.nodeSeries(node, 'memory', minutes), [node, minutes])
-  const network = useProviderQuery((p) => p.metrics.nodeSeries(node, 'network', minutes), [node, minutes])
-  const fs = useProviderQuery((p) => p.metrics.nodeSeries(node, 'fs', minutes), [node, minutes])
+  const source = useMetricsSource()
+  const cpu = useProviderQuery((p) => p.metrics.nodeSeries(node, 'cpu', minutes), [node, minutes, source])
+  const memory = useProviderQuery((p) => p.metrics.nodeSeries(node, 'memory', minutes), [node, minutes, source])
+  const network = useProviderQuery((p) => p.metrics.nodeSeries(node, 'network', minutes), [node, minutes, source])
+  const fs = useProviderQuery((p) => p.metrics.nodeSeries(node, 'fs', minutes), [node, minutes, source])
 
   if (!settled(cpu) || !settled(memory)) {
     return <div className="page-loading">{t('node.loading', { node })}</div>

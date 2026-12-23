@@ -25,6 +25,7 @@ const filtered = (options?: FilteredListOptions): QueryParams => ({
   labelSelector: options?.labelSelector,
 })
 
+/** The cluster provider; exec is gated by `capabilities.exec` at the time of each call (the object may change). */
 export function createApiCluster(capabilities: LiveCapabilities): ClusterProvider {
   return {
     listNodes: (options) => apiGetList('/nodes', filtered(options)),

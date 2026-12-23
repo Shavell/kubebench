@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
+import { switchCluster } from '@/core/cluster/switchCluster'
 import { allCommands } from '@/core/commands/coreCommands'
 import { PLATFORM_NS } from '@/core/locales'
 import { fuzzyMatch } from '@/core/palette/match'
@@ -65,13 +66,8 @@ function OpenPalette() {
       openShell: (target) => {
         if (!showInPanel('pod-exec', { ...target })) notify.info(tp('palette.kubectl.noPanel'))
       },
-      switchCluster: ({ id, name }) => {
-        notify.info(tp('statusBar.cluster.switching', { name }))
-        providers.inventory.activateCluster(id).then(
-          () => window.location.reload(),
-          (err: unknown) => notify.error(err),
-        )
-      },
+      switchCluster: ({ id, name }) =>
+        void switchCluster(providers.inventory, id, () => notify.info(tp('statusBar.cluster.switching', { name }))),
     },
   }
 

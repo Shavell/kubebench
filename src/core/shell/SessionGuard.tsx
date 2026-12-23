@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
 import { reasonText } from '@/core/reasons'
+import { applySession } from '@/core/session/refreshSession'
 import { clusterPin } from '@/data/clusterPin'
-import { dataMode, dataModeFromInfo, setDataMode } from '@/data/mode'
 import { refreshData, useProviders } from '@/data/DataContext'
 import { errorMessage, isApiError, onSessionLost, type ApiErrorCode } from '@/data/apiClient'
 import { Button } from '@/shared/Button'
@@ -71,8 +71,7 @@ function ClusterChanged({ name }: { name: string }) {
         clusterPin.changed(info.cluster.name)
         return
       }
-      if (dataMode.mode === 'live') updateCapabilities?.(info.capabilities)
-      setDataMode(dataModeFromInfo(dataMode.mode, info))
+      applySession(info, { updateCapabilities })
       clusterPin.restored()
       refreshData()
     } catch (err) {

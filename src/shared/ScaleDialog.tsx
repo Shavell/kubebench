@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PLATFORM_NS } from '@/core/locales'
+import { isApiError } from '@/data/apiClient'
 import { refreshData, useProviders } from '@/data/DataContext'
 import { CORE_NS } from '@/i18n'
 import { Button } from './Button'
@@ -14,6 +15,9 @@ import './ScaleDialog.css'
 /** Above this the API server's quota and the scheduler are the limits; it guards against typos. */
 const MAX_REPLICAS = 1000
 
+/** The reason of a scale refused because the count changed since it was shown. */
+const SCALE_CHANGED = 'workload.scale_changed'
+
 /** Whether n is a replica count the dialog sends. */
 function validReplicas(n: number | null): n is number {
   return n !== null && Number.isInteger(n) && n >= 0 && n <= MAX_REPLICAS
@@ -26,8 +30,12 @@ function validReplicas(n: number | null): n is number {
  * resource (`target.namespace` "" for a cluster-scoped one). `replicas`
  * is the current desired count (null when unknown); `managedBy` names the
  * owner (e.g. "Deployment/web") that would undo the change, so the dialog
- * can say so. On success it toasts, refreshes the
- * data and closes; failures show their localized reason in the dialog.
+ * can say so. `initial` prefills the field (default: the current count).
+ * With `expectCurrent` the change is refused if the object no longer has
+ * `replicas`; then the dialog says so in a toast, refreshes the data and
+ * closes rather than offering to retry a stale count. On success it
+ * toasts, refreshes the data and closes; other failures show their
+ * localized reason in the dialog.
  */
 export function ScaleDialog({
   kind,
@@ -35,6 +43,8 @@ export function ScaleDialog({
   target,
   replicas: current,
   managedBy,
+  initial,
+  expectCurrent = false,
   onClose,
 }: {
   kind: string
@@ -42,11 +52,13 @@ export function ScaleDialog({
   target: { namespace: string; name: string }
   replicas: number | null
   managedBy?: string
+  initial?: number
+  expectCurrent?: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation(PLATFORM_NS)
   const { workloadOps } = useProviders()
-  const [replicas, setReplicas] = useState<number | null>(current ?? 1)
+  const [replicas, setReplicas] = useState<number | null>(initial ?? current ?? 1)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
 
@@ -57,8 +69,15 @@ export function ScaleDialog({
     setBusy(true)
     setFailure(null)
     try {
-      await workloadOps.scaleWorkload(kind, target.namespace, target.name, replicas, apiVersion)
+      const expected = expectCurrent && current !== null ? current : undefined
+      await workloadOps.scaleWorkload(kind, target.namespace, target.name, replicas, apiVersion, expected)
     } catch (err) {
+      if (isApiError(err) && err.reason === SCALE_CHANGED) {
+        notify.error(err)
+        refreshData()
+        onClose()
+        return
+      }
       setFailure(err)
       setBusy(false)
       return

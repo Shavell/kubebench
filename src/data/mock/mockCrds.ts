@@ -86,16 +86,24 @@ export const customResources: CustomResource[] = [
 ]
 
 /** How scaleMockCustomResource ended; the mock provider turns failures into the backend's errors. */
-export type MockCrScaleResult = 'scaled' | 'not_served' | 'no_scale' | 'no_namespace' | 'not_found'
+export type MockCrScaleResult = 'scaled' | 'not_served' | 'no_scale' | 'no_namespace' | 'not_found' | 'changed'
 
 /**
  * The mock of POST /api/workloads/scale with apiVersion for custom
  * resources: the CRD serving `kind` at `apiVersion` must have a scale
  * subresource, and a namespaced kind a namespace (a cluster-scoped one
  * ignores it); the object's desired replicas (and its Desired/Current
- * printer columns, which the mock keeps in step at once) become `replicas`.
+ * printer columns, which the mock keeps in step at once) become `replicas`,
+ * unless `expected` is given and the object has another count.
  */
-export function scaleMockCustomResource(apiVersion: string, kind: string, namespace: string, name: string, replicas: number): MockCrScaleResult {
+export function scaleMockCustomResource(
+  apiVersion: string,
+  kind: string,
+  namespace: string,
+  name: string,
+  replicas: number,
+  expected?: number,
+): MockCrScaleResult {
   const crd = crds.find((c) => c.kind === kind && c.versions.some((v) => `${c.group}/${v}` === apiVersion))
   if (!crd) return 'not_served'
   if (!crd.scale) return 'no_scale'
@@ -104,6 +112,7 @@ export function scaleMockCustomResource(apiVersion: string, kind: string, namesp
     (r) => r.crdName === crd.name && r.name === name && (crd.scope === 'Cluster' || r.namespace === namespace),
   )
   if (!cr) return 'not_found'
+  if (expected !== undefined && cr.replicas !== expected) return 'changed'
   cr.replicas = replicas
   cr.extra = { ...cr.extra, Desired: String(replicas), Current: String(replicas) }
   return 'scaled'

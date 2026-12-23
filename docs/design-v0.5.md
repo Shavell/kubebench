@@ -1284,6 +1284,15 @@ All write unless noted; audited.
   (discovery; e.g. an Argo Rollout or another custom resource), also a
   cluster-scoped one, for which `ns` may be empty (and is ignored); a
   namespaced kind without `ns` is `400` (reason `resource.namespaced_kind`).
+  With `expectedReplicas=` the `scale` subresource is read first and the
+  change refused (`409 conflict`, reason `workload.scale_changed`) unless it
+  still has that many replicas, or when the object changes between the read
+  and the patch (the patch carries the resource version read). The UI's
+  one-step changes (row menu "Scale up", the Deployment detail's −/+) send
+  the count they show; scaling to 0, and any one-step change on a
+  production cluster, opens the Scale dialog prefilled instead. Their
+  access check is `get` and `patch` on `<resource>/scale`; the Deployment
+  row menu's Scale… (any count, no expected count) needs only `patch`.
 - Pods: `DELETE /api/pods?…&force=true` (grace 0); `POST /api/pods/bulk-delete`
   `{"items":[{"namespace","name"}],"force":bool}`; `POST /api/pods/debug?ns=&pod=&image=&target=` (exec)
   → ephemeral container name (attach via 7.1 with `container=`).
@@ -1334,7 +1343,8 @@ Details settled by the implementation:
 - Restart and scale check `kind` (`400` otherwise; for scale with
   `apiVersion`, a kind without a `scale` subresource, and `404 not_found`
   for one the cluster does not serve); scale goes through the `scale`
-  subresource, so RBAC needs `patch` on `<resource>/scale` only. `/api/deployments/scale|restart` keep working.
+  subresource, so RBAC needs `patch` on `<resource>/scale` only (with
+  `expectedReplicas` also `get`). `/api/deployments/scale|restart` keep working.
 - Scalable custom resources: `GET /api/crds` entries carry `scale`
   `{specReplicasPath, statusReplicasPath, labelSelectorPath?}` when the
   listed (first served) version has a `scale` subresource
@@ -2971,7 +2981,8 @@ cluster and identity (at most 2,048); a denied check disables the control
 with the cluster's `kubernetes.forbidden_*` text for the user; while an
 answer is pending, or when the review fails, the control stays enabled and
 the server decides. Wired: the Pod detail (shell, delete, debug, force
-delete), workload and object operations (patch), resource editing
+delete), workload and object operations (patch; one-step Deployment
+scales also get the scale subresource), resource editing
 (labels: patch; delete; Secret reveal: get), terminals (`create
 pods/exec` in the Pod's namespace, instead of the probe's exec capability),
 Helm release actions (update Secrets) and values (get Secrets). Only

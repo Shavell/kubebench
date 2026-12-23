@@ -11,7 +11,7 @@ import { storageData } from '@/plugins/storage/data'
 import type { PvcSummary } from '@/plugins/storage/data/types'
 import { PvcListPage } from '@/plugins/storage/pages/PvcListPage'
 import { DeploymentDetail } from '@/plugins/workloads/pages/detail/DeploymentDetail'
-import { genericMenu } from '@/plugins/workloads/rowActions'
+import { deploymentMenu, genericMenu } from '@/plugins/workloads/rowActions'
 import { ListOpsActions } from '@/plugins/workloads/ops/ListOpsActions'
 import { NodeOpsActions } from '@/plugins/workloads/ops/NodeOpsActions'
 import { ObjectOpsActions } from '@/plugins/workloads/ops/ObjectOpsActions'
@@ -25,7 +25,8 @@ function session(user: string, scaleWorkload = vi.fn()) {
     (q.resource === 'jobs' && q.group === 'batch' && q.verb === 'create' && q.namespace === 'shop' && !q.name) ||
     (q.resource === 'persistentvolumeclaims' && (q.verb !== 'patch' || q.name !== 'data' || q.namespace !== 'shop')) ||
     (q.resource === 'applications' && q.group === 'argoproj.io' && q.verb === 'delete') ||
-    (['statefulsets', 'deployments'].includes(q.resource) && q.group === 'apps' && q.subresource === 'scale' && q.verb === 'patch') ||
+    (['statefulsets', 'deployments'].includes(q.resource) && q.group === 'apps' && q.subresource === 'scale' &&
+      (q.verb === 'patch' || (q.verb === 'get' && user !== 'patch-only'))) ||
     (q.resource === 'nodes' && ['patch', 'get'].includes(q.verb)) ||
     (q.resource === 'pods' && q.subresource !== 'eviction' && q.namespace !== 'other')
   return fakeProviders({
@@ -108,8 +109,34 @@ it('uses the scale subresource for a Deployment without parent patch access', as
     </DataContext.Provider>)
   })
   await act(async () => { fireEvent.click(screen.getByTitle('Scale up')) })
-  expect(scale).toHaveBeenCalledWith('Deployment', 'shop', 'api', 2)
+  expect(scale).toHaveBeenCalledWith('Deployment', 'shop', 'api', 2, undefined, 1)
   expect(screen.getByText('Restart').closest('button')?.disabled).toBe(true)
+})
+
+it('a one-step scale also needs to read the scale subresource; Scale… only to patch it', async () => {
+  const scale = vi.fn().mockResolvedValue(undefined)
+  const deployment = { namespace: 'shop', name: 'api', labels: {}, replicas: 1 } as Deployment
+  const providers = session('patch-only', scale)
+  await act(async () => {
+    render(<DataContext.Provider value={providers}>
+      <DeploymentDetail deployment={deployment} onDeleted={vi.fn()} />
+      <button onContextMenu={(e) => deploymentMenu(e, deployment, providers)}>Row</button>
+      <ContextMenuHost />
+    </DataContext.Provider>)
+  })
+  // The detail toolbar's + (its title is the reason once refused).
+  const up = document.querySelector<HTMLButtonElement>('.detail__scale button:last-child')
+  await waitFor(() => expect(up?.disabled).toBe(true))
+  expect(up?.title).toContain('deployments/scale')
+  await act(async () => { fireEvent.contextMenu(screen.getByText('Row')) })
+  const menu = await screen.findByRole('menu')
+  const quick = within(menu).getByRole('menuitem', { name: 'Scale up (1 → 2)' })
+  await waitFor(() => expect((quick as HTMLButtonElement).disabled).toBe(true))
+  expect(quick.title).toContain('get')
+  expect(quick.title).toContain('deployments/scale')
+  const dialog = within(menu).getByRole('menuitem', { name: 'Scale…' }) as HTMLButtonElement
+  expect(dialog.disabled).toBe(false)
+  fireEvent.keyDown(window, { key: 'Escape' })
 })
 
 it('checks PVC expansion on the named claim', async () => {

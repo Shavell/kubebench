@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { actionChecks, useAccessPermission } from '@/core/clusterAccess'
 import { ResourceActionButtons } from '@/core/plugin/ResourceActionButtons'
 import { useLayoutStore } from '@/core/store/layoutStore'
-import { useSettingsStore } from '@/core/store/settingsStore'
+import { useMetricsSource, useSettingsStore } from '@/core/store/settingsStore'
 import { useProviderQuery } from '@/data/DataContext'
 import type { Pod } from '@/data/types'
 import { Badge } from '@/shared/Badge'
@@ -30,15 +30,16 @@ export function PodDetail({ pod, tabId }: { pod: Pod; tabId: string }) {
   const closeTab = useLayoutStore((s) => s.closeTab)
   const [deleting, setDeleting] = useState(false)
   const windowMinutes = useSettingsStore((s) => s.metricsWindow)
+  const source = useMetricsSource()
   const container = pod.containers[0]
 
   const cpu = useProviderQuery(
     (p) => p.metrics.podSeries(pod.namespace, pod.name, 'cpu', windowMinutes),
-    [pod.namespace, pod.name, windowMinutes],
+    [pod.namespace, pod.name, windowMinutes, source],
   )
   const memory = useProviderQuery(
     (p) => p.metrics.podSeries(pod.namespace, pod.name, 'memory', windowMinutes),
-    [pod.namespace, pod.name, windowMinutes],
+    [pod.namespace, pod.name, windowMinutes, source],
   )
 
   const openLogs = () =>

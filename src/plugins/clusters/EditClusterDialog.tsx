@@ -26,7 +26,8 @@ const ENVIRONMENTS: readonly ClusterEnvironment[] = ['', 'development', 'staging
  */
 export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry & { id: number }; onClose: () => void }) {
   const { t } = useTranslation(CLUSTERS_NS)
-  const { inventory, session } = useProviders()
+  const providers = useProviders()
+  const { inventory } = providers
   const [name, setName] = useState(cluster.name)
   const [environment, setEnvironment] = useState<ClusterEnvironment>(cluster.environment ?? '')
   const [readOnly, setReadOnly] = useState(Boolean(cluster.readOnly))
@@ -89,8 +90,9 @@ export function EditClusterDialog({ cluster, onClose }: { cluster: ClusterEntry 
       else setFailure(err)
       return
     }
+    // The capability gates first: the refreshed views may need a new credential's.
+    if (cluster.active) await refreshSession(providers).catch((err: unknown) => notify.error(err))
     refreshData()
-    if (cluster.active) await refreshSession(session).catch((err: unknown) => notify.error(err))
     notify.success(t('edit.done', { name: trimmed }))
     onClose()
   }

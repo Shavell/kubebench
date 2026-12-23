@@ -143,7 +143,10 @@
         "title_other": "Nicht gespeicherte Änderungen in {{count}} Tabs verwerfen?",
         "message_one": "{{titles}} enthält Änderungen, die nicht angewendet wurden. Beim Schließen werden sie verworfen.",
         "message_other": "Diese Tabs enthalten Änderungen, die nicht angewendet wurden: {{titles}}. Beim Schließen werden die Änderungen verworfen.",
-        "discard": "Verwerfen und schließen"
+        "discard": "Verwerfen und schließen",
+        "switchMessage_one": "{{titles}} hat Änderungen, die nicht angewendet wurden. Ein Wechsel des Clusters verwirft sie.",
+        "switchMessage_other": "Diese Tabs haben Änderungen, die nicht angewendet wurden: {{titles}}. Ein Wechsel des Clusters verwirft die Änderungen.",
+        "switchDiscard": "Verwerfen und wechseln"
       }
     },
     "editor": {
