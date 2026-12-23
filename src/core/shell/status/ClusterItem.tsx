@@ -65,9 +65,9 @@ export function ClusterItem() {
   const envLabel = (environment: ClusterEnvironment | undefined) =>
     environment ? t(`environment.${environment}`) : ''
 
-  const activate = (name: string) => {
+  const activate = ({ id, name }: ClusterEntry) => {
     notify.info(t('statusBar.cluster.switching', { name }))
-    providers.inventory.activateCluster(name).then(
+    providers.inventory.activateCluster(id).then(
       () => window.location.reload(),
       (err: unknown) => notify.error(err),
     )
@@ -86,7 +86,7 @@ export function ClusterItem() {
           : c.source === 'address'
             ? t('statusBar.cluster.bookmark')
             : [c.platform && platformLabel(t, c.platform), envLabel(c.environment)].filter(Boolean).join(' · '),
-        onSelect: () => !c.active && activate(c.name),
+        onSelect: () => !c.active && activate(c),
       }))
     : [{ id: 'loading', label: t('statusBar.cluster.loading'), disabled: true, onSelect: () => {} }]
 

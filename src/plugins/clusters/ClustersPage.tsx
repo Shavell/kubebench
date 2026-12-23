@@ -20,10 +20,7 @@ import { EditClusterDialog } from './EditClusterDialog'
 import { CLUSTERS_NS } from './namespace'
 import './clusters.css'
 
-type StoredCluster = ClusterEntry & { id: number }
-type DialogState = { kind: 'add' } | { kind: 'edit'; cluster: StoredCluster } | { kind: 'remove'; cluster: StoredCluster }
-
-const hasId = (c: ClusterEntry): c is StoredCluster => c.id !== undefined
+type DialogState = { kind: 'add' } | { kind: 'edit'; cluster: ClusterEntry } | { kind: 'remove'; cluster: ClusterEntry }
 
 function StatusCell({ cluster }: { cluster: ClusterEntry }) {
   const { t } = useTranslation(CLUSTERS_NS)
@@ -57,7 +54,7 @@ export function ClustersPage() {
   const activate = async (cluster: ClusterEntry) => {
     setActivating(cluster.name)
     try {
-      await inventory.activateCluster(cluster.name)
+      await inventory.activateCluster(cluster.id)
     } catch (err) {
       setActivating(null)
       notify.error(err)
@@ -67,8 +64,8 @@ export function ClustersPage() {
     window.location.reload()
   }
 
-  const remove = async (cluster: StoredCluster) => {
-    await inventory.removeCluster(cluster.name)
+  const remove = async (cluster: ClusterEntry) => {
+    await inventory.removeCluster(cluster.id)
     if (cluster.active) {
       // The server picks another cluster for this session; boot again to follow it.
       window.location.reload()
@@ -149,20 +146,16 @@ export function ClustersPage() {
             </Button>
           )}
           <Can perm="admin">
-            {hasId(c) && (
-              <>
-                <Button variant="secondary" icon="edit" onClick={() => setDialog({ kind: 'edit', cluster: c })}>
-                  {t('actions.edit')}
-                </Button>
-                <Button
-                  variant="danger"
-                  icon="trash"
-                  aria-label={t('actions.removeNamed', { name: c.name })}
-                  title={t('actions.removeNamed', { name: c.name })}
-                  onClick={() => setDialog({ kind: 'remove', cluster: c })}
-                />
-              </>
-            )}
+            <Button variant="secondary" icon="edit" onClick={() => setDialog({ kind: 'edit', cluster: c })}>
+              {t('actions.edit')}
+            </Button>
+            <Button
+              variant="danger"
+              icon="trash"
+              aria-label={t('actions.removeNamed', { name: c.name })}
+              title={t('actions.removeNamed', { name: c.name })}
+              onClick={() => setDialog({ kind: 'remove', cluster: c })}
+            />
           </Can>
         </span>
       ),

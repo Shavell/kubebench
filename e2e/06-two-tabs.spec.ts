@@ -16,7 +16,7 @@ test('two tabs: a scale made in a tab that shows cluster A must not change clust
   const { context, page: tab1 } = await session(browser, { username: 'admin', password: s.adminPassword })
   try {
     // Start on cluster A whatever an earlier session left active.
-    await context.request.post(`/api/clusters/activate?name=${encodeURIComponent(s.clusterName)}`)
+    await context.request.post(`/api/clusters/activate?id=${s.clusterId}`)
     await tab1.reload()
 
     // Tab 1 shows cluster A's Deployment.

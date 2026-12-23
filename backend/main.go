@@ -22,6 +22,7 @@ import (
 	"kubebench/internal/plugin"
 	_ "kubebench/internal/plugins/all" // links the built-in backend plugins
 	"kubebench/internal/store"
+	"kubebench/internal/tlsreload"
 	"kubebench/internal/web"
 )
 
@@ -113,14 +114,14 @@ func serve(cfg *config.Config) error {
 	log.Printf("[kubebench] %s (%s, %s)", version, commit, date)
 
 	// A certificate that cannot be loaded is a configuration error, found
-	// before anything is created or started.
-	var certificate *tls.Certificate
+	// before anything is created or started. Later handshakes check the
+	// files again, so a renewed certificate is served without a restart.
+	var certificate *tlsreload.Reloader
 	if cfg.TLS() {
-		cert, err := tls.LoadX509KeyPair(cfg.TLSCert, cfg.TLSKey)
-		if err != nil {
+		var err error
+		if certificate, err = tlsreload.New(cfg.TLSCert, cfg.TLSKey); err != nil {
 			return &configError{key: "KUBEBENCH_TLS_CERT/KUBEBENCH_TLS_KEY", msg: err.Error()}
 		}
-		certificate = &cert
 	}
 	if err := prepareDirs(cfg); err != nil {
 		return err
@@ -155,7 +156,7 @@ func serve(cfg *config.Config) error {
 	}
 	srv := newHTTPServer(cfg.ListenAddr, apiServer.Handler(spa))
 	if certificate != nil {
-		srv.TLSConfig.Certificates = []tls.Certificate{*certificate}
+		srv.TLSConfig.GetCertificate = certificate.GetCertificate
 	}
 
 	go runJobs(ctx, cfg, st)

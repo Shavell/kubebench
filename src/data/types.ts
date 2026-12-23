@@ -244,7 +244,7 @@ export interface MetricsSourceInfo {
 export type ClusterOrigin = 'pasted' | 'path' | 'environment' | 'incluster' | 'address' | 'unknown'
 
 export interface ClusterEntry {
-  id?: number
+  id: number
   name: string
   /** How the credentials are stored: kubeconfig, incluster or address (bookmark). */
   source?: string

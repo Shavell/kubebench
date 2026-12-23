@@ -88,7 +88,7 @@ cluster-to-cluster compare, port-forward, light/dark per-plugin theming.
 | `KUBEBENCH_ADMIN_PASSWORD` | — | Bootstrap admin password (first run only). Unset: v0.11 generates a random one into `$KUBEBENCH_DATA_DIR/initial-admin-password` (0600, never logged; `kubebench initial-admin-password` prints it). The admin must change it at first login, a generated and a configured one alike |
 | `KUBEBENCH_SECURE_COOKIES` | `auto` | `auto` (Secure when request is TLS or trusted `X-Forwarded-Proto: https`), `true`, `false` |
 | `KUBEBENCH_TRUST_PROXY` | `false` | Honour `X-Forwarded-Proto/For` (behind ingress/reverse proxy) |
-| `KUBEBENCH_TLS_CERT` / `KUBEBENCH_TLS_KEY` | — | Serve HTTPS natively (VM installs without a proxy) |
+| `KUBEBENCH_TLS_CERT` / `KUBEBENCH_TLS_KEY` | — | Serve HTTPS natively (VM installs without a proxy); renewed files are served without a restart (checked every 30 s, `internal/tlsreload`) |
 | `KUBEBENCH_SESSION_TTL` | `168h` | Session lifetime (Go duration) |
 | `KUBEBENCH_AUDIT_RETENTION_DAYS` | `90` | Audit rows older than this are pruned daily (0 = keep forever) |
 | `KUBEBENCH_ALLOW_PATH_KUBECONFIG` | `true` outside a cluster, `false` in-cluster | Allow adding clusters by server-side file path |
@@ -584,6 +584,11 @@ is gone or the page started without one. Neither action replays a mutation.
   `"cloudAuth"`, `"cloudCredentials"`).
 - `GET /api/clusters` entries also carry `"allowedNamespaces"` (§7.16, `[]` when unset).
 - `PATCH /api/clusters/{id}` (admin) `{"name"?, "readOnly"?, "environment"?, "credentials"?, "allowedNamespaces"?, "impersonation"?}` (§7.12, §7.16, §7.20); `POST` takes `impersonation` too, and `GET` returns it to admins.
+- `DELETE /api/clusters/{id}` (admin) and `POST /api/clusters/activate?id=`
+  select the cluster by its ID: a name can move to another cluster while a
+  list is open (rename), so an ID that is gone is `404`, never resolved by
+  name. The v0.4 forms by name (`DELETE /api/clusters?name=`,
+  `activate?name=`) are deprecated and removed in v0.14.
 - `POST /api/clusters` (admin) `{"name", "content"? | "path"? | "address"?, "context"?, "credentials"?, "allowedNamespaces"?}`
   → `{"ok": true, "id"}`. With `path` it is rejected with `403 forbidden`
   unless `features.pathKubeconfig`. Unless `KUBEBENCH_ALLOW_KUBECONFIG_EXEC`

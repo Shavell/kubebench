@@ -545,6 +545,30 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ```
 
+### Certificate rotation
+
+With native TLS the server looks at `KUBEBENCH_TLS_CERT` and
+`KUBEBENCH_TLS_KEY` again at most every 30 seconds, when a client connects,
+and serves a renewed pair without a restart. It notices a changed size or
+modification time, or a path that now resolves to another file (symbolic
+links are followed). The log shows each reload. A pair that cannot be loaded
+(a missing file, a certificate with the old key while the files are being
+replaced, or an already expired certificate replacing a valid one) leaves
+the current certificate in place, logged once until the files change again.
+From seven days before its end the log warns daily about the certificate's
+expiry.
+
+- **cert-manager**: point `tls.existingSecret` at the Certificate's Secret.
+  The chart mounts the whole Secret as a directory, so the kubelet updates
+  the files when cert-manager renews it (usually within a minute or two);
+  do not mount it with `subPath`, which is never updated.
+- **OpenShift service CA**: the `reencrypt` Route's service certificate
+  (`service.beta.openshift.io/serving-cert-secret-name`) is renewed by the
+  service CA operator the same way.
+- **systemd installs**: replace both files, for example from a certbot
+  deploy hook; write each new file next to the old one and `mv` it into
+  place, so no file is read half-written. No restart is needed.
+
 ## Upgrades
 
 KubeBench migrates its database forward when it starts; an older version

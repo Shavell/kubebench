@@ -361,7 +361,31 @@ func validateClusterName(name string) error {
 	return nil
 }
 
-func (s *Server) handleDeleteCluster(w http.ResponseWriter, r *http.Request, _ *call) {
+// handleDeleteCluster removes a cluster by its ID (§4.3). The ID names the
+// row the caller saw: a name could by now belong to another cluster.
+func (s *Server) handleDeleteCluster(w http.ResponseWriter, r *http.Request, c *call) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, badRequest(reasonClusterID, reason.Params{"id": r.PathValue("id")}))
+		return
+	}
+	cluster, err := s.store.GetCluster(id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterIDMissing, reason.Params{"id": id}))
+		return
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	c.setAudit("cluster/"+cluster.Name, "")
+	s.removeCluster(w, cluster)
+}
+
+// handleDeleteClusterByName is the deprecated v0.4 form DELETE
+// /api/clusters?name= (removed in v0.14).
+func (s *Server) handleDeleteClusterByName(w http.ResponseWriter, r *http.Request, _ *call) {
+	markDeprecated(w)
 	name := r.URL.Query().Get("name")
 	cluster, err := s.store.ClusterByName(name)
 	if errors.Is(err, store.ErrNotFound) {
@@ -372,6 +396,10 @@ func (s *Server) handleDeleteCluster(w http.ResponseWriter, r *http.Request, _ *
 		writeErr(w, err)
 		return
 	}
+	s.removeCluster(w, cluster)
+}
+
+func (s *Server) removeCluster(w http.ResponseWriter, cluster *store.Cluster) {
 	if err := s.store.DeleteCluster(cluster.ID); err != nil {
 		writeErr(w, err)
 		return
@@ -519,6 +547,8 @@ func (s *Server) handleActivateCluster(w http.ResponseWriter, r *http.Request, c
 			return
 		}
 	} else {
+		// The v0.4 form by name is deprecated (removed in v0.14).
+		markDeprecated(w)
 		cluster, err = s.store.ClusterByName(name)
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, fail(http.StatusNotFound, plugin.CodeNotFound, reasonClusterNotFound, reason.Params{"name": name}))

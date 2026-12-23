@@ -27,9 +27,9 @@ function fakeEnv(overrides: Partial<KubectlEnv> = {}) {
       { namespace: 'default', name: 'db-0' },
     ],
     clusters: [
-      { name: 'prod', active: true },
-      { name: 'stage', active: false },
-      { name: 'bookmark', active: false, disabledReason: 'Bookmark' },
+      { id: 1, name: 'prod', active: true },
+      { id: 2, name: 'stage', active: false },
+      { id: 3, name: 'bookmark', active: false, disabledReason: 'Bookmark' },
     ],
     loadError: null,
     currentNamespace: '',
@@ -39,7 +39,7 @@ function fakeEnv(overrides: Partial<KubectlEnv> = {}) {
       setNamespace: (ns) => calls.push(`ns ${ns || '*'}`),
       showLogs: (t) => calls.push(`logs ${target(t)}`),
       openShell: (t) => calls.push(`exec ${target(t)}`),
-      switchCluster: (name) => calls.push(`ctx ${name}`),
+      switchCluster: (cluster) => calls.push(`ctx ${cluster.id} ${cluster.name}`),
     },
     ...overrides,
   }
@@ -167,7 +167,7 @@ describe('ns and ctx', () => {
     assert.equal(clusters.find((r) => r.id === 'ctx:prod')?.run, undefined)
     assert.equal(clusters.find((r) => r.id === 'ctx:bookmark')?.disabledReason, 'Bookmark')
     clusters.find((r) => r.id === 'ctx:stage')!.run!()
-    assert.deepEqual(calls, ['ctx stage'])
+    assert.deepEqual(calls, ['ctx 2 stage'])
   })
 })
 

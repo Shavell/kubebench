@@ -30,11 +30,11 @@ export function createApiInventory(): InventoryProvider {
         impersonation,
       })
     },
-    removeCluster: async (name) => {
-      await apiDelete('/clusters', { name })
+    removeCluster: async (id) => {
+      await apiDelete(`/clusters/${id}`)
     },
-    activateCluster: async (target) => {
-      await apiPost('/clusters/activate', undefined, typeof target === 'number' ? { id: target } : { name: target })
+    activateCluster: async (id) => {
+      await apiPost('/clusters/activate', undefined, { id })
     },
     updateCluster: async (id, update) => {
       await apiPatch(`/clusters/${id}`, update)

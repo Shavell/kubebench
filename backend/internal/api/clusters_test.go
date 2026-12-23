@@ -86,9 +86,46 @@ func TestClusterAllowedNamespaces(t *testing.T) {
 
 func TestDeleteActiveCluster(t *testing.T) {
 	e := newTestEnv(t, nil)
-	expect(t, e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil), http.StatusOK, "")
+	target := fmt.Sprintf("/api/clusters/%d", e.cluster)
+	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusOK, "")
 	expect(t, e.do(http.MethodGet, "/api/pods", "alice", nil), http.StatusConflict, plugin.CodeNoCluster)
+	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
+	// The deprecated form by name answers the same.
 	expect(t, e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
+}
+
+// Deleting by ID removes the row the caller saw, even after two clusters
+// swapped names; an ID that is gone is 404 and never falls back to a name.
+func TestDeleteClusterByID(t *testing.T) {
+	e := newTestEnv(t, nil)
+	other, err := e.store.AddCluster(store.Cluster{Name: "other", Source: store.SourceKubeconfig, Kubeconfig: testKubeconfig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename := func(id int64, name string) {
+		expect(t, e.do(http.MethodPatch, fmt.Sprintf("/api/clusters/%d", id), "admin", map[string]any{"name": name}), http.StatusOK, "")
+	}
+	rename(e.cluster, "swap")
+	rename(other, "test")
+	rename(e.cluster, "other")
+
+	target := fmt.Sprintf("/api/clusters/%d", e.cluster)
+	expect(t, e.do(http.MethodDelete, target, "bob", nil), http.StatusForbidden, plugin.CodeAdminRequired)
+	rec := e.do(http.MethodDelete, target, "admin", nil)
+	expect(t, rec, http.StatusOK, "")
+	if rec.Header().Get("Deprecation") != "" {
+		t.Fatalf("the ID form must not be deprecated: %v", rec.Header())
+	}
+	if rows := e.audit(); rows[0].Action != "DELETE /api/clusters/{id}" || rows[0].Target != "cluster/other" {
+		t.Fatalf("audit row = %+v", rows[0])
+	}
+	list := decode[[]clusterView](t, e.do(http.MethodGet, "/api/clusters", "admin", nil))
+	if len(list) != 1 || list[0].ID != other || list[0].Name != "test" {
+		t.Fatalf("after delete = %+v", list)
+	}
+	expect(t, e.do(http.MethodDelete, target, "admin", nil), http.StatusNotFound, plugin.CodeNotFound)
+	expect(t, e.do(http.MethodDelete, "/api/clusters/abc", "admin", nil), http.StatusBadRequest, plugin.CodeBadRequest)
+	expect(t, e.do(http.MethodDelete, "/api/clusters/0", "admin", nil), http.StatusBadRequest, plugin.CodeBadRequest)
 }
 
 func TestActivateCluster(t *testing.T) {
@@ -326,5 +363,24 @@ func TestV04FormsAnnounceTheirDeprecation(t *testing.T) {
 	expect(t, rec, http.StatusOK, "")
 	if deprecated(rec) {
 		t.Fatalf("assignments must not be deprecated: %v", rec.Header())
+	}
+
+	// Activation by name instead of by ID.
+	rec = e.do(http.MethodPost, "/api/clusters/activate?name=test", "admin", nil)
+	expect(t, rec, http.StatusOK, "")
+	if !deprecated(rec) {
+		t.Fatalf("activate by name: headers %v", rec.Header())
+	}
+	rec = e.do(http.MethodPost, fmt.Sprintf("/api/clusters/activate?id=%d", e.cluster), "admin", nil)
+	expect(t, rec, http.StatusOK, "")
+	if deprecated(rec) {
+		t.Fatalf("activate by ID must not be deprecated: %v", rec.Header())
+	}
+
+	// DELETE /api/clusters?name= instead of DELETE /api/clusters/{id}.
+	rec = e.do(http.MethodDelete, "/api/clusters?name=test", "admin", nil)
+	expect(t, rec, http.StatusOK, "")
+	if !deprecated(rec) {
+		t.Fatalf("delete by name: headers %v", rec.Header())
 	}
 }
