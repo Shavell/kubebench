@@ -1812,9 +1812,15 @@ start lazily and stop when unused. Frontend: scoped invalidation
   `reason` says which). A refusal (`403`) is final until the informer is
   started anew; a credential the cluster does not accept (`401`, e.g.
   while a cloud token is renewed) or another listing failure is retried
-  after 30 s, doubling up to 5 min, and a running informer whose watch
-  gets a `401` is stopped, polled meanwhile and started again the same
-  way: it turns `live` once the new informer synced — the first
+  after 30 s, doubling up to 5 min. A running informer is interrupted
+  when its watch gets a `401`, or when its lists and watches keep failing
+  otherwise (3 failures in a row, or 30 s after the first without a list
+  or watch succeeding since; expired resource versions and closed watches
+  do not count): its topics are polled (`watch.unauthorized`,
+  `watch.interrupted`), and it is stopped and started again the same
+  way, turning `live` only once the new informer synced. An informer that
+  has not synced 15 s after it started is polled (`watch.not_synced`)
+  until it does — the first
   ones at once, then on every change; `event: change` `{topic, namespace}`
   collected for 500 ms (`namespace` `""` = cluster-scoped, or anywhere
   after more than 256 pending changes); `event: end` with the reason (a

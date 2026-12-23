@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,7 +16,10 @@ import (
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/metadata"
+	metafake "k8s.io/client-go/metadata/fake"
 	k8stesting "k8s.io/client-go/testing"
+	testingclock "k8s.io/utils/clock/testing"
 )
 
 var secretsGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
@@ -201,4 +206,155 @@ func TestRetryDelay(t *testing.T) {
 	if want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}; !slices.Equal(got, want) {
 		t.Fatalf("delays = %v, want %v", got, want)
 	}
+}
+
+// fullLists wraps a metadata client: fail decides, before a list of
+// every object (not the probe's one-object list) is sent, whether it
+// fails instead. The fake client's actions do not carry the limit.
+type fullLists struct {
+	*metafake.FakeMetadataClient
+	fail func() error
+}
+
+func (f fullLists) Resource(gvr schema.GroupVersionResource) metadata.Getter {
+	return fullListsGetter{f.FakeMetadataClient.Resource(gvr), f.fail}
+}
+
+type fullListsGetter struct {
+	metadata.Getter
+	fail func() error
+}
+
+func (g fullListsGetter) Namespace(ns string) metadata.ResourceInterface {
+	return fullListsResource{g.Getter.Namespace(ns), g.fail}
+}
+
+type fullListsResource struct {
+	metadata.ResourceInterface
+	fail func() error
+}
+
+func (r fullListsResource) List(ctx context.Context, opts metav1.ListOptions) (*metav1.PartialObjectMetadataList, error) {
+	if opts.Limit != 1 {
+		if err := r.fail(); err != nil {
+			return nil, err
+		}
+	}
+	return r.ResourceInterface.List(ctx, opts)
+}
+
+// flakyHub is a hub on the fake clock fc whose informers' lists and
+// watches of pods fail with a 503 while broken is set. The first watch is
+// first, which the test stops to end a running watch.
+func flakyHub(t *testing.T, broken *atomic.Bool, fc *testingclock.FakeClock) (*Hub, *watch.FakeWatcher) {
+	t.Helper()
+	unavailable := func() error {
+		if broken.Load() {
+			return apierrors.NewServiceUnavailable("the aggregated API is down")
+		}
+		return nil
+	}
+	m := newFakeMeta()
+	first := watch.NewFake()
+	var watches atomic.Int32
+	m.PrependWatchReactor("pods", func(k8stesting.Action) (bool, watch.Interface, error) {
+		if watches.Add(1) == 1 {
+			return true, first, nil
+		}
+		if err := unavailable(); err != nil {
+			return true, nil, err
+		}
+		return false, nil, nil
+	})
+	h := NewHub(fullLists{m, unavailable}, nil, testResolver,
+		Options{Cluster: "test", Clock: fc, Retry: time.Second, Logf: func(string, ...any) {}})
+	t.Cleanup(h.Close)
+	return h, first
+}
+
+// stepUntil advances fc in steps of failWindow until sub reports a status
+// of topic that ok accepts.
+func stepUntil(t *testing.T, fc *testingclock.FakeClock, sub *Subscription, topic string, ok func(TopicStatus) bool) TopicStatus {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, st := range sub.TakeStatuses() {
+			if st.Topic == topic && ok(st) {
+				return st
+			}
+		}
+		fc.Step(failWindow + time.Second)
+		select {
+		case <-sub.Notify():
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	t.Fatalf("%s never reached the expected status", topic)
+	return TopicStatus{}
+}
+
+func reasonIs(code string) func(TopicStatus) bool {
+	return func(st TopicStatus) bool { return st.Mode == ModePolling && st.ReasonCode == code }
+}
+
+func isLive(st TopicStatus) bool { return st.Mode == ModeLive }
+
+// An informer that never syncs because its lists keep failing is not
+// left "starting": its topics are polled, it is restarted, and it turns
+// live once a new informer synced.
+func TestInformerThatNeverSyncsIsRestarted(t *testing.T) {
+	var broken atomic.Bool
+	broken.Store(true)
+	fc := testingclock.NewFakeClock(time.Now())
+	h, _ := flakyHub(t, &broken, fc)
+	sub := subscribe(t, h, "pods")
+	st := stepUntil(t, fc, sub, "pods", reasonIs("watch.interrupted"))
+	if !strings.Contains(st.Reason, "aggregated API is down") {
+		t.Fatalf("status = %+v", st)
+	}
+	if _, ok := h.Count(context.Background(), "pods", ""); ok {
+		t.Fatal("counted from an informer that never synced")
+	}
+	broken.Store(false)
+	stepUntil(t, fc, sub, "pods", isLive)
+	if _, ok := h.Count(context.Background(), "pods", ""); !ok {
+		t.Fatal("no count from the restarted informer")
+	}
+}
+
+// A synced informer whose watch then keeps failing stops claiming to be
+// live, and is live again once restarted.
+func TestInformerFailingAfterSyncIsRestarted(t *testing.T) {
+	var broken atomic.Bool
+	fc := testingclock.NewFakeClock(time.Now())
+	h, first := flakyHub(t, &broken, fc)
+	sub := subscribe(t, h, "pods")
+	waitStatus(t, sub, "pods", ModeLive)
+	broken.Store(true)
+	first.Stop()
+	stepUntil(t, fc, sub, "pods", reasonIs("watch.interrupted"))
+	if informers, _ := h.Stats(); len(informers) != 1 || informers[0].Mode != ModePolling {
+		t.Fatalf("stats = %+v", informers)
+	}
+	broken.Store(false)
+	stepUntil(t, fc, sub, "pods", isLive)
+}
+
+// An informer whose first list takes longer than the probe timeout is
+// polled meanwhile, and live once it synced.
+func TestSlowSyncIsPolled(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	slow := func() error {
+		<-release
+		return nil
+	}
+	fc := testingclock.NewFakeClock(time.Now())
+	h := NewHub(fullLists{newFakeMeta(), slow}, nil, testResolver, Options{Clock: fc, Logf: func(string, ...any) {}})
+	t.Cleanup(h.Close)
+	sub := subscribe(t, h, "pods")
+	stepUntil(t, fc, sub, "pods", reasonIs("watch.not_synced"))
+	once.Do(func() { close(release) })
+	waitStatus(t, sub, "pods", ModeLive)
 }

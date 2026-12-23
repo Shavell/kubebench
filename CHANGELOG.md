@@ -93,6 +93,11 @@ those commits.
   renewed, no longer stops live updates of a resource type or the tracking of
   CustomResourceDefinitions until the cluster connection is rebuilt; they
   are polled meanwhile and retried with backoff.
+- Live updates: A resource type whose watch keeps failing (an aggregated API
+  or the network down) no longer shows as live with stale counts; it is
+  reported as polled with the reason and restarted, and shows as live again
+  once it has caught up. One that takes long to list the first time is
+  polled meanwhile instead of staying in "starting".
 - Clusters: A capability check that fails because the cluster does not answer
   (network, server error, timeout) no longer turns off the terminal, custom
   resources, Helm or OpenShift resources until the cluster connection is
