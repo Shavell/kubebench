@@ -158,6 +158,19 @@ service browser (a frontend plugin on new core proxy routes).
 - **Hardened releases**: security headers, publishing only from the release
   workflow, and a written support and compatibility policy.
 
+## v0.12 (released 2026-12-23)
+
+- **Safer upgrades**: the database is copied before a schema migration, the
+  deployment guide describes rolling back, and the installer refuses a
+  downgrade without `--force`.
+- **Resilient workbench**: a failing plugin shows its error in its own area
+  instead of blanking the workbench, and unsaved Helm values and note edits
+  are no longer lost.
+- **Helm durability**: bounded uploads and downloads, previews from the
+  deployed revision after a failed upgrade, and time for running operations
+  to finish on shutdown.
+- **Clusters by ID** and TLS certificates renewed without a restart.
+
 ## Next (candidates)
 
 Collected from the [v0.5 design contract](docs/design-v0.5.md) (its "out of
