@@ -143,7 +143,10 @@
         "title_other": "Discard unsaved changes in {{count}} tabs?",
         "message_one": "{{titles}} has changes that were not applied. Closing it discards them.",
         "message_other": "These tabs have changes that were not applied: {{titles}}. Closing them discards the changes.",
-        "discard": "Discard and close"
+        "discard": "Discard and close",
+        "switchMessage_one": "{{titles}} has changes that were not applied. Switching the cluster discards them.",
+        "switchMessage_other": "These tabs have changes that were not applied: {{titles}}. Switching the cluster discards the changes.",
+        "switchDiscard": "Discard and switch"
       }
     },
     "editor": {

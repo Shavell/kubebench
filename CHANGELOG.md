@@ -67,6 +67,13 @@ those commits.
   cluster, opens the Scale dialog first. `POST /api/workloads/scale` takes an
   optional `expectedReplicas` for this.
 
+### Fixed
+
+- Clusters: Switching the active cluster (status bar, command palette,
+  Clusters page, removing the active cluster) asks about unsaved editor
+  changes before the server switches; keeping them leaves the active
+  cluster unchanged, and a failed switch keeps them.
+
 ## [0.12.0] - 2026-12-23
 
 ### Security

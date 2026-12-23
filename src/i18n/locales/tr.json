@@ -143,7 +143,10 @@
         "title_other": "{{count}} sekmedeki kaydedilmemiş değişiklikler atılsın mı?",
         "message_one": "{{titles}} sekmesinde uygulanmamış değişiklikler var. Sekmeyi kapatırsanız bu değişiklikler kaybolur.",
         "message_other": "Şu sekmelerde uygulanmamış değişiklikler var: {{titles}}. Sekmeleri kapatırsanız bu değişiklikler kaybolur.",
-        "discard": "Değişiklikleri at ve kapat"
+        "discard": "Değişiklikleri at ve kapat",
+        "switchMessage_one": "{{titles}} uygulanmamış değişiklikler içeriyor. Kümeyi değiştirmek bunları atar.",
+        "switchMessage_other": "Bu sekmelerde uygulanmamış değişiklikler var: {{titles}}. Kümeyi değiştirmek değişiklikleri atar.",
+        "switchDiscard": "At ve değiştir"
       }
     },
     "editor": {
