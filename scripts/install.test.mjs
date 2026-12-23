@@ -198,6 +198,11 @@ test('--require-signature refuses to install without a way to verify', () => {
 test('--require-signature is an option', () => {
   const r = spawnSync('bash', [join(dirname(fileURLToPath(import.meta.url)), '..', 'install.sh'), '--help'], { encoding: 'utf8' })
   assert.match(r.stdout, /--require-signature/)
-  assert.match(r.stdout, /releases\/latest\/download\/install\.sh/)
-  assert.doesNotMatch(r.stdout, /raw\.githubusercontent\.com/)
+  // Every address the help names is a release download on github.com.
+  const urls = (r.stdout.match(/https:\/\/[^\s"')]+/g) ?? []).map((u) => new URL(u))
+  assert.ok(urls.some((u) => u.pathname.endsWith('/releases/latest/download/install.sh')), r.stdout)
+  for (const u of urls) {
+    assert.equal(u.hostname, 'github.com', u.href)
+    assert.match(u.pathname, /^\/Shavell\/kubebench\/releases\//, u.href)
+  }
 })
