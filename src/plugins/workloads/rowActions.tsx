@@ -13,7 +13,7 @@ import { notify } from '@/shared/notify'
 import { targetOf } from './editing/dialogStore'
 import { editingMenuItems, yamlMenuItem } from './editing/menuItems'
 import { tw } from './i18n'
-import { quickScale } from './ops/actions'
+import { quickScale, scaleDeployment } from './ops/actions'
 import { deploymentOpsItems, objectOpsItems, podOpsItems } from './ops/menuItems'
 
 const ICONS: Record<string, string> = {
@@ -124,13 +124,20 @@ export function deploymentMenu(e: React.MouseEvent, d: Deployment, providers: Da
         onClick: () => mutate(() => providers.cluster.restartDeployment(d.namespace, d.name)),
       },
       {
-        access: { permission: 'write', check: actionChecks.scale(ref) },
+        access: { permission: 'write', check: actionChecks.quickScale(ref) },
         label: tw('actions.scaleUpTo', { from: d.replicas, to: d.replicas + 1 }),
         icon: 'add',
         onClick: () => {
           const request = quickScale(providers.workloadOps, d, d.replicas + 1)
           if (request) void mutate(() => request)
         },
+      },
+      {
+        // Any count; needs only patch on the scale subresource.
+        access: { permission: 'write', check: actionChecks.scale(ref) },
+        label: tw('workloadOps.workload.scale'),
+        icon: 'arrow-both',
+        onClick: () => scaleDeployment(d),
       },
       ...deploymentOpsItems(d, providers),
       SEPARATOR,

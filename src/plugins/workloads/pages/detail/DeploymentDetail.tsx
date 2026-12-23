@@ -22,7 +22,8 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
   const { t } = useWorkloadsTranslation()
   // Scale and restart are mutations; without the permission the controls stay visible but disabled.
   const resource = { kind: 'Deployment', apiVersion: 'apps/v1', namespace: d.namespace, name: d.name }
-  const resize = useAccessPermission('write', actionChecks.scale(resource))
+  // The −/+ send the count shown, which the server reads first: get and patch on the scale subresource.
+  const resize = useAccessPermission('write', actionChecks.quickScale(resource))
   const write = useAccessPermission('write', actionChecks.restart(resource))
   const providers = useProviders()
   const [busy, setBusy] = useState(false)

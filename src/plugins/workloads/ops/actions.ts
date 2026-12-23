@@ -46,6 +46,11 @@ export function scaleWorkload(kind: ScalableKind, obj: KubeObject) {
   openOpsDialog({ type: 'scale', kind, target: meta(obj), replicas: desiredReplicas(obj), managedBy: controllerOf(obj) })
 }
 
+/** Opens the Scale dialog for a Deployment of a list row. */
+export function scaleDeployment(d: Deployment) {
+  openOpsDialog({ type: 'scale', kind: 'Deployment', target: { namespace: d.namespace, name: d.name }, replicas: d.replicas })
+}
+
 /**
  * A one-step change of a Deployment's replicas to `to` (row menu, detail
  * toolbar). It carries the count shown, so a change made meanwhile (e.g.

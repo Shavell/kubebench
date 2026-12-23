@@ -26,6 +26,16 @@ those commits.
 - Workloads: The detail pages of Pods, Deployments, Services and Nodes, and
   the container pickers, read only their object instead of every object of
   the namespace (or every node).
+- Workloads: The one-step scale actions (the Deployment row menu's "Scale
+  up" and the detail page's −/+) are refused when the replica count changed
+  since it was shown, e.g. by an autoscaler, instead of overwriting it; the
+  list refreshes. Scaling to 0, and any one-step change on a production
+  cluster, opens the Scale dialog first. `POST /api/workloads/scale` takes an
+  optional `expectedReplicas` for this.
+- Workloads: On clusters that impersonate users, the one-step scale actions
+  need `get` as well as `patch` on the scale subresource and are disabled
+  with the reason otherwise. The Deployment row menu gains "Scale…", which
+  needs only `patch`.
 
 ### Fixed
 
@@ -58,17 +68,6 @@ those commits.
 - Logs: The log view keeps at most about 32 MB of text besides its 10,000
   lines, so long lines no longer make an open log tab grow without bound;
   Clear also drops lines that had not been shown yet.
-### Changed
-
-- Workloads: The one-step scale actions (the Deployment row menu's "Scale
-  up" and the detail page's −/+) are refused when the replica count changed
-  since it was shown, e.g. by an autoscaler, instead of overwriting it; the
-  list refreshes. Scaling to 0, and any one-step change on a production
-  cluster, opens the Scale dialog first. `POST /api/workloads/scale` takes an
-  optional `expectedReplicas` for this.
-
-### Fixed
-
 - Clusters: Switching the active cluster (status bar, command palette,
   Clusters page, removing the active cluster) asks about unsaved editor
   changes before the server switches; keeping them leaves the active
