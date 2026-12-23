@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { kubeconfig } from './lib/env.ts'
 import { loadState } from './lib/fixtures.ts'
 import { Kubectl } from './lib/kubectl.ts'
-import { session, shot } from './lib/ui.ts'
+import { pickAccount, session, shot } from './lib/ui.ts'
 
 test('sign-in: a real user reaches the workbench as their own Kubernetes identity', async ({ browser }) => {
   const s = loadState()
@@ -34,9 +34,10 @@ test('sign-in: a real user reaches the workbench as their own Kubernetes identit
 test('sign-in: a wrong password does not reach the workbench', async ({ page }) => {
   const s = loadState()
   await page.goto('/')
+  await pickAccount(page)
   await page.getByLabel('Username').fill(s.alice.username)
   await page.getByLabel('Password').fill('not-the-password')
-  await page.getByRole('button', { name: 'Sign In' }).click()
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click()
   await expect(page.getByText('Invalid username or password')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Toggle Panel' })).toHaveCount(0)
 })

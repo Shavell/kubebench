@@ -162,6 +162,17 @@ Only this workflow writes to `ghcr.io/shavell/kubebench` and
 
 - **Container image**: build an image for any ref, tag and platforms.
 - **Helm chart**: lint and package the chart (kept as a workflow artifact).
+- **End-to-end**: the real-cluster suite on two k3d clusters with the
+  image built from the ref (`scripts/e2e-k3d.sh`); also on pushes to
+  `main`, nightly, and callable from other workflows.
+- **Upgrade**: installs the previous release (the published chart with a
+  PersistentVolumeClaim on a k3d cluster, and the release binary with a
+  data directory), seeds data through the API, upgrades both to the
+  candidate built from the ref and checks the data, the schema version and
+  the pre-migration backup (`scripts/test-upgrade.sh`); also nightly and
+  callable from other workflows. Locally, against a disposable cluster:
+  `scripts/test-upgrade.sh --kubeconfig <file> --image <local image:tag>
+  --binary bin/kubebench [--from v0.13.0]`.
 
 ### 3. Or release from a workstation
 

@@ -8,8 +8,13 @@
 #   KUBEBENCH_URL=http://127.0.0.1:9876 \
 #   KUBEBENCH_ADMIN_PASSWORD=<bootstrap admin password> scripts/e2e.sh
 #
-# KUBECONFIG2 (a second disposable cluster) enables the two-tab scenario;
+# KUBECONFIG2 (a second disposable cluster, another API server) is required
+# for the two-tab scenario. E2E_SINGLE_CLUSTER=1 runs without it: the scenario
+# then skips with a warning, and the run does not count as a full pass.
 # E2E_ALLOW_ANY_CLUSTER=1 skips the check that the context is k3d/kind/minikube.
+# E2E_IDP=1 (with E2E_IDP_PASSWORD) runs the identity-provider scenarios,
+# which need the fixtures scripts/e2e-k3d.sh deploys; without it they skip.
+# scripts/e2e-k3d.sh creates the clusters, starts KubeBench and calls this.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -21,12 +26,18 @@ die() { echo "e2e: $*" >&2; exit 2; }
 [[ "$KUBECONFIG" != *:* && -r "$KUBECONFIG" ]] || die "KUBECONFIG must name one readable file"
 [[ -n "${KUBEBENCH_URL:-}" ]] || die "KUBEBENCH_URL is required (a running KubeBench)"
 [[ -n "${KUBEBENCH_ADMIN_PASSWORD:-}" ]] || die "KUBEBENCH_ADMIN_PASSWORD is required (the bootstrap admin password)"
+[[ "${E2E_IDP:-}" != 1 || -n "${E2E_IDP_PASSWORD:-}" ]] \
+  || die "E2E_IDP=1 needs E2E_IDP_PASSWORD, the password of the identity-provider users (scripts/e2e-k3d.sh sets both)"
+if [[ -n "${KUBECONFIG2:-}" ]]; then
+  [[ "$KUBECONFIG2" != *:* && -r "$KUBECONFIG2" ]] || die "KUBECONFIG2 must name one readable file"
+elif [[ "${E2E_SINGLE_CLUSTER:-}" == 1 ]]; then
+  echo "e2e: WARNING: E2E_SINGLE_CLUSTER=1, the two-tab scenario will be skipped; this is not a full run" >&2
+else
+  die "KUBECONFIG2 is required (a second disposable cluster for the two-tab scenario); set E2E_SINGLE_CLUSTER=1 to run without it"
+fi
 command -v kubectl >/dev/null || die "kubectl not found"
 command -v node >/dev/null || die "node not found"
 [[ -d node_modules/@playwright/test ]] || die "run npm ci first"
-if [[ -n "${KUBECONFIG2:-}" ]]; then
-  [[ "$KUBECONFIG2" != *:* && -r "$KUBECONFIG2" ]] || die "KUBECONFIG2 must name one readable file"
-fi
 
 kc() { kubectl --kubeconfig "$KUBECONFIG" --request-timeout=60s "$@"; }
 for cfg in "$KUBECONFIG" ${KUBECONFIG2:+"$KUBECONFIG2"}; do
@@ -34,6 +45,12 @@ for cfg in "$KUBECONFIG" ${KUBECONFIG2:+"$KUBECONFIG2"}; do
   if [[ "${E2E_ALLOW_ANY_CLUSTER:-}" != 1 && ! "$ctx" =~ ^(k3d|kind|minikube)- ]]; then
     die "context '$ctx' is not a disposable k3d/kind/minikube cluster (E2E_ALLOW_ANY_CLUSTER=1 overrides)"
   fi
+done
+if [[ -n "${KUBECONFIG2:-}" ]]; then
+  server() { kubectl --kubeconfig "$1" config view --minify -o 'jsonpath={.clusters[0].cluster.server}'; }
+  [[ "$(server "$KUBECONFIG")" != "$(server "$KUBECONFIG2")" ]] || die "KUBECONFIG2 names the same API server as KUBECONFIG"
+fi
+for cfg in "$KUBECONFIG" ${KUBECONFIG2:+"$KUBECONFIG2"}; do
   kubectl --kubeconfig "$cfg" --request-timeout=60s get --raw /version >/dev/null || die "cluster of $cfg is not reachable"
 done
 curl -fsS -o /dev/null "${KUBEBENCH_URL%/}/api/version" || die "KubeBench is not answering at $KUBEBENCH_URL"

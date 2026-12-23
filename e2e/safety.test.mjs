@@ -16,17 +16,63 @@ function sandbox(t) {
 
 const specs = readdirSync(root).filter(f => f.endsWith('.spec.ts')).sort().flatMap(f =>
   [...readFileSync(join(root, f), 'utf8').matchAll(/^test\('([^']+)'/gm)].map(([, title]) =>
-    ({ title, tests: [{ status: title.startsWith('two tabs') ? 'skipped' : 'expected', results: [] }] })))
+    ({ title, tests: [{ status: /^(two tabs|identity providers):/.test(title) ? 'skipped' : 'expected', results: [] }] })))
 
-function summary(dir, scenarios, message = '') {
+function summary(dir, scenarios, message = '', env = {}) {
   writeFileSync(join(dir, 'results.json'), JSON.stringify({ suites: [{ specs: scenarios }], errors: [{ message }] }))
-  return spawnSync(process.execPath, ['summary.mjs'], { cwd: dir, encoding: 'utf8', env: { KUBEBENCH_ADMIN_PASSWORD: 'original"value' } })
+  return spawnSync(process.execPath, ['summary.mjs'], { cwd: dir, encoding: 'utf8', env: { KUBEBENCH_ADMIN_PASSWORD: 'original"value', ...env } })
 }
+
+/** The scenarios with the two-tab one passed instead of skipped. */
+const passed = specs.map(s => ({ ...s, tests: [{ status: 'expected', results: [] }] }))
 
 test('summary rejects a duplicate replacing a required scenario', t => {
   const dir = sandbox(t)
-  assert.equal(summary(dir, specs).status, 0)
-  assert.equal(summary(dir, [specs[1], ...specs.slice(1)]).status, 1)
+  assert.equal(summary(dir, passed).status, 0)
+  assert.equal(summary(dir, [passed[1], ...passed.slice(1)]).status, 1)
+})
+
+test('summary fails a skipped two-tab scenario unless the run is declared single-cluster', t => {
+  const dir = sandbox(t)
+  const refused = summary(dir, specs)
+  assert.equal(refused.status, 1)
+  assert.match(refused.stdout, /FAIL skipped .*two tabs/)
+  const single = summary(dir, specs, '', { E2E_SINGLE_CLUSTER: '1' })
+  assert.equal(single.status, 0)
+  assert.match(single.stdout, /^ok +skipped .*two tabs/m)
+  assert.match(single.stdout + single.stderr, /WARNING.*E2E_SINGLE_CLUSTER=1.*two-tab scenario did not run/)
+})
+
+test('summary accepts skipped identity-provider scenarios only in a run without E2E_IDP=1', t => {
+  const dir = sandbox(t)
+  const idp = passed.map(s => s.title.startsWith('identity providers:') ? { ...s, tests: [{ status: 'skipped', results: [] }] } : s)
+  assert.ok(idp.filter(s => s.tests[0].status === 'skipped').length >= 2)
+  assert.equal(summary(dir, idp).status, 0)
+  const refused = summary(dir, idp, '', { E2E_IDP: '1', E2E_IDP_PASSWORD: 'provider-secret' })
+  assert.equal(refused.status, 1)
+  assert.match(refused.stdout, /^FAIL skipped .*identity providers/m)
+})
+
+test('summary scrubs the identity-provider password', t => {
+  const dir = sandbox(t)
+  const result = summary(dir, [], 'login with provider-secret failed', { E2E_IDP: '1', E2E_IDP_PASSWORD: 'provider-secret' })
+  assert.equal(result.status, 1)
+  assert.doesNotMatch(readFileSync(join(dir, 'results.json'), 'utf8'), /provider-secret/)
+})
+
+test('e2e.sh refuses a run without a second cluster before contacting anything', t => {
+  const dir = sandbox(t)
+  const env = {
+    PATH: process.env.PATH, KUBECONFIG: kubeconfigFile(dir, 'first', 'k3d-test'),
+    KUBEBENCH_URL: 'http://127.0.0.1:1', KUBEBENCH_ADMIN_PASSWORD: 'unused',
+  }
+  const run = extra => spawnSync('bash', [join(root, '../scripts/e2e.sh')], { encoding: 'utf8', env: { ...env, ...extra } })
+  const refused = run({})
+  assert.equal(refused.status, 2)
+  assert.match(refused.stderr, /KUBECONFIG2 is required.*E2E_SINGLE_CLUSTER=1/)
+  const same = run({ KUBECONFIG2: kubeconfigFile(dir, 'second', 'k3d-other') })
+  assert.equal(same.status, 2)
+  assert.match(same.stderr, /KUBECONFIG2 names the same API server as KUBECONFIG/)
 })
 
 test('summary scrubs bootstrap and run passwords even on failure', t => {
@@ -227,6 +273,7 @@ test('password entry failures hide the value', async () => {
   }
   const page = {
     goto: async () => {},
+    request: { get: async () => ({ json: async () => ({ local: true, providers: [] }) }) },
     getByLabel: label => label === 'Password' ? new Locator() : { fill: async () => {} },
   }
   await assert.rejects(signIn(page, { username: 'user', password: 'sensitive' }), { message: 'password entry failed' })

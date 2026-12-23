@@ -1,23 +1,43 @@
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { baseURL } from './env.ts'
 import type { Person, State } from './fixtures.ts'
 
-/** Signs in through the login form and waits for the workbench (status bar shows the session). */
-export async function signIn(page: Page, who: { username: string; password: string }): Promise<void> {
-  await page.goto('/')
-  await page.getByLabel('Username').fill(who.username)
-  const field = page.getByLabel('Password')
+/**
+ * Picks the account type on the sign-in form. With a directory configured the
+ * form offers several and starts with the directory; without one there is no choice.
+ */
+export async function pickAccount(page: Page, account = 'KubeBench account'): Promise<void> {
+  const methods = (await (await page.request.get('/api/auth/methods')).json()) as { providers?: { type: string }[] }
+  if (!methods.providers?.some((p) => p.type === 'password')) return
+  const choice = page.getByRole('radio', { name: account, exact: true })
+  await choice.click()
+  await expect(choice).toHaveAttribute('aria-checked', 'true')
+}
+
+/** Types a password without it appearing in a logged fill action or an error message. */
+export async function fillSecret(field: Locator, value: string): Promise<void> {
   await expect.poll(() => field.isEditable()).toBe(true)
   try {
     // Use the native setter so the form receives the change without logging a fill action.
-    await field.evaluate((input: HTMLInputElement, value) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    await field.evaluate((input: HTMLInputElement, v) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, v)
       input.dispatchEvent(new Event('input', { bubbles: true }))
-    }, who.password)
+    }, value)
   } catch {
     throw new Error('password entry failed')
   }
-  await page.getByRole('button', { name: 'Sign In' }).click()
+}
+
+/**
+ * Signs in through the login form and waits for the workbench (status bar shows the session).
+ * `account` names the account type when the form offers several (default: a local account).
+ */
+export async function signIn(page: Page, who: { username: string; password: string }, account?: string): Promise<void> {
+  await page.goto('/')
+  await pickAccount(page, account)
+  await page.getByLabel('Username').fill(who.username)
+  await fillSecret(page.getByLabel('Password'), who.password)
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Toggle Panel' })).toBeVisible()
 }
 
