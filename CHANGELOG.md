@@ -52,6 +52,23 @@ those commits.
   draft, and the chart only once its image is tagged. `latest` and `X.Y` move
   only to the highest release, so a later patch of an older line no longer
   takes `latest` back.
+- Docs: A draft of `docs/compatibility.md`, which lists what stays compatible
+  from 1.0 on (the core HTTP API, error and reason codes, the plugin SDK,
+  settings, chart values, the command line, audit actions, the data
+  directory) and what is experimental (backend plugin routes, the read
+  passthrough, `GET /api/watch/status`).
+
+### Security
+
+- Authentication: Group mappings are bound to their cluster by ID instead of
+  by name: a mapping keeps a renamed cluster, goes with a deleted one and
+  never applies to another cluster that later takes the name. The upgrade
+  binds existing mappings to the cluster of their name; mappings that name no
+  cluster become pending and grant nothing until an admin binds them
+  ("Bind" in Settings > Authentication).
+
+### Changed
+
 - API: Group mappings carry `clusterId` and `pending` and accept an optional
   `clusterId`; a cluster name in a request binds the cluster of that name at
   that moment. A mapping to a name without a cluster no longer starts

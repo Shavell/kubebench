@@ -266,3 +266,6 @@ in [`src/core/plugin/sdk/kubebench.d.ts`](../src/core/plugin/sdk/kubebench.d.ts)
 
 External plugins have no server part of their own; they read through
 `k8sGet`, the core API and the routes of built-in backend plugins.
+[compatibility.md](compatibility.md#external-ui-plugin-sdk) says which of
+these stay compatible from 1.0 on: the SDK and the core API do, the
+backend plugin routes and the passthrough's refusals are experimental.

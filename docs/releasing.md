@@ -27,21 +27,10 @@ tag. `make version` prints it. GoReleaser snapshots use
 ## Compatibility and deprecation
 
 From 1.0, a minor or patch release does not break what Semantic Versioning
-covers; only a major release may. Covered:
-
-- the HTTP API: routes, methods, request and response fields, status
-  codes, the `code` of errors and the reason codes (`docs/api.md`);
-- the plugin SDK: `window.KubeBench`, its `apiVersion` and the React major
-  version it shares with plugins (`docs/plugins.md`);
-- the `KUBEBENCH_*` settings and their defaults (`docs/configuration.md`);
-- the chart values and `values.schema.json`;
-- the command line (`kubebench` flags and commands, `install.sh` options);
-- the audit log's action names.
-
-Not covered: Go packages under `backend/internal`, the frontend's own
-modules, the UI's layout and wording, log messages, and anything marked
-experimental in the docs. Adding fields, routes, settings or values is not
-a breaking change; clients ignore fields they do not know.
+covers; only a major release may. [compatibility.md](compatibility.md)
+lists what is covered (stable), what is experimental and what is not
+covered: the HTTP API, the plugin SDK, the settings, the chart values, the
+command line, the audit log and the data directory.
 
 Rules:
 
