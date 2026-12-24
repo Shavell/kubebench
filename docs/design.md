@@ -67,7 +67,15 @@ How to build, test and submit a change is in
   used by Docker `HEALTHCHECK` (distroless has no shell/curl) and by
   `install.sh` to wait for the service.
 - `GET /api/version` (public) → `{"version","commit","date"}`.
-- `GET /healthz` (public) → `{"status":"ok"}`.
+- `GET /healthz` (public) → `{"status":"ok"}`: liveness, the process
+  answers.
+- `GET /readyz` (public) → `{"status":"ok"}`, or `503
+  {"status":"unavailable"}` while the server shuts down or its database
+  does not answer a read within 2 s: readiness. It does not check that the
+  database can be written. Only the Kubernetes readiness probe uses it; the
+  startup and liveness probes, Docker `HEALTHCHECK`, `kubebench
+  healthcheck` and `install.sh` stay on `/healthz`, so a database problem
+  takes the server out of rotation instead of restarting it.
 - Frontend: `__APP_VERSION__` is defined by Vite from `package.json`
   (`define` in vite.config.ts); live mode prefers `/api/info.version`.
 - One version identifies every artifact of a release (package.json,

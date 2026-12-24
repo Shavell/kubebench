@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"path/filepath"
 	"strings"
@@ -161,7 +162,7 @@ func TestUpgradeFromV1KeepsData(t *testing.T) {
 		t.Fatalf("cluster = %+v (err %v)", cluster, err)
 	}
 
-	if u, err := s.UserBySession("alice-token"); err != nil || u.Username != "alice" {
+	if u, err := s.UserBySession(context.Background(), "alice-token"); err != nil || u.Username != "alice" {
 		t.Fatalf("existing session lost: %v", err)
 	}
 	for _, token := range []string{"orphan", "garbled"} {

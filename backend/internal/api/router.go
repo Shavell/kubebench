@@ -231,7 +231,7 @@ func (s *Server) authenticate(r *http.Request, c *call) error {
 	if err != nil || cookie.Value == "" {
 		return fail(http.StatusUnauthorized, plugin.CodeUnauthenticated, reasonSignIn, nil)
 	}
-	user, err := s.store.UserBySession(cookie.Value)
+	user, err := s.store.UserBySession(r.Context(), cookie.Value)
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(http.StatusUnauthorized, plugin.CodeSessionExpired, reasonSessionExpired, nil)
 	}

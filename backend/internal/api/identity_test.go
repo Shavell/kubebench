@@ -466,7 +466,7 @@ func TestPasswordProviderSignIn(t *testing.T) {
 	}
 	token, _ := e.store.CreateSession(bob.ID, e.cfg.SessionTTL)
 	expect(t, e.serve(directoryLogin("bob", "secret-pw")), http.StatusForbidden, plugin.CodeForbidden)
-	if _, err := e.store.UserBySession(token); err == nil {
+	if _, err := e.store.UserBySession(context.Background(), token); err == nil {
 		t.Fatal("the disabled account's session survived")
 	}
 

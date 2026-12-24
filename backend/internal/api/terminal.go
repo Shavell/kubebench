@@ -108,9 +108,10 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request, c *call)
 	// with the request's context: net/http cancels that as soon as a read
 	// of the hijacked connection fails, before the shell could be hung up.
 	session := newTerminalSession(conn, s.streams)
+	ctx := context.WithoutCancel(r.Context())
 	// A logout, a revoked assignment or a read-only cluster ends it too,
 	// and so does the server's shutdown.
-	session.check = func() error { return s.stillAllowed(c, accessExec) }
+	session.check = func() error { return s.stillAllowed(ctx, c, accessExec) }
 	session.stopping = s.life.stopping.Done()
-	session.run(context.WithoutCancel(r.Context()), executor)
+	session.run(ctx, executor)
 }

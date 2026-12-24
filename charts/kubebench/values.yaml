@@ -370,7 +370,9 @@ resources:
   limits:
     memory: 512Mi
 
-# Probes hit GET /healthz on the http port; these are the timing knobs.
+# Probes hit the http port: the startup and liveness probes GET /healthz
+# (the process answers), the readiness probe GET /readyz (its database
+# answers too). These are the timing knobs.
 startupProbe:
   enabled: true
   periodSeconds: 2

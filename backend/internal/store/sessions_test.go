@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -52,7 +53,7 @@ func TestUpgradeToV6HashesExistingSessions(t *testing.T) {
 		t.Fatalf("user_version = %d", v)
 	}
 	for token, want := range map[string]string{"admin-token": "admin", "alice-token": "alice"} {
-		u, err := s.UserBySession(token)
+		u, err := s.UserBySession(context.Background(), token)
 		if err != nil || u.Username != want {
 			t.Fatalf("session %q after the upgrade: user %+v, err %v", token, u, err)
 		}
@@ -81,16 +82,16 @@ func TestSessionsStoreOnlyDigests(t *testing.T) {
 		t.Fatalf("stored %q for token %q, want its SHA-256 digest", stored, token)
 	}
 	// The digest itself is no credential.
-	if _, err := s.UserBySession(stored); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), stored); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("signing in with the stored digest: %v", err)
 	}
-	if got, err := s.UserBySession(token); err != nil || got.ID != uid {
+	if got, err := s.UserBySession(context.Background(), token); err != nil || got.ID != uid {
 		t.Fatalf("UserBySession = %+v, %v", got, err)
 	}
 	if err := s.DeleteSession(token); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UserBySession(token); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), token); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session survived DeleteSession: %v", err)
 	}
 }

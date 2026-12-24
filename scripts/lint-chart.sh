@@ -50,6 +50,17 @@ if helm template kubebench "$chart" --set networkPolicy.enabled=true >/dev/null 
   die "networkPolicy.enabled without apiServer.cidrs rendered offline; it must fail"
 fi
 
+# `--set key={}` yields [""], not an empty list: the schema must refuse an
+# empty CIDR, which would otherwise render an ipBlock the API server rejects.
+for empty in networkPolicy.apiServer.cidrs networkPolicy.extraEgressCIDRs; do
+  printf '==> helm template: an empty CIDR in %s fails the schema\n' "$empty"
+  if out="$(helm template kubebench "$chart" --set networkPolicy.enabled=true \
+    --set 'networkPolicy.apiServer.cidrs={10.96.0.1/32}' --set "$empty={}" 2>&1)"; then
+    die "an empty CIDR in $empty rendered; the schema must refuse it"
+  fi
+  grep -q 'schema' <<<"$out" || die "an empty CIDR in $empty failed for another reason: $out"
+done
+
 # A Route needs OpenShift mode, which an offline render detects only when forced.
 printf '==> helm template: route.enabled without OpenShift mode fails\n'
 if helm template kubebench "$chart" --set route.enabled=true >/dev/null 2>&1; then

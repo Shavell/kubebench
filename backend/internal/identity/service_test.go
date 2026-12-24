@@ -142,7 +142,7 @@ func TestRequireGroupRefusesAndEndsSessions(t *testing.T) {
 	if ClassOf(err) != ClassNoMatchingGroup {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := st.UserBySession(token); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.UserBySession(context.Background(), token); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("session survived the refusal: %v", err)
 	}
 }
@@ -156,7 +156,7 @@ func TestRefusedDisabledAccountEndsSessions(t *testing.T) {
 	}
 	token, _ := st.CreateSession(u.ID, time.Hour)
 	svc.Refused(store.UserSourceLDAP, &Failure{Class: ClassAccountDisabled, Subject: "cn=bob"})
-	if _, err := st.UserBySession(token); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.UserBySession(context.Background(), token); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("session survived: %v", err)
 	}
 }
@@ -266,10 +266,10 @@ func TestUsernameConflictEndsOnlyRefusedSessions(t *testing.T) {
 	if _, err := svc.SignIn(id); ClassOf(err) != ClassUsernameConflict {
 		t.Fatalf("sign-in error = %v", err)
 	}
-	if _, err := st.UserBySession(refused); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.UserBySession(context.Background(), refused); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("refused session lookup = %v", err)
 	}
-	if _, err := st.UserBySession(owner); err != nil {
+	if _, err := st.UserBySession(context.Background(), owner); err != nil {
 		t.Errorf("owner session lookup = %v", err)
 	}
 }

@@ -89,7 +89,7 @@ func TestDeletingAUserCascades(t *testing.T) {
 	if err := s.DeleteUser(alice.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UserBySession(token); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), token); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session survived its user: %v", err)
 	}
 	if a, _ := s.Assignments(); len(a) != 0 {
@@ -193,10 +193,10 @@ func TestPasswordsAndSessions(t *testing.T) {
 	if _, err := s.SetPassword(alice.ID, "new-password-1", true, keep); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UserBySession(keep); err != nil {
+	if _, err := s.UserBySession(context.Background(), keep); err != nil {
 		t.Fatalf("kept session revoked: %v", err)
 	}
-	if _, err := s.UserBySession(other); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), other); !errors.Is(err, ErrNotFound) {
 		t.Fatal("other session survived a password change")
 	}
 	u, err := s.Authenticate("alice", "new-password-1")
@@ -208,7 +208,7 @@ func TestPasswordsAndSessions(t *testing.T) {
 	}
 
 	expired, _ := s.CreateSession(alice.ID, -time.Minute)
-	if _, err := s.UserBySession(expired); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), expired); !errors.Is(err, ErrNotFound) {
 		t.Fatal("expired session accepted")
 	}
 	if n, err := s.PruneSessions(time.Now()); err != nil || n != 1 {

@@ -144,23 +144,23 @@ func TestStillAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	bob := &call{token: e.tokens["bob"], cluster: cluster}
-	if err := e.srv.stillAllowed(bob, accessRead); err != nil {
+	if err := e.srv.stillAllowed(context.Background(), bob, accessRead); err != nil {
 		t.Fatalf("a viewer may still read: %v", err)
 	}
-	if err := e.srv.stillAllowed(bob, accessExec); !hasCode(err, plugin.CodeForbiddenRole) {
+	if err := e.srv.stillAllowed(context.Background(), bob, accessExec); !hasCode(err, plugin.CodeForbiddenRole) {
 		t.Fatalf("a viewer's exec: %v, want forbidden_role", err)
 	}
 	if err := e.store.SetAssignments(e.users["bob"], nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.srv.stillAllowed(bob, accessRead); !hasCode(err, plugin.CodeForbidden) {
+	if err := e.srv.stillAllowed(context.Background(), bob, accessRead); !hasCode(err, plugin.CodeForbidden) {
 		t.Fatalf("after the assignment was removed: %v, want forbidden", err)
 	}
 	if err := e.store.SetMustChangePassword(e.users["admin"], true); err != nil {
 		t.Fatal(err)
 	}
 	admin := &call{token: e.tokens["admin"], cluster: cluster}
-	if err := e.srv.stillAllowed(admin, accessRead); !hasCode(err, plugin.CodePasswordChangeRequired) {
+	if err := e.srv.stillAllowed(context.Background(), admin, accessRead); !hasCode(err, plugin.CodePasswordChangeRequired) {
 		t.Fatalf("with a password change due: %v", err)
 	}
 }
@@ -268,7 +268,7 @@ func TestStreamAccessAfterExternalSignIn(t *testing.T) {
 			e.permit("eve")
 			name := e.addExternal(t, "eve", "ops", "readers")
 			token := e.tokens[name]
-			user, err := e.store.UserBySession(token)
+			user, err := e.store.UserBySession(context.Background(), token)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -295,7 +295,7 @@ func TestStreamAccessAfterExternalSignIn(t *testing.T) {
 					t.Fatal(err)
 				}
 				for stream, level := range map[streamKind]access{kindWatch: accessRead, kindLogStream: accessRead, kindTerminal: accessExec} {
-					err := e.srv.stillAllowed(c, level)
+					err := e.srv.stillAllowed(context.Background(), c, level)
 					if enabled && tc.changed {
 						if code, _, _ := reason.Of(err); code != reasonImpersonationChanged || !hasCode(err, plugin.CodeConflict) {
 							t.Errorf("%s after sign-in as %s %v: got %v, want impersonation conflict", stream, tc.name, tc.groups, err)

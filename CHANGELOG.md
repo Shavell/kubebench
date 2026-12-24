@@ -16,6 +16,25 @@ those commits.
 
 ## [Unreleased]
 
+### Added
+
+- Server: `GET /readyz` reports whether the database answers (503 when it
+  does not or while the server shuts down); `/healthz` stays a liveness
+  check.
+
+### Changed
+
+- Helm chart and manifests: The readiness probe asks `/readyz`, so a pod
+  whose database stops answering leaves the Service instead of taking
+  requests that fail; the startup and liveness probes stay on `/healthz`.
+
+### Fixed
+
+- Helm chart: An empty entry in `networkPolicy.apiServer.cidrs` or
+  `networkPolicy.extraEgressCIDRs` (what `--set key={}` produces) is refused
+  by the values schema instead of failing the upgrade on the cluster; the
+  chart README shows `--set-json` for these lists.
+
 ## [0.14.0] - 2026-12-24
 
 ### Security

@@ -11,6 +11,7 @@ func (s *Server) routes() {
 
 	// No session.
 	s.handle("GET /healthz", accessPublic, s.handleHealthz)
+	s.handle("GET /readyz", accessPublic, s.handleReadyz)
 	s.handle("GET /api/version", accessPublic, s.handleVersion)
 	s.handle("POST /api/auth/login", accessPublic, s.handleLogin)
 	// External identities (§3.6): sign-in methods and the OIDC flow.

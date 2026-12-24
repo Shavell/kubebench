@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"reflect"
@@ -34,8 +35,8 @@ const (
 // exec, that role and the cluster's read-only flag still allow changes.
 // It checks c.cluster rather than the caller's active cluster: switching
 // clusters in another tab does not end a stream on the previous one.
-func (s *Server) stillAllowed(c *call, level access) error {
-	user, err := s.store.UserBySession(c.token)
+func (s *Server) stillAllowed(ctx context.Context, c *call, level access) error {
+	user, err := s.store.UserBySession(ctx, c.token)
 	if errors.Is(err, store.ErrNotFound) {
 		return fail(http.StatusUnauthorized, plugin.CodeSessionExpired, reasonSessionEnded, nil)
 	}

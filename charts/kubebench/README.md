@@ -257,6 +257,16 @@ networkPolicy:
     ports: [443, 6443]
 ```
 
+On the command line, give these lists with `--set-json`. To go back to
+looked-up addresses, pass an empty list:
+`--set-json 'networkPolicy.apiServer.cidrs=[]'`. `--set key={}` yields a
+list holding one empty string, which the chart refuses.
+
+```sh
+helm upgrade kubebench oci://ghcr.io/shavell/charts/kubebench -n kubebench --reset-then-reuse-values \
+  --set-json 'networkPolicy.apiServer.cidrs=["10.96.0.1/32","10.0.0.0/24"]'
+```
+
 Remote clusters, Helm repositories and other destinations go into
 `networkPolicy.extraEgressCIDRs` or `networkPolicy.extraEgress`; so does
 `api.github.com:443` for the update check, unless `config.updateMode` is
@@ -468,7 +478,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `hostUsers` | `null` | `false`: run the pod in a user namespace (`restricted-v3` on OpenShift); `null`: not set. |
 | `resources` | requests `50m`/`128Mi`, limit `512Mi` memory | Container resources. |
 | `startupProbe` | enabled, every 2s, 60 failures | Startup probe timing on `/healthz` (`enabled`, `periodSeconds`, `timeoutSeconds`, `failureThreshold`, ...). |
-| `readinessProbe` | enabled, every 10s | Readiness probe timing on `/healthz`. |
+| `readinessProbe` | enabled, every 10s | Readiness probe timing on `/readyz` (fails while the database does not answer). |
 | `livenessProbe` | enabled, every 20s | Liveness probe timing on `/healthz`. |
 | `extraVolumes` | `[]` | Extra pod volumes. |
 | `extraVolumeMounts` | `[]` | Extra container mounts (e.g. external plugins with `KUBEBENCH_PLUGINS_DIR`). |
