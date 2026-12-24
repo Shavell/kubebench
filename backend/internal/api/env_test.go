@@ -118,6 +118,7 @@ func newTestEnv(t *testing.T, env map[string]string, plugins ...plugin.Plugin) *
 		}
 		return rt, nil
 	})
+	manager.SetClockForTest(e.clock.Now)
 	e.cluster, err = st.AddCluster(store.Cluster{Name: "test", Source: store.SourceKubeconfig, Kubeconfig: testKubeconfig})
 	if err != nil {
 		t.Fatal(err)

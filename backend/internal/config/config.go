@@ -68,6 +68,11 @@ type Config struct {
 	// them (KUBEBENCH_SHUTDOWN_GRACE). Keep it below the time the service
 	// manager waits before it kills the process.
 	ShutdownGrace time.Duration
+	// ClusterIdleTimeout is how long a cluster connection nobody uses
+	// stays open (KUBEBENCH_CLUSTER_IDLE_TIMEOUT): its metrics sampler,
+	// Prometheus discovery, CRD watch and live updates then stop until the
+	// next request. Zero keeps every connection open.
+	ClusterIdleTimeout time.Duration
 
 	AllowPathKubeconfig bool
 	// AllowKubeconfigExec lets pasted kubeconfigs run exec credential
@@ -114,6 +119,9 @@ const DefaultRequestTimeout = 30 * time.Second
 // the 30 s that Kubernetes (terminationGracePeriodSeconds) and the systemd
 // unit (TimeoutStopSec) wait by default.
 const DefaultShutdownGrace = 25 * time.Second
+
+// DefaultClusterIdleTimeout is the default of KUBEBENCH_CLUSTER_IDLE_TIMEOUT.
+const DefaultClusterIdleTimeout = 30 * time.Minute
 
 // DefaultLoginMaxFailuresPerIP is the default of
 // KUBEBENCH_LOGIN_MAX_FAILURES_PER_IP.
@@ -191,6 +199,10 @@ func FromEnv(lookup func(string) (string, bool), inCluster bool) (*Config, error
 	c.ShutdownGrace = p.duration("KUBEBENCH_SHUTDOWN_GRACE", DefaultShutdownGrace)
 	if c.ShutdownGrace < time.Second {
 		p.fail("KUBEBENCH_SHUTDOWN_GRACE", "must be at least 1s")
+	}
+	c.ClusterIdleTimeout = p.duration("KUBEBENCH_CLUSTER_IDLE_TIMEOUT", DefaultClusterIdleTimeout)
+	if c.ClusterIdleTimeout != 0 && c.ClusterIdleTimeout < time.Minute {
+		p.fail("KUBEBENCH_CLUSTER_IDLE_TIMEOUT", "must be 0 (keep connections open) or at least 1m")
 	}
 	c.AuditRetentionDays = p.integer("KUBEBENCH_AUDIT_RETENTION_DAYS", 90)
 	if c.AuditRetentionDays < 0 {

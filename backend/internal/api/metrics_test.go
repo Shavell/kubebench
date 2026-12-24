@@ -60,11 +60,18 @@ func (e *testEnv) withMetricsServer() {
 			{ObjectMeta: metav1.ObjectMeta{Name: "n1"}, Usage: usage("1", "2Gi")},
 		}}, nil
 	})
+	web := metricsv1beta1.PodMetrics{
+		ObjectMeta: metav1.ObjectMeta{Name: "web-1", Namespace: "default"},
+		Containers: []metricsv1beta1.ContainerMetrics{{Name: "app", Usage: usage("500m", "1Gi")}},
+	}
 	metrics.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, &metricsv1beta1.PodMetricsList{Items: []metricsv1beta1.PodMetrics{{
-			ObjectMeta: metav1.ObjectMeta{Name: "web-1", Namespace: "default"},
-			Containers: []metricsv1beta1.ContainerMetrics{{Name: "app", Usage: usage("500m", "1Gi")}},
-		}}}, nil
+		return true, &metricsv1beta1.PodMetricsList{Items: []metricsv1beta1.PodMetrics{web}}, nil
+	})
+	metrics.PrependReactor("get", "pods", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		if action.GetNamespace() != web.Namespace || action.(k8stesting.GetAction).GetName() != web.Name {
+			return true, nil, apierrors.NewNotFound(metricsv1beta1.Resource("pods"), action.(k8stesting.GetAction).GetName())
+		}
+		return true, &web, nil
 	})
 	rt := e.runtime()
 	rt.Metrics = metrics

@@ -260,3 +260,24 @@ func TestShutdownGrace(t *testing.T) {
 		}
 	}
 }
+
+// Cluster connections nobody uses are closed after
+// KUBEBENCH_CLUSTER_IDLE_TIMEOUT: 30m by default, 0 never.
+func TestClusterIdleTimeout(t *testing.T) {
+	c, err := FromEnv(env(nil), false)
+	if err != nil || c.ClusterIdleTimeout != 30*time.Minute {
+		t.Fatalf("default ClusterIdleTimeout = %v, %v; want 30m", c.ClusterIdleTimeout, err)
+	}
+	for raw, want := range map[string]time.Duration{"0": 0, "2h": 2 * time.Hour, "1m": time.Minute} {
+		c, err := FromEnv(env(map[string]string{"KUBEBENCH_CLUSTER_IDLE_TIMEOUT": raw}), false)
+		if err != nil || c.ClusterIdleTimeout != want {
+			t.Errorf("KUBEBENCH_CLUSTER_IDLE_TIMEOUT=%s: %v, %v", raw, c.ClusterIdleTimeout, err)
+		}
+	}
+	for _, bad := range []string{"30s", "-1m", "soon"} {
+		_, err := FromEnv(env(map[string]string{"KUBEBENCH_CLUSTER_IDLE_TIMEOUT": bad}), false)
+		if err == nil || !strings.Contains(err.Error(), "KUBEBENCH_CLUSTER_IDLE_TIMEOUT") {
+			t.Errorf("KUBEBENCH_CLUSTER_IDLE_TIMEOUT=%s: %v, want an error", bad, err)
+		}
+	}
+}

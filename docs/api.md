@@ -482,6 +482,12 @@ unavailable source carries that reason as `unavailable: {"error",
 "reason", "params"}`; Prometheus says `metrics.no_prometheus`, or why
 OpenShift monitoring cannot be used (`metrics.thanos_*`).
 
+From metrics-server, cluster and node series cover the last hour. A Pod's
+series starts when it is first asked for, with the Pod's current use, and
+grows with every scrape (15 s) while it is asked for again within 15
+minutes; at most 200 Pods per cluster keep a series (the ones asked for
+most recently). A failing read of Pod metrics fails Pod series only.
+
 `ClusterStats.cpuUsagePercent`/`memoryUsagePercent` and
 `ClusterAllocation.{cpu,memory}.usage` come from the newest metrics-server
 sample, else from Prometheus' current values; when neither has them they
@@ -528,7 +534,7 @@ fields (counts, capacity, requests, limits) are always present.
 | GET | `/api/exec/ws` | exec | `?ns=&pod=&container=&command=<shell>` | WebSocket terminal (§7.1); audited once as `exec.session` |
 | GET | `/api/logs/stream` | read | `?ns=&pod=&container=&tail=&previous=&timestamps=&sinceSeconds=` or `?ns=&selector=<labels>` (≤ 10 pods) | Server-Sent Events |
 | GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10); with impersonation (§7.20) only changes in namespaces the user may list |
-| GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}]}` |
+| GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}],"runtimes"?}` (`runtimes`, administrators only: cluster connections the server keeps open, across all clusters) |
 
 - **Terminal frames.** Client → server text frames
   `{"type":"input","data":"…"}` and `{"type":"resize","cols":N,"rows":N}`;

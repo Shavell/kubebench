@@ -291,8 +291,7 @@ func (r *Runtime) DiscoverPromForTest(opts Options) {
 // SampleForTest scrapes Metrics once at now, as the sampler does every
 // interval.
 func (r *Runtime) SampleForTest(ctx context.Context, now time.Time) {
-	sm, err := r.Sampler.scrape(ctx, now)
-	r.Sampler.record(sm, err)
+	r.Sampler.sampleAt(ctx, now)
 }
 
 func assemble(cluster store.Cluster, config *rest.Config, cs kubernetes.Interface, disc discovery.DiscoveryInterface,

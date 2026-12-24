@@ -200,6 +200,11 @@ func (s *Server) register(pattern string, a access, p plugin.Plugin, h handlerFu
 			writeErr(w, err)
 			return
 		}
+		if c.rt != nil {
+			// The cluster's runtime stays loaded while the request runs:
+			// streams and terminals may last for hours.
+			defer s.manager.Acquire(c.rt)()
+		}
 		// A query string that does not parse is refused as such, before
 		// any of its flags is judged.
 		if err := plugin.CheckQuery(r); err != nil {

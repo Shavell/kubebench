@@ -305,3 +305,46 @@ func TestWatchFlushesInternalStatus(t *testing.T) {
 		t.Fatalf("expected a flushed status before the heartbeat, got %v with body %q", ctx.Err(), w.Body)
 	}
 }
+
+// A live-update stream keeps its cluster's runtime loaded however long it
+// is open; once it ends, the runtime is unloaded after the idle time.
+// /api/watch/status reports the loaded runtimes.
+func TestWatchStreamKeepsRuntimeLoaded(t *testing.T) {
+	e, _, srv := watchEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/watch?topics=pods", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens["bob"]})
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	rec := e.do(http.MethodGet, "/api/watch/status", "admin", nil)
+	expect(t, rec, http.StatusOK, "")
+	if status := decode[watchStatus](t, rec); status.Runtimes == nil || *status.Runtimes != 1 {
+		t.Fatalf("watch status = %+v, want one loaded runtime", status)
+	}
+	// The server-wide count is for administrators only.
+	rec = e.do(http.MethodGet, "/api/watch/status", "bob", nil)
+	expect(t, rec, http.StatusOK, "")
+	if strings.Contains(rec.Body.String(), `"runtimes"`) {
+		t.Fatalf("a viewer sees the server's runtimes: %s", rec.Body)
+	}
+	e.clock.Advance(3 * time.Hour)
+	if n := e.srv.manager.UnloadIdle(30 * time.Minute); n != 0 {
+		t.Fatalf("unloaded %d runtimes under an open stream", n)
+	}
+
+	cancel()
+	deadline := time.Now().Add(5 * time.Second)
+	for e.srv.manager.Live() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the runtime stays loaded after the stream ended")
+		}
+		e.clock.Advance(31 * time.Minute)
+		e.srv.manager.UnloadIdle(30 * time.Minute)
+		time.Sleep(10 * time.Millisecond)
+	}
+}
