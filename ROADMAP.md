@@ -197,6 +197,28 @@ service browser (a frontend plugin on new core proxy routes).
   tagged and the signed chart pushed only after the release is published;
   `install.sh` served from the release and checked against its signature.
 
+## v0.15 (released 2026-12-24)
+
+- **Large clusters**: limited lists are limited at the API server, the
+  Events view and the overview read only the newest events, the Helm
+  release list decodes only each release's latest revision, and the
+  metrics sampler no longer keeps a history per Pod.
+- **Lighter server**: idle cluster connections are closed, caches are
+  bounded and the soft memory limit follows the container's limit.
+- **Readiness** (`/readyz`) backed by the database, and keyboard and
+  screen-reader support for the sidebar trees, editor tabs and resize
+  handles.
+
+## v0.16 (planned, before 1.0)
+
+- **Harbor plugin**: one Harbor registry per cluster (admin-configured,
+  with a project allowlist): browse projects, repositories and artifacts,
+  read vulnerability reports, start scans through Harbor's scanner (Trivy
+  by default), and open a workload's images in Harbor.
+- **Trivy Operator reports** in the Security plugin: image
+  vulnerabilities, configuration audits, compliance and exposed-secret
+  counts, read with the user's own access.
+
 ## Next (candidates)
 
 Collected from the [design contract](docs/design.md), the
