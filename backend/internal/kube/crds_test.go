@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -239,5 +240,47 @@ func TestCrdScaleV1beta1(t *testing.T) {
 	_, _, scale := listedVersion(crd)
 	if scale == nil || scale.SpecReplicasPath != ".spec.replicas" || scale.StatusReplicasPath != ".status.replicas" {
 		t.Fatalf("scale = %+v", scale)
+	}
+}
+
+// GetCrd reads one definition with a single get, not a list of every CRD,
+// and describes it as ListCrds does.
+func TestGetCrd(t *testing.T) {
+	other := widgetsCRD()
+	other.SetName("gadgets.compat.example.com")
+	_ = unstructured.SetNestedField(other.Object, "Gadget", "spec", "names", "kind")
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		crdGVR: "CustomResourceDefinitionList",
+	}, widgetsCRD(), other)
+	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, fake.NewClientset(), dyn)
+	t.Cleanup(rt.Close)
+	ctx := context.Background()
+
+	crds, err := rt.ListCrds(ctx)
+	if err != nil || len(crds) != 2 {
+		t.Fatalf("ListCrds = %v, %v", crds, err)
+	}
+	dyn.ClearActions()
+	got, err := rt.GetCrd(ctx, "widgets.compat.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want CrdInfo
+	for _, c := range crds {
+		if c.Name == "widgets.compat.example.com" {
+			want = c
+		}
+	}
+	if !reflect.DeepEqual(*got, want) {
+		t.Fatalf("GetCrd = %+v\nwant %+v", *got, want)
+	}
+	for _, a := range dyn.Actions() {
+		if a.GetVerb() != "get" {
+			t.Fatalf("GetCrd sent %s %s, want only a get", a.GetVerb(), a.GetResource().Resource)
+		}
+	}
+
+	if _, err := rt.GetCrd(ctx, "missing.compat.example.com"); !apierrors.IsNotFound(err) {
+		t.Fatalf("GetCrd(missing) error = %v, want not found", err)
 	}
 }

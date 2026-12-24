@@ -156,6 +156,8 @@ export interface ClusterProvider {
 
 export interface CrdProvider {
   listCrds(): Promise<CrdDefinition[]>
+  /** One definition by name (`<plural>.<group>`), described as `listCrds` does. */
+  getCrd(name: string): Promise<CrdDefinition>
   listCustomResources(crdName: string, options?: ListOptions): Promise<ListResult<CustomResource>>
 }
 

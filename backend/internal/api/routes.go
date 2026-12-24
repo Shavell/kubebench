@@ -77,6 +77,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/metrics/pod", accessRead, s.handlePodSeries)
 	s.handle("GET /api/crds", accessRead, s.handleCrds)
 	s.handle("GET /api/crds/instances", accessRead, handleCrdInstances)
+	s.handle("GET /api/crds/{name}", accessRead, s.handleCrd)
 	// Live updates (§7.10): change notifications and the informers behind them.
 	s.handle("GET /api/watch", accessRead|longRunning, s.handleWatch)
 	s.handle("GET /api/watch/status", accessRead, s.handleWatchStatus)

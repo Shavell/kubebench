@@ -23,6 +23,7 @@ GET /api/clusters authed
 GET /api/count read
 GET /api/crds read
 GET /api/crds/instances read
+GET /api/crds/{name} read
 GET /api/deployments read
 GET /api/deployments/history read
 GET /api/events read

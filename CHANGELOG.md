@@ -48,6 +48,14 @@ those commits.
   warnings no longer load every Event either.
 - A detail page's events table reads from the API server's cache and no
   longer reads its object again on every refresh.
+- API: `GET /api/crds/{name}` returns one CustomResourceDefinition, described
+  as in `GET /api/crds` (`docs/api.md`).
+
+### Changed
+
+- A custom resource list reads only its own CustomResourceDefinition instead
+  of every definition in the cluster, so it opens faster on clusters with many
+  CRDs.
 
 ## [0.14.0] - 2026-12-24
 

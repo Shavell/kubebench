@@ -207,6 +207,12 @@ export function createMockProviders(): DataProviders {
     },
     crd: {
       listCrds: () => delay(crds),
+      getCrd: (name) => {
+        const crd = crds.find((c) => c.name === name)
+        return crd
+          ? delay(crd)
+          : delayReject(new ApiError(404, 'kubernetes', `customresourcedefinitions.apiextensions.k8s.io "${name}" not found`))
+      },
       listCustomResources: (crdName, options) =>
         delay(limited(customResources.filter((cr) => cr.crdName === crdName), options)),
     },

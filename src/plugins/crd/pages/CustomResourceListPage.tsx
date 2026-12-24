@@ -32,7 +32,8 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
   const [wide, setWide] = useState(false)
   const [scaling, setScaling] = useState<CustomResource | null>(null)
 
-  const definitions = useProviderQuery((p) => p.crd.listCrds(), [], { topics: ['customresourcedefinitions.apiextensions.k8s.io'] })
+  // This tab's definition only: a list of every CRD (with their schemas) is large on clusters with many.
+  const definition = useProviderQuery((p) => p.crd.getCrd(crdName), [crdName], { topics: ['customresourcedefinitions.apiextensions.k8s.io'] })
   const { limit, loadMore } = useListLimit(crdName)
   const { data, loading, error, errorCode, errorReason } = useProviderQuery(
     (p) => p.crd.listCustomResources(crdName, { limit }),
@@ -41,11 +42,11 @@ export function CustomResourceListPage({ tab }: { tab: TabDescriptor }) {
     { topics: [crdName] },
   )
 
-  const crd = definitions.data?.find((c) => c.name === crdName)
-  if (definitions.error || (!definitions.loading && !crd)) {
+  const crd = definition.data
+  if (definition.error) {
     return (
-      <Unavailable code={definitions.errorCode} reasonCode={definitions.errorReason}
-        reason={definitions.error} title={t('definitions.unavailable')} />
+      <Unavailable code={definition.errorCode} reasonCode={definition.errorReason}
+        reason={definition.error} title={t('definitions.unavailable')} />
     )
   }
   // A refresh keeps showing the rows it replaces.
