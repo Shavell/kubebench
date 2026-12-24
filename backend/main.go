@@ -142,10 +142,12 @@ func serve(cfg *config.Config) error {
 	}
 
 	build := api.BuildInfo{Version: version, Commit: commit, Date: date}
-	apiServer := api.New(cfg, st, kube.NewManagerFor(st, kube.Options{Monitoring: kube.MonitoringOptions{
+	manager := kube.NewManagerFor(st, kube.Options{Monitoring: kube.MonitoringOptions{
 		Address:            cfg.Monitoring.Address,
 		InsecureSkipVerify: cfg.Monitoring.InsecureSkipVerify,
-	}}), build, plugins)
+	}})
+	go manager.RunUnloader(ctx, cfg.ClusterIdleTimeout)
+	apiServer := api.New(cfg, st, manager, build, plugins)
 	spa, embedded := web.Handler()
 	if embedded {
 		log.Printf("[web] serving the embedded frontend")

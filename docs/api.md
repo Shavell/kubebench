@@ -534,7 +534,7 @@ fields (counts, capacity, requests, limits) are always present.
 | GET | `/api/exec/ws` | exec | `?ns=&pod=&container=&command=<shell>` | WebSocket terminal (§7.1); audited once as `exec.session` |
 | GET | `/api/logs/stream` | read | `?ns=&pod=&container=&tail=&previous=&timestamps=&sinceSeconds=` or `?ns=&selector=<labels>` (≤ 10 pods) | Server-Sent Events |
 | GET | `/api/watch` | read | `?topics=pods,deployments,applications.argoproj.io,kubebench:notes` (1–32) | Server-Sent Events (§7.10); with impersonation (§7.20) only changes in namespaces the user may list |
-| GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}]}` |
+| GET | `/api/watch/status` | read | — | `{"subscribers","informers":[{"resource","mode","reason"?,"subscribers","idleSince"?}],"runtimes"}` (`runtimes`: cluster connections the server keeps open) |
 
 - **Terminal frames.** Client → server text frames
   `{"type":"input","data":"…"}` and `{"type":"resize","cols":N,"rows":N}`;

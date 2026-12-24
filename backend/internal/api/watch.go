@@ -200,13 +200,15 @@ func writeEvent(sse *sseWriter, name string, v any) error {
 }
 
 // watchStatus is the body of GET /api/watch/status: the active cluster's
-// informers, for diagnostics.
+// informers and the number of cluster connections the server keeps open
+// (runtimes), for diagnostics.
 type watchStatus struct {
 	Subscribers int                   `json:"subscribers"`
 	Informers   []watch.InformerStats `json:"informers"`
+	Runtimes    int                   `json:"runtimes"`
 }
 
 func (s *Server) handleWatchStatus(w http.ResponseWriter, _ *http.Request, c *call) {
 	informers, subscribers := c.rt.Watch().Stats()
-	plugin.WriteJSON(w, watchStatus{Subscribers: subscribers, Informers: informers})
+	plugin.WriteJSON(w, watchStatus{Subscribers: subscribers, Informers: informers, Runtimes: s.manager.Live()})
 }

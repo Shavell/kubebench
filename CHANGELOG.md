@@ -60,6 +60,15 @@ those commits.
   and at most 64 of them; before, they were never released. After that the
   Security pages ask for a new scan.
 - The cache of plugin availability no longer grows past its limit.
+### Changed
+
+- Clusters: The connection to a cluster nobody used for 30 minutes is
+  closed, which stops its metrics sampler, Prometheus discovery, CRD watch
+  and live updates until the next request; open live-update streams,
+  terminals and service browser pages keep it open. Set the time with
+  `KUBEBENCH_CLUSTER_IDLE_TIMEOUT` (`0` keeps connections open).
+  `GET /api/watch/status` reports the open connections as `runtimes`.
+
 ### Fixed
 
 - Metrics: The metrics-server sampler's memory no longer grows with the
