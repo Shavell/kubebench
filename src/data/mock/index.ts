@@ -7,6 +7,7 @@ import { deploymentPods, deployments, namespaces, nodes, pods, services } from '
 import { crds, customResources } from './mockCrds'
 import { delay, delayReject } from './delay'
 import { eventsFor } from './mockEvents'
+import { recentMockEvents } from './mockClusterEvents'
 import { mockExecOutput } from './mockExec'
 import { genericMock } from './mockGeneric'
 import { mockOptionalResources, OPENSHIFT_RESOURCES } from './mockOpenShift'
@@ -156,8 +157,18 @@ export function createMockProviders(): DataProviders {
         if (notServed) return delayReject(notServed)
         // Like a live cluster, one that does not serve a type lists none.
         const items = servedByMock(key) ? (genericMock[key] ?? []) : []
-        return delay(limited(ns ? items.filter((o) => o.metadata?.namespace === ns) : items, options))
+        if (options?.type && key !== 'events') {
+          return delayReject(
+            new ApiError(400, 'bad_request', 'type: only the events list takes a type', {
+              reason: 'field.invalid',
+              params: { field: 'type', detail: 'only the events list takes a type' },
+            }),
+          )
+        }
+        const typed = options?.type ? items.filter((o) => o.type === options.type) : items
+        return delay(limited(ns ? typed.filter((o) => o.metadata?.namespace === ns) : typed, options))
       },
+      listRecentEvents: (options) => delay(recentMockEvents(options)),
       getResource: (key, ns, name) => {
         const notServed = mockNotServed(key, activeMockCluster().platform)
         if (notServed) return delayReject(notServed)

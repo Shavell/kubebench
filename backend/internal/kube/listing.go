@@ -52,15 +52,24 @@ func (f ListFilter) apply(opts *metav1.ListOptions, field string) {
 // listPage lists one page of a resource with opts.
 type listPage[T any] func(ctx context.Context, opts metav1.ListOptions) ([]T, metav1.ListMeta, error)
 
-// pagedList reads a list for a view (design §4.4, "Lists"): from the API
-// server's watch cache (resourceVersion "0": no quorum read from etcd; the
-// result may lag the latest write by moments, which live updates correct)
-// in pages of listChunk, and with limit > 0 at most limit objects; then
+// pagedList reads a list for a view (design §4.4, "Lists") in pages of
+// listChunk. Without a limit it reads the API server's watch cache
+// (resourceVersion "0": no quorum read from etcd; the result may lag the
+// latest write by moments, which live updates correct). With limit > 0 it
+// names no resourceVersion, since the watch cache ignores limit for
+// resourceVersion "0" and would build the whole list: a current API server
+// then answers from its cache with at most the page asked for, an older
+// one reads the page from etcd. It returns at most limit objects; then
 // Truncated says how many were left out. A continue token that expired
-// while paging (410 Gone) restarts the list once, unpaged.
+// while paging (410 Gone) restarts the list once: unpaged from the watch
+// cache without a limit, as the first page with one.
 func pagedList[T any](ctx context.Context, limit int, page listPage[T]) ([]T, *Truncated, error) {
 	var out []T
-	opts := metav1.ListOptions{ResourceVersion: "0", Limit: chunkSize(limit, 0)}
+	first := metav1.ListOptions{ResourceVersion: "0", Limit: listChunk}
+	if limit > 0 {
+		first = metav1.ListOptions{Limit: chunkSize(limit, 0)}
+	}
+	opts := first
 	restarted := false
 	for {
 		items, meta, err := page(ctx, opts)
@@ -68,17 +77,19 @@ func pagedList[T any](ctx context.Context, limit int, page listPage[T]) ([]T, *T
 			if opts.Continue != "" && apierrors.IsResourceExpired(err) && !restarted {
 				restarted = true
 				out = out[:0]
-				opts = metav1.ListOptions{ResourceVersion: "0"}
+				opts = first
+				if limit == 0 {
+					opts = metav1.ListOptions{ResourceVersion: "0"}
+				}
 				continue
 			}
 			return nil, nil, err
 		}
-		out = append(out, items...)
-		if limit > 0 && len(out) >= limit {
+		if limit > 0 && len(out)+len(items) >= limit {
 			// The cluster may serve more than asked: a watch cache that
 			// cannot page answers with the whole list.
-			extra := int64(len(out) - limit)
-			out = out[:limit]
+			extra := int64(len(out) + len(items) - limit)
+			out = append(out, items[:limit-len(out)]...)
 			switch {
 			case meta.Continue == "" && extra == 0:
 				return out, nil, nil
@@ -90,11 +101,39 @@ func pagedList[T any](ctx context.Context, limit int, page listPage[T]) ([]T, *T
 				return out, &Truncated{Remaining: -1}, nil
 			}
 		}
+		out = append(out, items...)
 		if meta.Continue == "" {
 			return out, nil, nil
 		}
 		// A continuation names its snapshot: no resourceVersion with it.
 		opts = metav1.ListOptions{Continue: meta.Continue, Limit: chunkSize(limit, len(out))}
+	}
+}
+
+// scanList reads a complete list as pagedList does without a limit (from
+// the watch cache, in pages of listChunk) but hands each page to visit
+// instead of keeping it, so a caller that needs a few objects of a long
+// list holds only those; reset is called before an expired continue
+// token's restart, which reads the list once more, unpaged.
+func scanList[T any](ctx context.Context, page listPage[T], reset func(), visit func([]T)) error {
+	opts := metav1.ListOptions{ResourceVersion: "0", Limit: listChunk}
+	restarted := false
+	for {
+		items, meta, err := page(ctx, opts)
+		if err != nil {
+			if opts.Continue != "" && apierrors.IsResourceExpired(err) && !restarted {
+				restarted = true
+				reset()
+				opts = metav1.ListOptions{ResourceVersion: "0"}
+				continue
+			}
+			return err
+		}
+		visit(items)
+		if meta.Continue == "" {
+			return nil
+		}
+		opts = metav1.ListOptions{Continue: meta.Continue, Limit: listChunk}
 	}
 }
 
@@ -185,9 +224,13 @@ func (r *Runtime) CountObjects(ctx context.Context, topic, namespace string) (in
 	return n, err
 }
 
-// countPaged counts a list page by page as pagedList reads it.
+// countPaged counts a list page by page as pagedList reads a limited
+// list: without a resourceVersion, so that the API server honours the
+// page limit and reports remainingItemCount (a watch-cache read with
+// resourceVersion "0" ignores limit and returns every object without a
+// count), and stops after the first page when it does.
 func countPaged(ctx context.Context, page func(ctx context.Context, opts metav1.ListOptions) (int, metav1.ListMeta, error)) (int, error) {
-	opts := metav1.ListOptions{ResourceVersion: "0", Limit: listChunk}
+	opts := metav1.ListOptions{Limit: listChunk}
 	n := 0
 	restarted := false
 	for {
@@ -196,7 +239,7 @@ func countPaged(ctx context.Context, page func(ctx context.Context, opts metav1.
 			if opts.Continue != "" && apierrors.IsResourceExpired(err) && !restarted {
 				restarted = true
 				n = 0
-				opts = metav1.ListOptions{ResourceVersion: "0"}
+				opts = metav1.ListOptions{Limit: listChunk}
 				continue
 			}
 			return 0, err

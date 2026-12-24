@@ -1,4 +1,4 @@
-import type { KubeObject } from '../types'
+import type { KubeObject, ListResult, RecentEventsOptions } from '../types'
 
 interface EventSpec {
   namespace: string
@@ -49,3 +49,20 @@ export const MOCK_CLUSTER_EVENTS: KubeObject[] = SPECS.map((spec, i) => ({
   involvedObject: { kind: spec.object.kind, name: spec.object.name, namespace: spec.object.kind === 'Node' ? undefined : spec.namespace },
   source: { component: spec.source },
 }))
+
+/** Minutes of a synthetic age ("55s", "3m", "6h", "12d"). */
+function ageMinutes(age: string): number {
+  const match = /^(\d+)([smhd])$/.exec(age)
+  if (!match) return Infinity
+  return Number(match[1]) * { s: 1 / 60, m: 1, h: 60, d: 1440 }[match[2] as 's' | 'm' | 'h' | 'd']
+}
+
+/** The newest mock events as the server answers GET /api/events/recent. */
+export function recentMockEvents({ limit, type, namespace }: RecentEventsOptions): ListResult<KubeObject> {
+  const matching = MOCK_CLUSTER_EVENTS.filter(
+    (e) => (!type || e.type === type) && (!namespace || e.metadata?.namespace === namespace),
+  ).sort((a, b) => ageMinutes(String(a.age)) - ageMinutes(String(b.age)))
+  const out: ListResult<KubeObject> = matching.slice(0, limit)
+  if (matching.length > limit) out.truncated = { remaining: matching.length - limit }
+  return out
+}

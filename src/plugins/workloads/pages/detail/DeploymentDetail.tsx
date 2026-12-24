@@ -155,7 +155,7 @@ export function DeploymentDetail({ deployment: d, onDeleted }: { deployment: Dep
         <RolloutHistory deployment={d} />
 
         <DetailSection title={t('common.events')} />
-        <EventsTable kind="Deployment" namespace={d.namespace} name={d.name} />
+        <EventsTable kind="Deployment" namespace={d.namespace} name={d.name} uid={d.uid} />
       </div>
     </div>
   )

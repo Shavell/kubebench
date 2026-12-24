@@ -11,6 +11,8 @@ export interface ReasonRef {
 
 export interface K8sNode {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   roles: string[]
   status: 'Ready' | 'NotReady'
   version: string
@@ -39,6 +41,7 @@ export interface KubeObject {
     name?: string
     namespace?: string
     creationTimestamp?: string
+    uid?: string
     labels?: Record<string, string>
     annotations?: Record<string, string>
     [k: string]: unknown
@@ -366,6 +369,8 @@ export interface ContainerSpec {
 
 export interface Pod {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   status: PodPhase
   readyContainers: number
@@ -390,6 +395,8 @@ export interface K8sEvent {
 
 export interface Deployment {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   readyReplicas: number
   replicas: number
@@ -409,6 +416,8 @@ export interface Deployment {
 
 export interface Service {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   type: 'ClusterIP' | 'NodePort' | 'LoadBalancer' | 'ExternalName'
   clusterIP: string
@@ -914,6 +923,25 @@ export interface ListOptions {
   /** At most this many objects (the server's `limit`); absent = all. */
   limit?: number
 }
+
+/** The options of the generic list of a catalog kind (listResource). */
+export interface ResourceListOptions extends ListOptions {
+  /** Events only: only the events of this type (a server-side field selector, before `limit`); absent = all. */
+  type?: EventType
+}
+
+/** The options of the newest events (listRecentEvents). */
+export interface RecentEventsOptions {
+  /** How many of the newest events (1 to 10,000). */
+  limit: number
+  /** Only the events of this type; absent = all. */
+  type?: EventType
+  /** Only the events of this namespace; absent = all namespaces. */
+  namespace?: string
+}
+
+/** The type of a Kubernetes Event. */
+export type EventType = 'Normal' | 'Warning'
 
 /** The options of the lists of Pods, Deployments, Services and Nodes. */
 export interface FilteredListOptions extends ListOptions {

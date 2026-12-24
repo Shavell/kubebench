@@ -124,7 +124,8 @@ func (r *Runtime) ListServices(ctx context.Context, namespace string, filter Lis
 // uid selects one incarnation of the object; when it is empty and kind
 // and name are given, the current object's UID is looked up, so events of
 // a deleted object of the same name are left out. When the object cannot
-// be read (gone, not allowed) its events are matched by name alone.
+// be read (gone, not allowed) its events are matched by name alone. The
+// views send the UID of the object they show, which saves that read.
 func (r *Runtime) ListEvents(ctx context.Context, namespace, kind, name, uid string) ([]EventInfo, error) {
 	var terms []fields.Selector
 	if kind != "" {
@@ -142,7 +143,9 @@ func (r *Runtime) ListEvents(ctx context.Context, namespace, kind, name, uid str
 	if uid != "" {
 		terms = append(terms, fields.OneTermEqualSelector("involvedObject.uid", uid))
 	}
-	opts := metav1.ListOptions{FieldSelector: fields.AndSelectors(terms...).String()}
+	// From the watch cache (design §4.4, "Lists"): an open detail page
+	// re-reads its events on every change of an Event in the cluster.
+	opts := metav1.ListOptions{FieldSelector: fields.AndSelectors(terms...).String(), ResourceVersion: "0"}
 	list, err := r.CS.CoreV1().Events(namespace).List(ctx, opts)
 	if err != nil {
 		return nil, err

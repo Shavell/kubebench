@@ -110,7 +110,7 @@ function ResourceDetail({ tab }: { tab: TabDescriptor }) {
             <DetailRow label={t('columns.status')} value={<Badge tone="success">{t('detail.serviceActive')}</Badge>} />
           </div>
           <DetailSection title={t('common.events')} />
-          <EventsTable kind="Service" namespace={s.namespace} name={s.name} />
+          <EventsTable kind="Service" namespace={s.namespace} name={s.name} uid={s.uid} />
         </div>
       </div>
     )

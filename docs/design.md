@@ -657,7 +657,13 @@ is gone or the page started without one. Neither action replays a mutation.
   up; skipped when it cannot be read), so events of a deleted object of
   the same name are left out. Newest first; an events.k8s.io-style
   `series` gives the count and last-seen time (`series.lastObservedTime`,
-  else `lastTimestamp`, else `eventTime`).
+  else `lastTimestamp`, else `eventTime`). The events are read from the
+  watch cache (`resourceVersion=0`, see "Lists"). The detail pages send the
+  `uid` of the object they show (`uid` on `Pod`, `Deployment`, `Service`,
+  `K8sNode`, `metadata.uid` of a catalog object), so the server does not
+  read the object for it on every refresh. A cluster-scoped object's events
+  are matched without a namespace term: they carry no
+  `involvedObject.namespace`.
 - `/api/logs` accepts `tail` (default 300, max 5000), `previous=true`,
   `sinceSeconds`.
 - Secret values are redacted on every read route (`/api/resource`,
@@ -680,12 +686,18 @@ is gone or the page started without one. Neither action replays a mutation.
 - **Lists**. The list routes of the views (`/api/nodes`,
   `/api/namespaces`, `/api/pods`, `/api/deployments`, `/api/services`,
   `/api/resource`, `/api/crds/instances`) and the overview/allocation
-  read the API server's watch cache (`resourceVersion=0`, as informers do)
-  instead of a quorum read from etcd: a view may lag the latest write by
-  moments, which the next live update corrects. They read in pages of 500
-  (`limit`/`continue`; a watch cache that cannot page answers at once; an
-  expired continue token restarts the list once, unpaged). `limit=N`
-  returns at most N objects and stops reading pages once it has them; a
+  read in pages of 500 (`limit`/`continue`). A complete list (no `limit`)
+  reads the API server's watch cache (`resourceVersion=0`, as informers
+  do) instead of a quorum read from etcd: a view may lag the latest write
+  by moments, which the next live update corrects; a watch cache that
+  cannot page answers at once, and an expired continue token restarts the
+  list once, unpaged. A list with `limit=N` names no `resourceVersion`,
+  because the watch cache ignores `limit` for `resourceVersion=0` and
+  would build the whole list: a current API server answers it from its
+  cache with only the page asked for, an older one reads it page by page
+  from etcd, consistently. Every request is bounded by the limit, an
+  expired continue token's restart included. `limit=N` returns at most N
+  objects and stops reading pages once it has them; a
   cut list keeps its JSON array body and sets
   `X-KubeBench-List-Remaining: <n>|unknown`. Without `limit` lists are
   complete, so existing clients see no change.
@@ -696,11 +708,23 @@ is gone or the page started without one. Neither action replays a mutation.
   loaded rows only, and "Load 2,000 more" (the limit grows by 2,000 until
   the resource or namespace changes). Other readers (topology, overview,
   pickers) read complete lists.
+- **Events**. The Events view reads the newest 2,000 events with
+  `GET /api/events/recent?limit=2000` (2,000 more with each "Load more", up
+  to the route's bound of 10,000); with "Warnings only" it sends
+  `type=Warning`, so the limit counts warnings. `/api/resource?key=events`
+  still lists in the cluster's order and takes `type` too. The overview's
+  recent warnings read
+  `GET /api/events/recent?type=Warning&limit=8`: the server reads the
+  warnings from the watch cache page by page and keeps only the newest 8
+  (by when each was last seen; the cluster's list order is by namespace
+  and name, so it cannot stop early), and says how many more there are
+  (`X-KubeBench-List-Remaining`), which the card shows as the total.
 - **Counts**. `GET /api/count?topic=&ns=` returns `{"count"}`:
   from the cache of the live-update informer of that resource when one
   runs live (§7.10; it holds names and namespaces), else from a paged
-  metadata-only list (which stops after the first page when the cluster
-  reports `remainingItemCount`). The explorer's badges use it
+  metadata-only list without a `resourceVersion` (so the API server
+  honours the page size), which stops after the first page when the
+  cluster reports `remainingItemCount`. The explorer's badges use it
   (`cluster.countResource`) instead of listing every Pod, Deployment,
   Service, Node and Namespace of the cluster.
 - **One object, matching objects**. `/api/pods`, `/api/deployments`,

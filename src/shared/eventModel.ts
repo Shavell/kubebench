@@ -134,8 +134,3 @@ export function groupByReason(rows: EventRow[]): EventGroup[] {
         a.reason.localeCompare(b.reason),
     )
 }
-
-/** The `limit` most recently seen warnings. */
-export function recentWarnings(rows: EventRow[], limit: number): EventRow[] {
-  return rows.filter(isWarning).sort(byLastSeen).slice(0, limit)
-}

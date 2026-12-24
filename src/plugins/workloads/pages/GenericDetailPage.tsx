@@ -93,7 +93,7 @@ export function GenericDetailPage({ tab }: { tab: TabDescriptor }) {
         {descriptor.namespaced && (
           <>
             <DetailSection title={t('common.events')} />
-            <EventsTable kind={descriptor.kind} namespace={namespace} name={name} />
+            <EventsTable kind={descriptor.kind} namespace={namespace} name={name} uid={obj.metadata?.uid} />
           </>
         )}
       </div>

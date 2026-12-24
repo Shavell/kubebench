@@ -120,7 +120,7 @@ export function NodeDetail({ node, onDeleted }: { node: K8sNode; onDeleted: () =
         </table>
 
         <DetailSection title={t('common.events')} />
-        <EventsTable kind="Node" namespace={null} name={node.name} />
+        <EventsTable kind="Node" namespace={null} name={node.name} uid={node.uid} />
       </div>
     </div>
   )

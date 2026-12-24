@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	"kubebench/internal/store"
 )
@@ -95,6 +98,28 @@ func TestListGenericDropsManagedFields(t *testing.T) {
 	}
 	if got := asJSON(t, list); strings.Contains(got, "managedFields") {
 		t.Errorf("ListGeneric JSON still mentions managedFields: %s", got)
+	}
+}
+
+// ListGenericSelected sends its field selector with every page.
+func TestListGenericSelected(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{Catalog["events"].GVR: "EventList"})
+	var calls []metav1.ListOptions
+	dyn.PrependReactor("list", "events", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		calls = append(calls, action.(k8stesting.ListActionImpl).ListOptions)
+		return false, nil, nil
+	})
+	rt := NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, fake.NewClientset(), dyn)
+	if _, _, err := rt.ListGenericSelected(context.Background(), "events", "shop", "type=Warning", 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := rt.ListGeneric(context.Background(), "events", "shop", 0); err != nil {
+		t.Fatal(err)
+	}
+	want := []metav1.ListOptions{{FieldSelector: "type=Warning", Limit: 10}, {ResourceVersion: "0", Limit: listChunk}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Fatalf("list requests = %+v, want %+v", calls, want)
 	}
 }
 

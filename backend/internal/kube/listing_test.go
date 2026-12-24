@@ -77,6 +77,8 @@ func TestPagedList(t *testing.T) {
 		{"limit without count", fakePages{total: 2000}, 700, 700, -1, 2},
 		{"cache ignores limit", fakePages{total: 2000, ignoreLimit: true}, 700, 700, 1300, 1},
 		{"expired continue restarts", fakePages{total: 1200, expireOnce: true}, 0, 1200, -2, 3},
+		{"expired continue restarts with limit", fakePages{total: 2000, expireOnce: true}, 700, 700, -1, 4},
+		{"cache ignores limit with count", fakePages{total: 2000, ignoreLimit: true, withCount: true}, 700, 700, 1300, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,20 +104,27 @@ func TestPagedList(t *testing.T) {
 			if len(f.calls) != tc.wantCalls {
 				t.Errorf("%d calls, want %d: %+v", len(f.calls), tc.wantCalls, f.calls)
 			}
-			// The first page reads the watch cache; continuations name no version.
-			if f.calls[0].ResourceVersion != "0" {
-				t.Errorf("first page resourceVersion %q, want 0", f.calls[0].ResourceVersion)
-			}
-			for _, c := range f.calls[1:] {
-				if c.Continue != "" && c.ResourceVersion != "" {
-					t.Errorf("continuation with resourceVersion %q", c.ResourceVersion)
-				}
-			}
-			if tc.limit > 0 {
-				for _, c := range f.calls {
-					if c.Limit > int64(tc.limit) {
-						t.Errorf("page limit %d above the list limit %d", c.Limit, tc.limit)
+			// A complete list reads the watch cache (resourceVersion 0, which
+			// ignores limit); a limited one names no version, so that every
+			// request, a restart included, is bounded by its limit.
+			// Continuations name no version.
+			for i, c := range f.calls {
+				switch {
+				case c.Continue != "":
+					if c.ResourceVersion != "" {
+						t.Errorf("continuation with resourceVersion %q", c.ResourceVersion)
 					}
+				case tc.limit == 0 && i == 0:
+					if c.ResourceVersion != "0" {
+						t.Errorf("first page resourceVersion %q, want 0", c.ResourceVersion)
+					}
+				case tc.limit > 0:
+					if c.ResourceVersion != "" {
+						t.Errorf("request %d of a limited list with resourceVersion %q", i, c.ResourceVersion)
+					}
+				}
+				if tc.limit > 0 && (c.Limit <= 0 || c.Limit > int64(tc.limit)) {
+					t.Errorf("request %d: page limit %d, want 1..%d", i, c.Limit, tc.limit)
 				}
 			}
 		})
@@ -132,7 +141,7 @@ func TestCountPaged(t *testing.T) {
 		{"paged", fakePages{total: 1700}, 4},
 		{"remaining count ends early", fakePages{total: 1700, withCount: true}, 1},
 		{"cache ignores limit", fakePages{total: 1700, ignoreLimit: true}, 1},
-		{"expired continue restarts", fakePages{total: 1200, expireOnce: true}, 3},
+		{"expired continue restarts paged", fakePages{total: 1200, expireOnce: true}, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := tc.pages
@@ -145,6 +154,47 @@ func TestCountPaged(t *testing.T) {
 			}
 			if len(f.calls) != tc.wantCalls {
 				t.Errorf("%d calls, want %d", len(f.calls), tc.wantCalls)
+			}
+			// Every request is a bounded page without a resourceVersion,
+			// so the cluster reports remainingItemCount where it can.
+			for i, c := range f.calls {
+				if c.ResourceVersion != "" || c.Limit != listChunk {
+					t.Errorf("request %d: resourceVersion %q, limit %d; want \"\", %d", i, c.ResourceVersion, c.Limit, listChunk)
+				}
+			}
+		})
+	}
+}
+
+// scanList hands over every page once, from the watch cache, and starts
+// over after an expired continue token.
+func TestScanList(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pages     fakePages
+		wantCalls int
+	}{
+		{"paged", fakePages{total: 1234}, 3},
+		{"cache ignores limit", fakePages{total: 1234, ignoreLimit: true}, 1},
+		{"expired continue restarts", fakePages{total: 1200, expireOnce: true}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.pages
+			var seen []int
+			err := scanList(context.Background(), f.page, func() { seen = seen[:0] }, func(items []int) { seen = append(seen, items...) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(seen) != f.total {
+				t.Fatalf("saw %d items, want %d", len(seen), f.total)
+			}
+			for i, v := range seen {
+				if v != i {
+					t.Fatalf("seen[%d] = %d: duplicates or gaps", i, v)
+				}
+			}
+			if len(f.calls) != tc.wantCalls || f.calls[0].ResourceVersion != "0" {
+				t.Errorf("requests = %+v", f.calls)
 			}
 		})
 	}

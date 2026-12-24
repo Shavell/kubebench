@@ -5,7 +5,7 @@ import { useProviderQuery } from '@/data/DataContext'
 import { i18n } from '@/i18n'
 import { formatNumber } from '@/i18n/format'
 import { Button } from '@/shared/Button'
-import { formatAge, recentWarnings, toEventRow } from '@/shared/eventModel'
+import { formatAge, toEventRow } from '@/shared/eventModel'
 import { Icon } from '@/shared/Icon'
 import { Unavailable } from '@/shared/Unavailable'
 import { NS } from '../i18n'
@@ -26,21 +26,24 @@ function openWarnings(): void {
   })
 }
 
-/** Overview card: the cluster's most recent Warning events, newest first. */
+/**
+ * Overview card: the cluster's most recent Warning events, newest first.
+ * The server keeps the newest LIMIT of them while it reads the list and
+ * says how many more there are.
+ */
 export function RecentWarnings() {
   const { t } = useTranslation(NS)
   // Ages are relative to when the list was read.
   const query = useProviderQuery(
-    async (p) => ({ items: await p.cluster.listResource('events'), readAt: Date.now() }),
+    async (p) => ({ items: await p.cluster.listRecentEvents({ type: 'Warning', limit: LIMIT }), readAt: Date.now() }),
     [],
     { topics: ['events'] },
   )
 
   const { shown, total } = useMemo(() => {
     const read = query.data
-    const rows = read ? read.items.map((o) => toEventRow(o, read.readAt)) : []
-    const warnings = recentWarnings(rows, Infinity)
-    return { shown: warnings.slice(0, LIMIT), total: warnings.length }
+    const shown = read ? read.items.map((o) => toEventRow(o, read.readAt)) : []
+    return { shown, total: shown.length + (read?.items.truncated?.remaining ?? 0) }
   }, [query.data])
 
   const body = () => {

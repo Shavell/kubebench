@@ -9,6 +9,8 @@ import { EmptyState } from '@/shared/EmptyState'
 import { byLastSeen, isWarning, toEventRow, type EventRow } from '@/shared/eventModel'
 import { Checkbox } from '@/shared/form'
 import { ListFilterBar } from '@/shared/ListFilterBar'
+import { useListLimit } from '@/shared/listLimit'
+import { ListTruncatedNotice } from '@/shared/ListTruncatedNotice'
 import { StaleDataNotice } from '@/shared/StaleDataNotice'
 import { Table } from '@/shared/Table'
 import { Toolbar } from '@/shared/Toolbar'
@@ -27,6 +29,9 @@ import './events/events.css'
 
 const KEY = 'events'
 
+/** The most events GET /api/events/recent returns (its `limit` bound). */
+export const MAX_RECENT_EVENTS = 10_000
+
 function matches(row: EventRow, search: string): boolean {
   const needle = search.toLowerCase()
   return [row.reason, row.message, row.object, row.name].some((text) => text.toLowerCase().includes(needle))
@@ -35,7 +40,11 @@ function matches(row: EventRow, search: string): boolean {
 /**
  * The cluster's Events: newest first, with a Warning-only filter and a
  * view grouped by reason. `tab.props.warningsOnly` starts with the filter
- * on (the overview's "recent warnings" card opens it that way).
+ * on (the overview's "recent warnings" card opens it that way). It reads
+ * the newest LIST_PAGE events (GET /api/events/recent: the server scans
+ * every event and keeps only the newest), LIST_PAGE more with each "Load
+ * more", up to MAX_RECENT_EVENTS (design §4.4, "Events"); the Warning-only
+ * filter is sent to the server, so the limit counts warnings.
  */
 export function EventsListPage({ tab }: { tab: TabDescriptor }) {
   const { t } = useWorkloadsTranslation()
@@ -50,10 +59,18 @@ export function EventsListPage({ tab }: { tab: TabDescriptor }) {
 
   const nsFilter = listNamespace(localNs, globalNamespace)
   const { names: namespaceNames } = useNamespaceNames()
+  const { limit, loadMore } = useListLimit(`${KEY}/${nsFilter ?? ''}/${warningsOnly}`)
   // Ages are relative to when the list was read.
   const query = useProviderQuery(
-    async (p) => ({ items: await p.cluster.listResource(KEY, nsFilter), readAt: Date.now() }),
-    [nsFilter],
+    async (p) => ({
+      items: await p.cluster.listRecentEvents({
+        limit: Math.min(limit, MAX_RECENT_EVENTS),
+        namespace: nsFilter,
+        type: warningsOnly ? 'Warning' : undefined,
+      }),
+      readAt: Date.now(),
+    }),
+    [nsFilter, limit, warningsOnly],
     { topics: [KEY], namespace: nsFilter },
     { keepOnTransientError: true },
   )
@@ -158,6 +175,11 @@ export function EventsListPage({ tab }: { tab: TabDescriptor }) {
         />
       </Toolbar>
       <StaleDataNotice stale={query.stale} error={query.error} lastSuccessAt={query.lastSuccessAt} onRetry={refreshData} />
+      <ListTruncatedNotice
+        truncated={query.data?.items.truncated}
+        loaded={all.length}
+        onLoadMore={limit < MAX_RECENT_EVENTS ? loadMore : undefined}
+      />
       {body()}
       <ResourceDialogs />
       <WorkloadOpsDialogs />
