@@ -173,7 +173,7 @@ export function PodDetail({ pod, tabId }: { pod: Pod; tabId: string }) {
         ))}
 
         <DetailSection title={t('common.events')} />
-        <EventsTable kind="Pod" namespace={pod.namespace} name={pod.name} />
+        <EventsTable kind="Pod" namespace={pod.namespace} name={pod.name} uid={pod.uid} />
       </div>
     </div>
   )

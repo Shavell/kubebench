@@ -8,14 +8,19 @@ interface EventsTableProps {
   kind: string
   namespace: string | null
   name: string
+  /**
+   * The object's metadata.uid: only the events of this incarnation, and the
+   * server need not read the object to learn it. Absent = the server looks it up.
+   */
+  uid?: string
 }
 
 /** Kubernetes events for one object, newest first — reused by every detail page. */
-export function EventsTable({ kind, namespace, name }: EventsTableProps) {
+export function EventsTable({ kind, namespace, name, uid }: EventsTableProps) {
   const { t } = useTranslation()
   const { data, loading, error } = useProviderQuery(
-    (p) => p.cluster.listEvents(kind, namespace, name),
-    [kind, namespace, name],
+    (p) => p.cluster.listEvents(kind, namespace, name, uid),
+    [kind, namespace, name, uid],
     { topics: ['events'], namespace: namespace ?? undefined },
   )
 

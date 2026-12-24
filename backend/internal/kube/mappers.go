@@ -15,7 +15,9 @@ import (
 // JSON shapes mirror src/data/types.ts on the frontend.
 
 type NodeInfo struct {
-	Name             string            `json:"name"`
+	Name string `json:"name"`
+	// UID is metadata.uid: the object's events table names it (GET /api/events).
+	UID              string            `json:"uid,omitempty"`
 	Roles            []string          `json:"roles"`
 	Status           string            `json:"status"`
 	Version          string            `json:"version"`
@@ -61,7 +63,9 @@ type ContainerSpec struct {
 }
 
 type PodInfo struct {
-	Name            string            `json:"name"`
+	Name string `json:"name"`
+	// UID is metadata.uid: the object's events table names it (GET /api/events).
+	UID             string            `json:"uid,omitempty"`
 	Namespace       string            `json:"namespace"`
 	Status          string            `json:"status"`
 	ReadyContainers int               `json:"readyContainers"`
@@ -76,7 +80,9 @@ type PodInfo struct {
 }
 
 type DeploymentInfo struct {
-	Name          string            `json:"name"`
+	Name string `json:"name"`
+	// UID is metadata.uid: the object's events table names it (GET /api/events).
+	UID           string            `json:"uid,omitempty"`
 	Namespace     string            `json:"namespace"`
 	ReadyReplicas int32             `json:"readyReplicas"`
 	Replicas      int32             `json:"replicas"`
@@ -93,7 +99,9 @@ type DeploymentInfo struct {
 }
 
 type ServiceInfo struct {
-	Name       string `json:"name"`
+	Name string `json:"name"`
+	// UID is metadata.uid: the object's events table names it (GET /api/events).
+	UID        string `json:"uid,omitempty"`
 	Namespace  string `json:"namespace"`
 	Type       string `json:"type"`
 	ClusterIP  string `json:"clusterIP"`
@@ -158,6 +166,7 @@ func MapNode(n *corev1.Node) NodeInfo {
 	memory := n.Status.Capacity.Memory().Value() / (1 << 30)
 	return NodeInfo{
 		Name:             n.Name,
+		UID:              string(n.UID),
 		Roles:            roles,
 		Status:           status,
 		Version:          n.Status.NodeInfo.KubeletVersion,
@@ -263,6 +272,7 @@ func MapPod(p *corev1.Pod) PodInfo {
 	}
 	return PodInfo{
 		Name:            p.Name,
+		UID:             string(p.UID),
 		Namespace:       p.Namespace,
 		Status:          phase,
 		ReadyContainers: ready,
@@ -291,6 +301,7 @@ func MapDeployment(d *appsv1.Deployment) DeploymentInfo {
 	}
 	return DeploymentInfo{
 		Name:          d.Name,
+		UID:           string(d.UID),
 		Namespace:     d.Namespace,
 		ReadyReplicas: d.Status.ReadyReplicas,
 		Replicas:      replicas,
@@ -335,6 +346,7 @@ func MapService(s *corev1.Service) ServiceInfo {
 	}
 	return ServiceInfo{
 		Name:       s.Name,
+		UID:        string(s.UID),
 		Namespace:  s.Namespace,
 		Type:       string(s.Spec.Type),
 		ClusterIP:  s.Spec.ClusterIP,

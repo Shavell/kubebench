@@ -37,6 +37,7 @@ those commits.
 - `GET /api/events/recent` returns the newest Events (optionally of one type
   and namespace) without sending the whole list; `/api/resource?key=events`
   takes `type` (`docs/api.md`).
+- The Pod, Deployment, Service and Node lists return each object's `uid`.
 
 ### Fixed
 
@@ -47,6 +48,8 @@ those commits.
 - The Events view reads 2,000 rows at a time with "Load more", like the other
   lists, and "Warnings only" filters on the server. The overview's recent
   warnings no longer load every Event of the cluster on each refresh.
+- A detail page's events table reads from the API server's cache and no
+  longer reads its object again on every refresh.
 
 ## [0.14.0] - 2026-12-24
 

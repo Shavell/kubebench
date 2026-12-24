@@ -41,7 +41,7 @@ export function createApiCluster(capabilities: LiveCapabilities): ClusterProvide
     getResourceYaml: async (kind, ns, name) =>
       (await apiGet<{ yaml: string }>('/yaml', { kind, ns, name })).yaml,
     // kind keeps objects of different kinds with the same name apart (§4.4).
-    listEvents: (kind, ns, name) => apiGet('/events', { kind, ns, name }),
+    listEvents: (kind, ns, name, uid) => apiGet('/events', { kind, ns, name, uid }),
     getPodLogs: (ns, pod, container, options = {}) =>
       apiGet('/logs', {
         ns,

@@ -11,6 +11,8 @@ export interface ReasonRef {
 
 export interface K8sNode {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   roles: string[]
   status: 'Ready' | 'NotReady'
   version: string
@@ -39,6 +41,7 @@ export interface KubeObject {
     name?: string
     namespace?: string
     creationTimestamp?: string
+    uid?: string
     labels?: Record<string, string>
     annotations?: Record<string, string>
     [k: string]: unknown
@@ -366,6 +369,8 @@ export interface ContainerSpec {
 
 export interface Pod {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   status: PodPhase
   readyContainers: number
@@ -390,6 +395,8 @@ export interface K8sEvent {
 
 export interface Deployment {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   readyReplicas: number
   replicas: number
@@ -409,6 +416,8 @@ export interface Deployment {
 
 export interface Service {
   name: string
+  /** metadata.uid (the events table sends it); absent in mock mode. */
+  uid?: string
   namespace: string
   type: 'ClusterIP' | 'NodePort' | 'LoadBalancer' | 'ExternalName'
   clusterIP: string

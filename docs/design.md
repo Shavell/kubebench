@@ -657,7 +657,13 @@ is gone or the page started without one. Neither action replays a mutation.
   up; skipped when it cannot be read), so events of a deleted object of
   the same name are left out. Newest first; an events.k8s.io-style
   `series` gives the count and last-seen time (`series.lastObservedTime`,
-  else `lastTimestamp`, else `eventTime`).
+  else `lastTimestamp`, else `eventTime`). The events are read from the
+  watch cache (`resourceVersion=0`, see "Lists"). The detail pages send the
+  `uid` of the object they show (`uid` on `Pod`, `Deployment`, `Service`,
+  `K8sNode`, `metadata.uid` of a catalog object), so the server does not
+  read the object for it on every refresh. A cluster-scoped object's events
+  are matched without a namespace term: they carry no
+  `involvedObject.namespace`.
 - `/api/logs` accepts `tail` (default 300, max 5000), `previous=true`,
   `sinceSeconds`.
 - Secret values are redacted on every read route (`/api/resource`,

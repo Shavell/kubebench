@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -139,5 +140,64 @@ func TestRecentEvents(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An object's events are read from the watch cache, and a caller that
+// names the object's UID causes no read of the object.
+func TestListEventsWatchCacheAndUID(t *testing.T) {
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-1", Namespace: "shop", UID: "uid-now"}}
+	for _, tc := range []struct {
+		name, uid, wantUID string
+		wantGet            bool
+	}{
+		{"uid given", "uid-given", "uid-given", false},
+		{"uid looked up", "", "uid-now", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := fake.NewClientset(pod)
+			rt := NewRuntimeForTest(store.Cluster{Name: "t"}, cs, nil)
+			if _, err := rt.ListEvents(context.Background(), "shop", "Pod", "web-1", tc.uid); err != nil {
+				t.Fatal(err)
+			}
+			var gets int
+			var list *k8stesting.ListActionImpl
+			for _, a := range cs.Actions() {
+				switch a := a.(type) {
+				case k8stesting.GetActionImpl:
+					gets++
+				case k8stesting.ListActionImpl:
+					list = &a
+				}
+			}
+			if (gets > 0) != tc.wantGet {
+				t.Errorf("%d object reads, want any: %v", gets, tc.wantGet)
+			}
+			if list == nil {
+				t.Fatal("no events list")
+			}
+			if list.ListOptions.ResourceVersion != "0" {
+				t.Errorf("resourceVersion %q, want 0", list.ListOptions.ResourceVersion)
+			}
+			want := "involvedObject.kind=Pod,involvedObject.name=web-1,involvedObject.namespace=shop,involvedObject.uid=" + tc.wantUID
+			if got := list.ListOptions.FieldSelector; got != want {
+				t.Errorf("field selector %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The views' objects carry their UID, which their events tables send.
+func TestMappedObjectsCarryUID(t *testing.T) {
+	meta := metav1.ObjectMeta{Name: "x", Namespace: "shop", UID: "uid-1"}
+	for kind, uid := range map[string]string{
+		"Pod":        string(MapPod(&corev1.Pod{ObjectMeta: meta}).UID),
+		"Deployment": string(MapDeployment(&appsv1.Deployment{ObjectMeta: meta}).UID),
+		"Service":    string(MapService(&corev1.Service{ObjectMeta: meta}).UID),
+		"Node":       string(MapNode(&corev1.Node{ObjectMeta: meta}).UID),
+	} {
+		if uid != "uid-1" {
+			t.Errorf("%s uid = %q", kind, uid)
+		}
 	}
 }

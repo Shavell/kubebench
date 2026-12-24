@@ -98,7 +98,8 @@ export interface ClusterProvider {
    */
   reviewAccess(checks: AccessCheck[]): Promise<AccessReview>
   getResourceYaml(kind: string, namespace: string | null, name: string): Promise<string>
-  listEvents(kind: string, namespace: string | null, name: string): Promise<K8sEvent[]>
+  /** Events about one object; `uid` (metadata.uid) selects its incarnation, absent = the current one. */
+  listEvents(kind: string, namespace: string | null, name: string, uid?: string): Promise<K8sEvent[]>
   getPodLogs(namespace: string, pod: string, container: string, options?: PodLogOptions): Promise<string[]>
   /** Generic list for any catalog resource key (configmaps, secrets, …). */
   listResource(key: string, namespace?: string, options?: ResourceListOptions): Promise<ListResult<KubeObject>>
