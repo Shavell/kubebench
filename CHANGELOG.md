@@ -28,6 +28,13 @@ those commits.
   whose database stops answering leaves the Service instead of taking
   requests that fail; the startup and liveness probes stay on `/healthz`.
 
+### Fixed
+
+- Helm chart: An empty entry in `networkPolicy.apiServer.cidrs` or
+  `networkPolicy.extraEgressCIDRs` (what `--set key={}` produces) is refused
+  by the values schema instead of failing the upgrade on the cluster; the
+  chart README shows `--set-json` for these lists.
+
 ## [0.14.0] - 2026-12-24
 
 ### Security

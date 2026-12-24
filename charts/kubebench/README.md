@@ -257,6 +257,16 @@ networkPolicy:
     ports: [443, 6443]
 ```
 
+On the command line, give these lists with `--set-json`. To go back to
+looked-up addresses, pass an empty list:
+`--set-json 'networkPolicy.apiServer.cidrs=[]'`. `--set key={}` yields a
+list holding one empty string, which the chart refuses.
+
+```sh
+helm upgrade kubebench oci://ghcr.io/shavell/charts/kubebench -n kubebench --reset-then-reuse-values \
+  --set-json 'networkPolicy.apiServer.cidrs=["10.96.0.1/32","10.0.0.0/24"]'
+```
+
 Remote clusters, Helm repositories and other destinations go into
 `networkPolicy.extraEgressCIDRs` or `networkPolicy.extraEgress`; so does
 `api.github.com:443` for the update check, unless `config.updateMode` is
