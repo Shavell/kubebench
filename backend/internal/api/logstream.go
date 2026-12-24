@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -152,7 +153,7 @@ func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request, c *call
 		// A previous container's log does not grow; only a live
 		// selector stream follows pods that appear later.
 		if !req.opts.Previous {
-			follow = &selectorFollow{every: s.streams.logResolve, resolve: resolve}
+			follow = &selectorFollow{every: s.streams.logResolve, max: s.streams.logResolveMax, resolve: resolve}
 		}
 	}
 
@@ -165,12 +166,32 @@ func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request, c *call
 	streamLogs(ctx, sse, feeds, matched, s.streams.logHeartbeat, func() error { return s.stillAllowed(ctx, c, accessRead) }, follow)
 }
 
-// selectorFollow keeps a selector stream's pods current: every interval
-// resolve lists the containers the selector matches now (at most
-// maxStreamPods, and how many pods matched).
+// selectorFollow keeps a selector stream's pods current: resolve lists
+// the containers the selector matches now (and how many pods matched),
+// first after every. While it finds the same containers the interval
+// doubles, up to max (every when max is lower); a change, or the end of
+// a followed log, brings it back to every.
 type selectorFollow struct {
 	every   time.Duration
+	max     time.Duration
 	resolve func(ctx context.Context) ([]logFeed, int, error)
+}
+
+// next is the interval after one of interval that found the same
+// containers.
+func (f *selectorFollow) next(interval time.Duration) time.Duration {
+	return max(min(2*interval, f.max), f.every)
+}
+
+// feedSet identifies what a resolve found: the containers, whether they
+// have run, and the number of matching pods.
+func feedSet(feeds []logFeed, matched int) string {
+	keys := make([]string, 0, len(feeds))
+	for _, f := range feeds {
+		keys = append(keys, f.key()+"/"+strconv.FormatBool(f.source.Started))
+	}
+	slices.Sort(keys)
+	return strconv.Itoa(matched) + "\n" + strings.Join(keys, "\n")
 }
 
 // logFeed is one container log of a stream.
@@ -282,8 +303,14 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 	if !announce() {
 		return
 	}
-	// resync follows what follow.resolve found and reports whether the
-	// stream may go on.
+	// The interval of follow.resolve, and what it found last.
+	var interval time.Duration
+	var lastSet string
+	if follow != nil {
+		interval, lastSet = follow.every, feedSet(feeds, matched)
+	}
+	// resync follows what follow.resolve found, sets the interval to the
+	// next round and reports whether the stream may go on.
 	resync := func() bool {
 		found, total, err := follow.resolve(ctx)
 		if err != nil {
@@ -293,6 +320,11 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 			// A failed list (API server briefly away) changes nothing.
 			data, _ := json.Marshal(reason.Message{Text: err.Error()})
 			return sse.event("error", string(data)) == nil
+		}
+		if set := feedSet(found, total); set != lastSet {
+			interval, lastSet = follow.every, set
+		} else {
+			interval = follow.next(interval)
 		}
 		now := map[string]logFeed{}
 		for _, f := range found {
@@ -322,10 +354,11 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 		return !changed || announce()
 	}
 	var resolveC <-chan time.Time
+	var resolveTimer *time.Timer
 	if follow != nil {
-		t := time.NewTicker(follow.every)
-		defer t.Stop()
-		resolveC = t.C
+		resolveTimer = time.NewTimer(interval)
+		defer resolveTimer.Stop()
+		resolveC = resolveTimer.C
 	}
 
 	// The feeds stop as well when the server stops, so its end is
@@ -358,10 +391,16 @@ func streamLogs(ctx context.Context, sse *sseWriter, feeds []logFeed, matched in
 			if !resync() {
 				return
 			}
+			resolveTimer.Reset(interval)
 		case key := <-ended:
 			if _, ok := active[key]; ok {
 				delete(active, key) // stays in seen: not reopened
 				order = slices.DeleteFunc(order, func(k string) bool { return k == key })
+				if follow != nil {
+					// Its pod may be gone or restarting: look soon.
+					interval = follow.every
+					resolveTimer.Reset(interval)
+				}
 			}
 			if len(active) > 0 || follow != nil {
 				continue

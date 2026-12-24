@@ -27,6 +27,12 @@ those commits.
 - Helm chart and manifests: The readiness probe asks `/readyz`, so a pod
   whose database stops answering leaves the Service instead of taking
   requests that fail; the startup and liveness probes stay on `/healthz`.
+- A custom resource list reads only its own CustomResourceDefinition instead
+  of every definition in the cluster, so it opens faster on clusters with many
+  CRDs.
+- A log stream that follows the pods of a selector lists them from the API
+  server's cache, and less often while they stay the same (from every 5 s up
+  to every 60 s, back to 5 s on a change).
 
 ### Fixed
 
@@ -48,6 +54,12 @@ those commits.
   warnings no longer load every Event either.
 - A detail page's events table reads from the API server's cache and no
   longer reads its object again on every refresh.
+- API: `GET /api/crds/{name}` returns one CustomResourceDefinition, described
+  as in `GET /api/crds` (`docs/api.md`).
+- With impersonation, each user's last security report is kept for an hour
+  and at most 64 of them; before, they were never released. After that the
+  Security pages ask for a new scan.
+- The cache of plugin availability no longer grows past its limit.
 
 ## [0.14.0] - 2026-12-24
 

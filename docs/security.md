@@ -127,7 +127,8 @@ Kubernetes impersonation headers naming them:
   live-update informers. Their results are filtered per user: a live-update
   stream only reports changes in namespaces its user may list, counts use
   the informer cache only where the user may list, metrics need the user's
-  `metrics.k8s.io` access, and security scans are kept per user. Results
+  `metrics.k8s.io` access, and security scans are kept per user (for an
+  hour, at most 64 users' reports). Results
   of one user's requests are never served to another (each identity has
   its own clients and caches, bounded and expiring after minutes).
 - **RBAC-aware UI.** Buttons the cluster would refuse (delete, edit,

@@ -392,6 +392,7 @@ answer `400` (`field.invalid`) to it.
 | GET | `/api/events/recent` | `?limit=&ns=&type=` (`limit` required, 1–10000; `type` `Normal` or `Warning`, absent = both) | the `limit` most recently seen Event objects (as `/api/resource?key=events` lists them), newest first, of every namespace or of `ns`; `X-KubeBench-List-Remaining: <n>` when more match. The whole list is read (from the watch cache) but only the newest are kept |
 | GET | `/api/logs` | `?ns=&pod=&container=&tail=` (default 300, max 5000) `&previous=&sinceSeconds=` | `string[]` (lines) |
 | GET | `/api/crds` | — | `CrdDefinition[]`; `printerColumns` `[{name, type, description?, priority}]` are the `additionalPrinterColumns` of the listed (first served) version in order, without Name, Namespace and Age; `scale` `{specReplicasPath, statusReplicasPath, labelSelectorPath?}` is that version's `scale` subresource, omitted when it has none (the kind cannot be scaled) |
+| GET | `/api/crds/{name}` | — | One `CrdDefinition`, by its name (`<plural>.<group>`), as `/api/crds` describes it; read with a single get, so a page about one CRD does not list every definition; 404 when there is none |
 | GET | `/api/crds/instances` | `?crd=<name>&limit=` | `CustomResource[]`; `extra` maps each printer column to its value, evaluated on the redacted object with full JSONPath (filters, indexes) and formatted by type like `kubectl get` (a `date` as an age); a column without a value is missing; for a CRD with `scale`, `replicas` is the integer at its `specReplicasPath` (omitted when there is none) |
 | GET | `/api/k8s/{path...}` | the Kubernetes API's own query | raw JSON (passthrough, below) |
 
@@ -540,7 +541,9 @@ fields (counts, capacity, requests, limits) are always present.
   first, then one `data:` line per log line (prefixed `[pod/container]` with
   a selector), `event: error` with a reason message (a failing log, or why
   the server ended the stream), `event: end`, and `: ping` every 15 s. A
-  live selector stream (not `previous`) re-lists its pods every 5 s,
+  live selector stream (not `previous`) re-lists its pods after 5 s (the
+  interval doubles up to 60 s while it finds the same pods and is back to
+  5 s on a change or when a followed log ends),
   follows pods that start to match once their container runs (up to 10 at
   once), closes the logs of
   pods that stopped matching, sends another `event: pods` on every change
@@ -679,7 +682,7 @@ Always available. Scans only read the cluster.
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
 | POST | `/scan` | read | `{"includeSystem"?: bool}` | the report: `generatedAt`, `score`, `counts`, `findings`, `skipped`, `warnings`, `inventory`, `systemNamespaces`; `409` while a scan with other options runs. On OpenShift the SCC checks run too (category `openshift`, target `scc`; §7.15) and `inventory` counts `securitycontextconstraints` |
-| GET | `/report` | read | — | the last report of the cluster, or `null` |
+| GET | `/report` | read | — | the last report of the cluster, or `null`; with impersonation the caller's own, kept for an hour |
 | GET | `/checks` | read | — | the check catalog |
 | GET | `/export` | read | `?format=md\|csv` | a file download; `404` before the first scan |
 | GET | `/accepted` | read | — | stored acceptances `{key, checkId, resource, by, reason, at, expiresAt?, expired}`; with impersonation only those of findings in the caller's last scan (admins: all) |

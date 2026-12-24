@@ -1173,7 +1173,10 @@ and `new-resource` with `{namespace?, kind?}` (see 7.2);
   pods), then `data:` one log line per event, `event: error` (a reason
   message, §3.3), `event: end`, `: ping` every 15 s. Also `?selector=<labelSelector>` (≤10 pods at
   once, lines prefixed `[pod/container]`). A live selector stream (not
-  `previous`) lists the matching pods again every 5 s: pods that start to
+  `previous`) lists the matching pods again after 5 s, from the API
+  server's watch cache; while it finds the same pods the interval doubles
+  up to 60 s, and a change or the end of a followed log brings it back to
+  5 s. Pods that start to
   match (new, rescheduled, or recreated under the same name, told apart by
   UID) are followed from their `tail` once their container has run (a pod
   still being created, also one that matched when the stream opened, waits
@@ -3067,7 +3070,10 @@ that user's access:
   node series and the usage (else the usage is unavailable), `get
   pods.metrics.k8s.io` in the Pod's namespace for Pod series; refusals are
   Kubernetes 403s with the `kubernetes.forbidden_*` reasons (§3.3).
-- **Security scans** are run and kept per identity.
+- **Security scans** are run and kept per identity: a user's last report
+  for an hour, at most 64 of them (the oldest goes first); after that the
+  user has no last scan again (`GET /report` answers `null`, `/accept`
+  `409`, `/export` `404`).
 - **Helm** runs with the view's config, so release Secrets are read and
   written as the user.
 

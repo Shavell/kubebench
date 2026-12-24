@@ -701,3 +701,135 @@ func TestStreamLogsForgetsPodsThatLeft(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// backoffStream runs a live selector stream (base interval 10ms, at most
+// 400ms) whose resolve finds the pods in *current, each with a log that
+// stays open until its pipe is closed. Every resolve sends its time on
+// the returned channel.
+type backoffStream struct {
+	mu      sync.Mutex
+	current []string
+	logs    map[string]*io.PipeWriter
+	rounds  chan time.Time
+	w       *syncRecorder
+	cancel  context.CancelFunc
+	done    chan struct{}
+}
+
+func startBackoffStream(t *testing.T, pods ...string) *backoffStream {
+	t.Helper()
+	b := &backoffStream{current: pods, logs: map[string]*io.PipeWriter{}, rounds: make(chan time.Time, 1000),
+		w: &syncRecorder{header: http.Header{}}, done: make(chan struct{})}
+	sse, err := startSSE(b.w, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(pod string) logFeed {
+		return feed(pod, func(context.Context) (io.ReadCloser, error) {
+			r, w := io.Pipe()
+			b.mu.Lock()
+			b.logs[pod] = w
+			b.mu.Unlock()
+			return r, nil
+		})
+	}
+	found := func() ([]logFeed, int) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		var out []logFeed
+		for _, p := range b.current {
+			out = append(out, open(p))
+		}
+		return out, len(b.current)
+	}
+	resolve := func(context.Context) ([]logFeed, int, error) {
+		feeds, n := found()
+		b.rounds <- time.Now()
+		return feeds, n, nil
+	}
+	var ctx context.Context
+	ctx, b.cancel = context.WithCancel(context.Background())
+	go func() {
+		defer close(b.done)
+		feeds, matched := found()
+		streamLogs(ctx, sse, feeds, matched, time.Hour, nil,
+			&selectorFollow{every: 10 * time.Millisecond, max: 400 * time.Millisecond, resolve: resolve})
+	}()
+	t.Cleanup(func() {
+		b.cancel()
+		<-b.done
+	})
+	return b
+}
+
+// next waits for the next resolve and returns its time.
+func (b *backoffStream) next(t *testing.T) time.Time {
+	t.Helper()
+	select {
+	case at := <-b.rounds:
+		return at
+	case <-time.After(5 * time.Second):
+		t.Fatalf("no resolve within 5s: %q", b.w.String())
+		return time.Time{}
+	}
+}
+
+// settle waits until the interval reached its maximum: two resolves
+// 400ms apart.
+func (b *backoffStream) settle(t *testing.T) time.Time {
+	t.Helper()
+	last := b.next(t)
+	for range 20 {
+		at := b.next(t)
+		if at.Sub(last) >= 350*time.Millisecond {
+			return at
+		}
+		last = at
+	}
+	t.Fatalf("the resolve interval never grew to its maximum")
+	return time.Time{}
+}
+
+// While a selector stream finds the same pods, it lists them less and
+// less often, up to its maximum interval.
+func TestStreamLogsFollowBacksOff(t *testing.T) {
+	b := startBackoffStream(t, "a")
+	start := time.Now()
+	b.settle(t)
+	// 10+20+40+80+160+320+400ms: about seven rounds instead of a hundred.
+	if n := len(b.rounds); n > 3 {
+		t.Fatalf("%d resolves left over after settling", n)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("settling took %v", took)
+	}
+}
+
+// A change in the matching pods brings the interval back to its base.
+func TestStreamLogsFollowResetsOnChange(t *testing.T) {
+	b := startBackoffStream(t, "a")
+	b.settle(t)
+	b.mu.Lock()
+	b.current = []string{"a", "b"}
+	b.mu.Unlock()
+	seen := b.next(t) // finds b
+	if gap := b.next(t).Sub(seen); gap > 150*time.Millisecond {
+		t.Fatalf("next resolve %v after the change, want about 10ms", gap)
+	}
+}
+
+// The end of a followed log brings the interval back to its base too: the
+// pod may be gone or restarting.
+func TestStreamLogsFollowResetsWhenALogEnds(t *testing.T) {
+	b := startBackoffStream(t, "a")
+	b.settle(t)
+	// Right after a resolve, so that the next one would be 400ms away.
+	b.mu.Lock()
+	log := b.logs["a"]
+	b.mu.Unlock()
+	ended := time.Now()
+	_ = log.Close()
+	if gap := b.next(t).Sub(ended); gap > 150*time.Millisecond {
+		t.Fatalf("next resolve %v after the log ended, want about 10ms", gap)
+	}
+}

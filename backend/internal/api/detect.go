@@ -23,7 +23,8 @@ type detectKey struct {
 	identity  string // kube.Runtime.IdentityKey
 }
 
-// maxDetectEntries bounds the cache; beyond it expired entries go.
+// maxDetectEntries bounds the cache; beyond it expired entries go, then
+// the one that expires first.
 const maxDetectEntries = 4096
 
 type detectEntry struct {
@@ -62,17 +63,33 @@ func (d *detectCache) status(p plugin.Plugin, rt *kube.Runtime) plugin.Status {
 	st := p.Detect(ctx, rt)
 	if probed && ctx.Err() == nil {
 		d.mu.Lock()
-		if len(d.entries) >= maxDetectEntries {
-			for k, e := range d.entries {
-				if !d.now().Before(e.expires) {
-					delete(d.entries, k)
-				}
-			}
+		if _, ok := d.entries[key]; !ok && len(d.entries) >= maxDetectEntries {
+			d.evictLocked()
 		}
 		d.entries[key] = detectEntry{status: st, expires: d.now().Add(detectTTL)}
 		d.mu.Unlock()
 	}
 	return st
+}
+
+// evictLocked makes room for one entry: expired entries go and, when none
+// did, the one that expires first.
+func (d *detectCache) evictLocked() {
+	now := d.now()
+	var first detectKey
+	var firstExpires time.Time
+	for k, e := range d.entries {
+		if !now.Before(e.expires) {
+			delete(d.entries, k)
+			continue
+		}
+		if firstExpires.IsZero() || e.expires.Before(firstExpires) {
+			first, firstExpires = k, e.expires
+		}
+	}
+	if len(d.entries) >= maxDetectEntries {
+		delete(d.entries, first)
+	}
 }
 
 // waitFor runs wait with a context that ends after timeout.

@@ -58,7 +58,9 @@ func (r *Runtime) PodLogSource(ctx context.Context, namespace, pod, container st
 // container do not match; without one, each pod's default container is
 // followed.
 func (r *Runtime) SelectorLogSources(ctx context.Context, namespace, selector, container string, limit int) ([]LogSource, int, error) {
-	list, err := r.CS.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector})
+	// From the watch cache: a live stream lists again every few seconds.
+	// No limit, since every match counts.
+	list, err := r.CS.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector, ResourceVersion: "0"})
 	if err != nil {
 		return nil, 0, err
 	}

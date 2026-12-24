@@ -85,8 +85,13 @@ type printerColumn struct {
 	path *jsonpath.JSONPath
 }
 
+// getCrd reads one CustomResourceDefinition by name (<plural>.<group>).
+func (r *Runtime) getCrd(ctx context.Context, crdName string) (*unstructured.Unstructured, error) {
+	return r.Dyn.Resource(crdGVR).Get(ctx, crdName, metav1.GetOptions{})
+}
+
 func (r *Runtime) crdSpec(ctx context.Context, crdName string) (*crdSpec, error) {
-	obj, err := r.Dyn.Resource(crdGVR).Get(ctx, crdName, metav1.GetOptions{})
+	obj, err := r.getCrd(ctx, crdName)
 	if err != nil {
 		return nil, err
 	}
@@ -232,36 +237,52 @@ func (r *Runtime) ListCrds(ctx context.Context) ([]CrdInfo, error) {
 		return nil, err
 	}
 	out := []CrdInfo{}
-	for _, item := range items {
-		versions := []string{}
-		vs, _, _ := unstructured.NestedSlice(item.Object, "spec", "versions")
-		for _, v := range vs {
-			if vm, ok := v.(map[string]any); ok {
-				if served, _ := vm["served"].(bool); served {
-					if name, ok := vm["name"].(string); ok {
-						versions = append(versions, name)
-					}
+	for i := range items {
+		out = append(out, crdInfo(&items[i]))
+	}
+	return out, nil
+}
+
+// GetCrd describes one CRD as ListCrds does, with a single get instead of
+// a list of every definition (with their schemas).
+func (r *Runtime) GetCrd(ctx context.Context, crdName string) (*CrdInfo, error) {
+	obj, err := r.getCrd(ctx, crdName)
+	if err != nil {
+		return nil, err
+	}
+	info := crdInfo(obj)
+	return &info, nil
+}
+
+// crdInfo describes a CustomResourceDefinition object.
+func crdInfo(item *unstructured.Unstructured) CrdInfo {
+	versions := []string{}
+	vs, _, _ := unstructured.NestedSlice(item.Object, "spec", "versions")
+	for _, v := range vs {
+		if vm, ok := v.(map[string]any); ok {
+			if served, _ := vm["served"].(bool); served {
+				if name, ok := vm["name"].(string); ok {
+					versions = append(versions, name)
 				}
 			}
 		}
-		_, cols, scale := listedVersion(item.Object)
-		shortNames, _, _ := unstructured.NestedStringSlice(item.Object, "spec", "names", "shortNames")
-		if shortNames == nil {
-			shortNames = []string{}
-		}
-		out = append(out, CrdInfo{
-			Name:           item.GetName(),
-			Group:          str(item.Object, "spec", "group"),
-			Kind:           str(item.Object, "spec", "names", "kind"),
-			Versions:       versions,
-			Scope:          str(item.Object, "spec", "scope"),
-			ShortNames:     shortNames,
-			Age:            FormatAge(item.GetCreationTimestamp().Time),
-			PrinterColumns: columnInfos(cols),
-			Scale:          scale,
-		})
 	}
-	return out, nil
+	_, cols, scale := listedVersion(item.Object)
+	shortNames, _, _ := unstructured.NestedStringSlice(item.Object, "spec", "names", "shortNames")
+	if shortNames == nil {
+		shortNames = []string{}
+	}
+	return CrdInfo{
+		Name:           item.GetName(),
+		Group:          str(item.Object, "spec", "group"),
+		Kind:           str(item.Object, "spec", "names", "kind"),
+		Versions:       versions,
+		Scope:          str(item.Object, "spec", "scope"),
+		ShortNames:     shortNames,
+		Age:            FormatAge(item.GetCreationTimestamp().Time),
+		PrinterColumns: columnInfos(cols),
+		Scale:          scale,
+	}
 }
 
 // ListCustomResources lists the objects of a CRD for a view: at most limit
