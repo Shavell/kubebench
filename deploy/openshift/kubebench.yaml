@@ -194,6 +194,13 @@ spec:
               value: "false"
             - name: KUBEBENCH_UPDATE_MODE
               value: "stable"
+            # The Go runtime collects garbage harder as its heap nears the
+            # container's memory limit (without a limit: the node's memory)
+            # rather than outgrowing it. extraEnv may set another value.
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.memory
           startupProbe:
             httpGet:
               path: /healthz

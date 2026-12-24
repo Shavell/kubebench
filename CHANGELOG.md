@@ -60,6 +60,16 @@ those commits.
   and at most 64 of them; before, they were never released. After that the
   Security pages ask for a new scan.
 - The cache of plugin availability no longer grows past its limit.
+### Fixed
+
+- Metrics: The metrics-server sampler's memory no longer grows with the
+  cluster's Pods. It keeps an hour of cluster and node use, reads the nodes'
+  capacity every few minutes instead of on every scrape, and reads Pod
+  metrics only for the Pods whose charts are open (up to 200 per cluster). A
+  Pod's chart starts when it is first opened, with the Pod's current use. A
+  failing read of Pod metrics no longer hides the cluster and node charts.
+- Helm chart: `GOMEMLIMIT` is set from the container's memory limit, so the
+  server collects garbage harder before it reaches the limit.
 
 ## [0.14.0] - 2026-12-24
 

@@ -482,6 +482,12 @@ unavailable source carries that reason as `unavailable: {"error",
 "reason", "params"}`; Prometheus says `metrics.no_prometheus`, or why
 OpenShift monitoring cannot be used (`metrics.thanos_*`).
 
+From metrics-server, cluster and node series cover the last hour. A Pod's
+series starts when it is first asked for, with the Pod's current use, and
+grows with every scrape (15 s) while it is asked for again within 15
+minutes; at most 200 Pods per cluster keep a series (the ones asked for
+most recently). A failing read of Pod metrics fails Pod series only.
+
 `ClusterStats.cpuUsagePercent`/`memoryUsagePercent` and
 `ClusterAllocation.{cpu,memory}.usage` come from the newest metrics-server
 sample, else from Prometheus' current values; when neither has them they
