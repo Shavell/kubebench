@@ -17,7 +17,8 @@ import type { WatchChange } from './types.ts'
  *   meanwhile make one more refresh after it;
  * - a query whose live refreshes follow each other within BURST_WINDOW_MS
  *   waits longer each time (1 s, 2 s, 4 s, then every MAX_GAP_MS, and at
- *   least as long as its last read took) until changes calm down.
+ *   least as long as its last read took) until changes calm down;
+ * - a query with a minGapMs never refreshes live more often than that.
  * refreshData() (a change the UI made) refreshes visible queries at once.
  */
 
@@ -33,6 +34,13 @@ export interface QueryScope {
   topics?: readonly string[]
   /** The one namespace the query reads; absent = all namespaces (or cluster-scoped). */
   namespace?: string
+  /**
+   * The shortest time between two live refreshes of the query, on top of
+   * the pacing above: for reads that are expensive while their topic
+   * changes often for reasons that rarely concern them. refreshData()
+   * still refreshes at once.
+   */
+  minGapMs?: number
 }
 
 /** Live refreshes closer together than this count as one burst. */
@@ -119,7 +127,7 @@ function clearTimer(entry: QueryEntry): void {
 /** The wait before the next live refresh of entry, after its last one. */
 function gap(entry: QueryEntry): number {
   const backoff = entry.burst === 0 ? 0 : Math.min(MIN_GAP_MS * 2 ** (entry.burst - 1), MAX_GAP_MS)
-  return Math.max(backoff, Math.min(entry.lastDuration, MAX_GAP_MS))
+  return Math.max(backoff, Math.min(entry.lastDuration, MAX_GAP_MS), entry.scope.minGapMs ?? 0)
 }
 
 function runLive(entry: QueryEntry): void {

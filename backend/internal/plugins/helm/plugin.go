@@ -27,17 +27,23 @@ type Plugin struct {
 	// env is set by Start, before the server accepts requests.
 	env *environment
 	// actions builds the Helm action configuration for a namespace of a
-	// cluster ("" = all namespaces); tests replace it with in-memory
-	// release storage.
-	actions func(rt *kube.Runtime, namespace string) (*action.Configuration, error)
+	// cluster ("" = all namespaces) whose reads end with ctx (reads only:
+	// mutations pass context.Background()); tests replace it with
+	// in-memory release storage.
+	actions func(ctx context.Context, rt *kube.Runtime, namespace string) (*action.Configuration, error)
+	// secretSource builds the clients the release list reads release
+	// Secrets with; tests replace it with fakes.
+	secretSource func(ctx context.Context, rt *kube.Runtime) (*releaseSource, error)
+	// summaries caches the release list's decoded summaries.
+	summaries *summaryCache
 }
 
 // New returns the plugin; it serves once Start has prepared its data
 // directory.
 func New() *Plugin {
-	p := &Plugin{}
-	p.actions = func(rt *kube.Runtime, namespace string) (*action.Configuration, error) {
-		return p.env.newActionConfig(rt, namespace)
+	p := &Plugin{secretSource: newReleaseSource, summaries: newSummaryCache()}
+	p.actions = func(ctx context.Context, rt *kube.Runtime, namespace string) (*action.Configuration, error) {
+		return p.env.newActionConfig(ctx, rt, namespace)
 	}
 	return p
 }

@@ -39,6 +39,15 @@ those commits.
   terminals and service browser pages keep it open. Set the time with
   `KUBEBENCH_CLUSTER_IDLE_TIMEOUT` (`0` keeps connections open).
   `GET /api/watch/status` reports the open connections as `runtimes`.
+- Helm: The sidebar lists the releases of the namespace selected in the
+  status bar, like the Releases page, and release lists refresh for changes
+  made outside KubeBench at most every 15 seconds, as any Secret change in
+  the cluster made them read every release again.
+- Helm: Listing releases reads and decodes only the latest revision of each
+  release, keeps what it decoded until the release changes, and stops,
+  like every other release read, when the request ends; on clusters with
+  many releases and long histories it no longer reads every stored
+  revision.
 
 ### Fixed
 

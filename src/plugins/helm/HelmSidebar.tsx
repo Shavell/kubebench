@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
+import { useContextStore } from '@/core/store/contextStore'
 import { useLayoutStore } from '@/core/store/layoutStore'
 import { usePluginQuery } from '@/data/pluginData'
 import { SidebarErrors } from '@/shared/SidebarErrors'
 import { Tree, type TreeNode } from '@/shared/Tree'
 import { helmData } from './data'
 import { NS } from './i18n'
+import { releaseListScope, releaseNamespace } from './releaseScope'
 import {
   INSTALL_TAB_ID,
   openInstallTab,
@@ -19,7 +21,8 @@ import {
 export function HelmSidebar() {
   const { t } = useTranslation(NS)
   const activeTabId = useLayoutStore((s) => s.activeTabId)
-  const releasesQuery = usePluginQuery(() => helmData().listReleases(), [], { topics: ['secrets'] })
+  const scope = releaseNamespace(useContextStore((s) => s.namespace))
+  const releasesQuery = usePluginQuery(() => helmData().listReleases(scope), [scope], releaseListScope(scope))
   const reposQuery = usePluginQuery(() => helmData().listRepos(), [])
   const releases = releasesQuery.data ?? []
 

@@ -2,6 +2,7 @@ package helm
 
 import (
 	"bytes"
+	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -256,9 +257,9 @@ func TestReleaseBooleanQueries(t *testing.T) {
 				}
 			}
 			actions := h.p.actions
-			h.p.actions = func(rt *kube.Runtime, ns string) (*action.Configuration, error) {
+			h.p.actions = func(ctx context.Context, rt *kube.Runtime, ns string) (*action.Configuration, error) {
 				t.Error("invalid flag reached release actions")
-				return actions(rt, ns)
+				return actions(ctx, rt, ns)
 			}
 			fails(t, h.do(tc.method, tc.path, body), http.StatusBadRequest, "bad_request")
 		})
