@@ -184,6 +184,19 @@ service browser (a frontend plugin on new core proxy routes).
 - **Safer actions**: one-step scales cannot act on a stale count, and
   counts that could not be read show as unknown instead of 0.
 
+## v0.14 (released 2026-12-24)
+
+- **Stable API surface**: one request reader for every route, the v0.4
+  request forms removed, and snapshot tests that pin routes, reason codes,
+  audit actions and the plugin SDK ahead of 1.0
+  ([compatibility](docs/compatibility.md)).
+- **Group mappings by cluster ID** (schema v11), with pending mappings and
+  faster audit queries.
+- **Verified releases**: built only from tags on `main` after CI, Trivy, the
+  end-to-end suite with real identity providers and the upgrade test; images
+  tagged and the signed chart pushed only after the release is published;
+  `install.sh` served from the release and checked against its signature.
+
 ## Next (candidates)
 
 Collected from the [design contract](docs/design.md), the

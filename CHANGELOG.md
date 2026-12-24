@@ -16,7 +16,7 @@ those commits.
 
 ## [Unreleased]
 
-## [0.14.0-rc.2] - 2026-12-24
+## [0.14.0] - 2026-12-24
 
 ### Security
 
@@ -117,6 +117,10 @@ those commits.
 - Helm chart: A `helm upgrade` that changes the OIDC client secret, the LDAP bind
   password or an identity provider CA bundle restarts the pod, which read the
   old value until it was restarted by hand.
+
+## [0.14.0-rc.2] - 2026-12-24
+
+Pre-release of 0.14.0, with the same changes (listed under 0.14.0).
 
 ## [0.13.0] - 2026-12-23
 
@@ -1081,7 +1085,8 @@ resource names, the forced password change, the moved Helm routes).
 - Container image and Helm chart for running KubeBench inside the cluster it
   manages.
 
-[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.14.0-rc.2...HEAD
+[Unreleased]: https://github.com/Shavell/kubebench/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Shavell/kubebench/compare/v0.13.0...v0.14.0
 [0.14.0-rc.2]: https://github.com/Shavell/kubebench/compare/v0.13.0...v0.14.0-rc.2
 [0.13.0]: https://github.com/Shavell/kubebench/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Shavell/kubebench/compare/v0.11.0...v0.12.0
