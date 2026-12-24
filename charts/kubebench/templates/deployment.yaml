@@ -136,7 +136,7 @@ spec:
           {{- if .enabled }}
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
               {{- if $tlsSecret }}
               scheme: HTTPS

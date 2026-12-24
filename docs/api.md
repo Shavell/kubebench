@@ -204,7 +204,8 @@ Unknown `/api` paths answer `404 not_found`.
 
 | Method | Path | Level | Answer |
 |---|---|---|---|
-| GET | `/healthz` | public | `{"status":"ok"}` |
+| GET | `/healthz` | public | `{"status":"ok"}`: the process answers (liveness) |
+| GET | `/readyz` | public | `{"status":"ok"}` when the database answers a read within 2 s; `503 {"status":"unavailable"}` when it does not and while the server shuts down (readiness). It does not check that the database can be written |
 | GET | `/api/version` | public | `{"version","commit","date"}` |
 
 ## Session and account

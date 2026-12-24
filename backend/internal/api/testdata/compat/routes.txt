@@ -97,6 +97,7 @@ GET /healthz public
 GET /plugins/{id}/{file...} authed
 GET /proxy/{token} public
 GET /proxy/{token}/{path...} public
+GET /readyz public
 OPTIONS /proxy/{token}/{path...} public
 PATCH /api/auth/me authed
 PATCH /api/clusters/{id} admin

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 )
@@ -33,17 +32,26 @@ type AuditQuery struct {
 	Action  string // case-insensitive substring
 }
 
-// InsertAudit appends a row; a zero Time means now.
+// auditWriteTimeout bounds how long InsertAudit waits for the database.
+// It does not end with the request: a client that goes away must not
+// cancel the row of what it did.
+var auditWriteTimeout = 10 * time.Second
+
+// InsertAudit appends a row; a zero Time means now. It gives up after
+// auditWriteTimeout, so a database that stopped answering does not hold
+// the request that is being audited.
 func (s *Store) InsertAudit(e AuditEntry) error {
 	if e.Time.IsZero() {
 		e.Time = now()
 	}
-	_, err := s.db.Exec(
+	ctx, cancel := context.WithTimeout(context.Background(), auditWriteTimeout)
+	defer cancel()
+	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO audit_log (ts, username, cluster, action, target, status, detail, impersonated_user, impersonated_groups)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.Time.UTC(), e.Username, e.Cluster, e.Action, e.Target, e.Status, e.Detail, e.ImpersonatedUser, e.ImpersonatedGroups,
 	)
-	return err
+	return withContext(ctx, err)
 }
 
 // ListAudit returns a page of the log. The user and cluster filters walk
@@ -52,11 +60,10 @@ func (s *Store) InsertAudit(e AuditEntry) error {
 // connection, which other requests wait for meanwhile.
 func (s *Store) ListAudit(ctx context.Context, q AuditQuery) ([]AuditEntry, error) {
 	out, err := s.listAudit(ctx, q)
-	if err != nil && ctx.Err() != nil {
-		// An interrupted statement reports SQLite's own error.
-		return nil, errors.Join(ctx.Err(), err)
+	if err != nil {
+		return nil, withContext(ctx, err)
 	}
-	return out, err
+	return out, nil
 }
 
 func (s *Store) listAudit(ctx context.Context, q AuditQuery) ([]AuditEntry, error) {

@@ -162,7 +162,7 @@ func (s *Server) handleLogStream(w http.ResponseWriter, r *http.Request, c *call
 		return // the client is gone
 	}
 	// A logout or a revoked assignment ends the stream too.
-	streamLogs(ctx, sse, feeds, matched, s.streams.logHeartbeat, func() error { return s.stillAllowed(c, accessRead) }, follow)
+	streamLogs(ctx, sse, feeds, matched, s.streams.logHeartbeat, func() error { return s.stillAllowed(ctx, c, accessRead) }, follow)
 }
 
 // selectorFollow keeps a selector stream's pods current: every interval

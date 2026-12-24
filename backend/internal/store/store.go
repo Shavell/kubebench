@@ -4,6 +4,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"io/fs"
@@ -131,6 +132,27 @@ func OpenWith(path string, opts Options) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// Ready reports whether the database answers a read of a real table
+// before ctx ends (the readiness probe, GET /readyz). It does not try a
+// write, so a database that has become read-only still counts as ready.
+func (s *Store) Ready(ctx context.Context) error {
+	if err := s.db.PingContext(ctx); err != nil {
+		return withContext(ctx, err)
+	}
+	var found bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&found)
+	return withContext(ctx, err)
+}
+
+// withContext adds why ctx ended to err: a statement interrupted by its
+// context reports SQLite's own error.
+func withContext(ctx context.Context, err error) error {
+	if err != nil && ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+		return errors.Join(ctx.Err(), err)
+	}
+	return err
+}
 
 // dbFileMode keeps the database, which holds cluster credentials and
 // session tokens, readable by the server's own account only. SQLite gives

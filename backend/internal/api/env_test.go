@@ -183,7 +183,7 @@ func (e *testEnv) request(method, target, user string, body any) *http.Request {
 		req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens[user]})
 		// Model a fresh page for each request. Tests of stale or absent
 		// pins use serve directly.
-		if u, err := e.store.UserBySession(e.tokens[user]); err == nil && u.ActiveClusterID != nil {
+		if u, err := e.store.UserBySession(context.Background(), e.tokens[user]); err == nil && u.ActiveClusterID != nil {
 			req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(*u.ActiveClusterID))
 		}
 	}

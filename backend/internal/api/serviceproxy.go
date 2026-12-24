@@ -239,7 +239,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 		failPage(http.StatusBadRequest, err.Error())
 		return
 	}
-	cluster, readOnly, user, role, err := s.proxyAccess(g)
+	cluster, readOnly, user, role, err := s.proxyAccess(r.Context(), g)
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
@@ -251,7 +251,7 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 	}
 	// A retry checks the grant's access again; see runtimeFor.
 	cluster, rt, err := s.runtimeFor(cluster, func() (*store.Cluster, error) {
-		fresh, freshReadOnly, freshUser, freshRole, err := s.proxyAccess(g)
+		fresh, freshReadOnly, freshUser, freshRole, err := s.proxyAccess(r.Context(), g)
 		if err == nil {
 			readOnly, user, role = freshReadOnly, freshUser, freshRole
 		}
@@ -294,8 +294,8 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request, _ *call) {
 // proxyAccess checks, for every proxied request, that the grant's session
 // is alive and its user still holds the browse access on the grant's
 // cluster; readOnly reports a read-only cluster.
-func (s *Server) proxyAccess(g svcproxy.Grant) (cluster *store.Cluster, readOnly bool, user *store.User, role string, err error) {
-	user, err = s.store.UserBySession(g.Session)
+func (s *Server) proxyAccess(ctx context.Context, g svcproxy.Grant) (cluster *store.Cluster, readOnly bool, user *store.User, role string, err error) {
+	user, err = s.store.UserBySession(ctx, g.Session)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, false, nil, "", fail(http.StatusUnauthorized, plugin.CodeSessionExpired, reasonKubeBenchEnded, nil)
 	}

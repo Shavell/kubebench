@@ -35,7 +35,7 @@ func (e *testEnv) raw(method, target, user, contentType, body string) *httptest.
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: e.tokens[user]})
-	if u, err := e.store.UserBySession(e.tokens[user]); err == nil && u.ActiveClusterID != nil {
+	if u, err := e.store.UserBySession(context.Background(), e.tokens[user]); err == nil && u.ActiveClusterID != nil {
 		req.Header.Set("X-KubeBench-Cluster", fmt.Sprint(*u.ActiveClusterID))
 	}
 	return e.serve(req)

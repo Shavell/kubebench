@@ -468,7 +468,7 @@ kubectl -n kubebench delete pvc/kubebench-data secret/kubebench-auth
 | `hostUsers` | `null` | `false`: run the pod in a user namespace (`restricted-v3` on OpenShift); `null`: not set. |
 | `resources` | requests `50m`/`128Mi`, limit `512Mi` memory | Container resources. |
 | `startupProbe` | enabled, every 2s, 60 failures | Startup probe timing on `/healthz` (`enabled`, `periodSeconds`, `timeoutSeconds`, `failureThreshold`, ...). |
-| `readinessProbe` | enabled, every 10s | Readiness probe timing on `/healthz`. |
+| `readinessProbe` | enabled, every 10s | Readiness probe timing on `/readyz` (fails while the database does not answer). |
 | `livenessProbe` | enabled, every 20s | Liveness probe timing on `/healthz`. |
 | `extraVolumes` | `[]` | Extra pod volumes. |
 | `extraVolumeMounts` | `[]` | Extra container mounts (e.g. external plugins with `KUBEBENCH_PLUGINS_DIR`). |

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -158,7 +159,7 @@ func TestRevokeExternalSessionsAndIDToken(t *testing.T) {
 	if ok, err := s.RevokeExternalSessions(UserSourceOIDC, "a"); !ok || err != nil {
 		t.Fatalf("revoke: %v %v", ok, err)
 	}
-	if _, err := s.UserBySession(token); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserBySession(context.Background(), token); !errors.Is(err, ErrNotFound) {
 		t.Fatal("session survived")
 	}
 	if ok, _ := s.RevokeExternalSessions(UserSourceOIDC, "unknown"); ok {

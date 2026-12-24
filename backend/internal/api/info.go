@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"os"
 	"time"
 
 	"kubebench/internal/kube"
+	"kubebench/internal/logsafe"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
 	"kubebench/internal/store"
@@ -152,7 +154,34 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request, _ *call) 
 	plugin.WriteJSON(w, s.build)
 }
 
+// handleHealthz is the liveness check: the process answers. It looks at
+// nothing else, so a database problem never restarts the server.
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request, _ *call) {
+	plugin.WriteJSON(w, map[string]string{"status": "ok"})
+}
+
+// readyTimeout bounds the database check of /readyz.
+const readyTimeout = 2 * time.Second
+
+// handleReadyz is the readiness check: the server is not stopping and
+// its database answers a read within readyTimeout. It does not check
+// that the database can be written.
+func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request, _ *call) {
+	ready := s.life.stopping.Err() == nil
+	if ready {
+		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
+		defer cancel()
+		if err := s.store.Ready(ctx); err != nil {
+			log.Printf("[readyz] the database is not ready: %s", logsafe.Text(err.Error()))
+			ready = false
+		}
+	}
+	if !ready {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"status":"unavailable"}` + "\n"))
+		return
+	}
 	plugin.WriteJSON(w, map[string]string{"status": "ok"})
 }
 

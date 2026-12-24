@@ -68,6 +68,17 @@ presets (`cluster-admin`, `read-only`, `custom`), Ingress, Gateway API
 persistence and security settings:
 [charts/kubebench/README.md](../charts/kubebench/README.md).
 
+### Health probes
+
+The chart and manifests probe the `http` port. The startup and liveness
+probes ask `GET /healthz`, which only says that the process answers, so a
+database problem never restarts the pod. The readiness probe asks
+`GET /readyz`, which also needs the database to answer a read within 2 s:
+when the volume hangs or the database fails, the pod stays running but
+leaves the Service's endpoints until the database answers again. With a
+single replica that means the Service has no endpoint meanwhile. `/readyz`
+checks that the database can be reached, not that it can be written.
+
 ### Plain manifests
 
 ```bash

@@ -110,7 +110,7 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, c *call) {
 	if c.rt.Identity() != nil {
 		filter = newChangeFilter(c.rt).keep
 	}
-	streamChanges(ctx, sse, sub, board, s.streams.watchTimings, filter, func() error { return s.stillAllowed(c, accessRead) })
+	streamChanges(ctx, sse, sub, board, s.streams.watchTimings, filter, func() error { return s.stillAllowed(ctx, c, accessRead) })
 }
 
 // watchTimings are the intervals of a watch stream.

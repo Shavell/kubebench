@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -57,18 +58,18 @@ func (s *Store) SessionIDToken(token string) (string, error) {
 
 // UserBySession resolves a live session token to its user; unknown and
 // expired tokens yield ErrNotFound. The lookup goes by the token's digest,
-// so its timing reveals nothing about the stored tokens.
-func (s *Store) UserBySession(token string) (*User, error) {
+// so its timing reveals nothing about the stored tokens. It ends with ctx.
+func (s *Store) UserBySession(ctx context.Context, token string) (*User, error) {
 	var userID int64
 	var expires time.Time
-	err := s.db.QueryRow(
+	err := s.db.QueryRowContext(ctx,
 		`SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`, hashToken(token),
 	).Scan(&userID, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, err
+		return nil, withContext(ctx, err)
 	}
 	if !now().Before(expires) {
 		return nil, ErrNotFound

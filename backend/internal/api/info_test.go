@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -15,6 +16,34 @@ func TestVersionAndHealthzArePublic(t *testing.T) {
 	if got := decode[map[string]string](t, e.do(http.MethodGet, "/healthz", "", nil)); got["status"] != "ok" {
 		t.Fatalf("healthz = %v", got)
 	}
+}
+
+func TestReadyzChecksTheDatabase(t *testing.T) {
+	e := newTestEnv(t, nil)
+	rec := e.do(http.MethodGet, "/readyz", "", nil)
+	if got := decode[map[string]string](t, rec); rec.Code != http.StatusOK || got["status"] != "ok" {
+		t.Fatalf("readyz = %d %v", rec.Code, got)
+	}
+	// A database that no longer answers makes the server unready, while
+	// it stays alive: a restart would not help.
+	e.store.Close()
+	rec = e.do(http.MethodGet, "/readyz", "", nil)
+	if got := decode[map[string]string](t, rec); rec.Code != http.StatusServiceUnavailable || got["status"] != "unavailable" {
+		t.Fatalf("readyz with the database closed = %d %v", rec.Code, got)
+	}
+	expect(t, e.do(http.MethodGet, "/healthz", "", nil), http.StatusOK, "")
+}
+
+func TestReadyzFailsOnceTheServerStops(t *testing.T) {
+	e := newTestEnv(t, nil)
+	if err := e.srv.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.do(http.MethodGet, "/readyz", "", nil)
+	if got := decode[map[string]string](t, rec); rec.Code != http.StatusServiceUnavailable || got["status"] != "unavailable" {
+		t.Fatalf("readyz while stopping = %d %v", rec.Code, got)
+	}
+	expect(t, e.do(http.MethodGet, "/healthz", "", nil), http.StatusOK, "")
 }
 
 func TestInfoPermissions(t *testing.T) {

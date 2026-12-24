@@ -28,7 +28,7 @@ do not know like the generic error of the HTTP status.
 | What | Class |
 |---|---|
 | Core routes under `/api` listed in [api.md](api.md) (except below), with their methods, access levels, query parameters, request and response fields and status codes | stable |
-| `GET /healthz` and `GET /api/version` | stable |
+| `GET /healthz`, `GET /readyz` and `GET /api/version` | stable |
 | The session: `POST /api/auth/login`, the `kubebench_session` cookie, `POST /api/auth/logout` | stable |
 | The expected-cluster pin: `X-KubeBench-Cluster` and `cluster=` on streams | stable |
 | Stream protocols: the events of `GET /api/watch` and `GET /api/logs/stream`, the terminal frames of `GET /api/exec/ws` | stable |
