@@ -132,6 +132,35 @@ describe('invalidation pacing', () => {
     }
   })
 
+  it('keeps the live refreshes of a query with minGapMs that far apart', () => {
+    const SECRETS = [{ topic: 'secrets', namespace: 'shop' }]
+    const runs: number[] = []
+    const handle: QueryHandle = registerQuery({ topics: ['secrets'], minGapMs: 15_000 }, () => {
+      runs.push(Date.now())
+      handle.begin()
+      handle.end()
+    })
+    refreshTopics(SECRETS)
+    assert.equal(runs.length, 1, 'the first change refreshes at once')
+    for (let t = 0; t < 60_000; t += 1_000) {
+      refreshTopics(SECRETS)
+      mock.timers.tick(1_000)
+    }
+    const lastChange = Date.now() - 1_000
+    mock.timers.tick(15_000)
+    for (let i = 1; i < runs.length; i++) assert.ok(runs[i] - runs[i - 1] >= 15_000, `refreshes ${runs[i] - runs[i - 1]} ms apart`)
+    assert.ok(runs.length <= 60_000 / 15_000 + 2, `${runs.length} refreshes`)
+    assert.ok(runs.at(-1)! >= lastChange, 'the last change was refreshed')
+    // A live change right after a refresh waits; a change the UI made does not.
+    const before = runs.length
+    refreshTopics(SECRETS)
+    refreshTopics(SECRETS)
+    assert.equal(runs.length, before + 1)
+    refreshData()
+    assert.equal(runs.length, before + 2)
+    handle.unregister()
+  })
+
   it('does not start a second read when shown while one is running', () => {
     const q = query(3_000)
     q.handle.setActive(false)

@@ -93,18 +93,22 @@ function useRefreshVersion(scope: QueryScope | undefined): { version: number; ha
   const active = useContext(QueryActivityContext)
   const topics = scope?.topics?.join(',') ?? ''
   const namespace = scope?.namespace
+  const minGapMs = scope?.minGapMs
   useEffect(() => {
     const refresh = () => setVersion((v) => v + 1)
-    const registered = invalidation.registerQuery({ topics: topics ? topics.split(',') : undefined, namespace }, refresh)
+    const registered = invalidation.registerQuery(
+      { topics: topics ? topics.split(',') : undefined, namespace, minGapMs },
+      refresh,
+    )
     handle.current = registered
     return () => {
       registered.unregister()
       if (handle.current === registered) handle.current = null
     }
-  }, [topics, namespace])
+  }, [topics, namespace, minGapMs])
   useEffect(() => {
     handle.current?.setActive(active)
-  }, [active, topics, namespace])
+  }, [active, topics, namespace, minGapMs])
   return { version, handle }
 }
 

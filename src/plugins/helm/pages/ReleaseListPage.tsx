@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePermission } from '@/core/permissions'
-import { ALL_NAMESPACES, useContextStore } from '@/core/store/contextStore'
+import { useContextStore } from '@/core/store/contextStore'
 import { refreshData } from '@/data/DataContext'
 import { usePluginQuery } from '@/data/pluginData'
 import { CORE_NS } from '@/i18n'
@@ -14,20 +14,17 @@ import { Toolbar } from '@/shared/Toolbar'
 import { Unavailable } from '@/shared/Unavailable'
 import { helmData, type HelmRelease } from '../data'
 import { NS } from '../i18n'
+import { releaseListScope, releaseNamespace } from '../releaseScope'
 import { openInstallTab, openReleaseTab, openReposTab } from '../tabs'
 import { DateTime } from '../DateTime'
 import '@/shared/tabPage.css'
 
 export function ReleaseListPage() {
   const { t } = useTranslation(NS)
-  const namespace = useContextStore((s) => s.namespace)
-  const scope = namespace === ALL_NAMESPACES ? undefined : namespace
+  const scope = releaseNamespace(useContextStore((s) => s.namespace))
   const write = usePermission('write')
   const [search, setSearch] = useState('')
-  const query = usePluginQuery(() => helmData().listReleases(scope), [scope], {
-    topics: ['secrets'],
-    namespace: scope,
-  })
+  const query = usePluginQuery(() => helmData().listReleases(scope), [scope], releaseListScope(scope))
 
   const columns = useMemo<Column<HelmRelease>[]>(
     () => [

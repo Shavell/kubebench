@@ -79,6 +79,12 @@ those commits.
   and the resize handles: the arrow keys move through tree nodes and tabs
   and resize the sidebar, the panel and the side editor group, and Delete
   closes the focused tab (asking first when it has unsaved changes).
+### Changed
+
+- Helm: The sidebar lists the releases of the namespace selected in the
+  status bar, like the Releases page, and release lists refresh for changes
+  made outside KubeBench at most every 15 seconds, as any Secret change in
+  the cluster made them read every release again.
 
 ## [0.14.0] - 2026-12-24
 
