@@ -321,10 +321,16 @@ func TestWatchStreamKeepsRuntimeLoaded(t *testing.T) {
 	}
 	defer resp.Body.Close()
 
-	rec := e.do(http.MethodGet, "/api/watch/status", "bob", nil)
+	rec := e.do(http.MethodGet, "/api/watch/status", "admin", nil)
 	expect(t, rec, http.StatusOK, "")
-	if status := decode[watchStatus](t, rec); status.Runtimes != 1 {
+	if status := decode[watchStatus](t, rec); status.Runtimes == nil || *status.Runtimes != 1 {
 		t.Fatalf("watch status = %+v, want one loaded runtime", status)
+	}
+	// The server-wide count is for administrators only.
+	rec = e.do(http.MethodGet, "/api/watch/status", "bob", nil)
+	expect(t, rec, http.StatusOK, "")
+	if strings.Contains(rec.Body.String(), `"runtimes"`) {
+		t.Fatalf("a viewer sees the server's runtimes: %s", rec.Body)
 	}
 	e.clock.Advance(3 * time.Hour)
 	if n := e.srv.manager.UnloadIdle(30 * time.Minute); n != 0 {
