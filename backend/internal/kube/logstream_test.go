@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -87,6 +88,26 @@ func TestSelectorLogSources(t *testing.T) {
 	}
 	if got := (LogSource{Pod: "api-a", Container: "app"}).String(); got != "api-a/app" {
 		t.Fatalf("String = %q", got)
+	}
+}
+
+// A selector stream lists its pods again every few seconds: from the API
+// server's watch cache (resourceVersion "0"), not with a quorum read, and
+// without a limit, since every match counts.
+func TestSelectorLogSourcesFromWatchCache(t *testing.T) {
+	rt, cs := podRuntime(pod("api-a", map[string]string{"app": "api"}, nil, "app"))
+	if _, _, err := rt.SelectorLogSources(context.Background(), "shop", "app=api", "", 10); err != nil {
+		t.Fatal(err)
+	}
+	want := metav1.ListOptions{LabelSelector: "app=api", ResourceVersion: "0"}
+	var lists []metav1.ListOptions
+	for _, a := range cs.Actions() {
+		if l, ok := a.(k8stesting.ListActionImpl); ok && a.GetResource().Resource == "pods" {
+			lists = append(lists, l.GetListOptions())
+		}
+	}
+	if len(lists) != 1 || !reflect.DeepEqual(lists[0], want) {
+		t.Fatalf("list requests = %+v, want one %+v", lists, want)
 	}
 }
 

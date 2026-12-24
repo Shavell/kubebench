@@ -56,6 +56,9 @@ those commits.
 - A custom resource list reads only its own CustomResourceDefinition instead
   of every definition in the cluster, so it opens faster on clusters with many
   CRDs.
+- A log stream that follows the pods of a selector lists them from the API
+  server's cache, and less often while they stay the same (from every 5 s up
+  to every 60 s, back to 5 s on a change).
 
 ## [0.14.0] - 2026-12-24
 

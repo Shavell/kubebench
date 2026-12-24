@@ -23,6 +23,9 @@ type streamSettings struct {
 	// logResolve is how often a selector log stream lists the pods its
 	// selector matches again, to follow new pods and drop deleted ones.
 	logResolve time.Duration
+	// logResolveMax is how far that interval grows (doubling each time)
+	// while the selector keeps matching the same pods.
+	logResolveMax time.Duration
 	// terminalPing is the WebSocket ping interval; a client that answers
 	// none of two pings in a row is gone. The caller's access is checked
 	// again at the same interval.
@@ -50,6 +53,7 @@ func defaultStreamSettings() streamSettings {
 		logHeartbeat:        15 * time.Second,
 		logWriteWait:        10 * time.Second,
 		logResolve:          5 * time.Second,
+		logResolveMax:       time.Minute,
 		terminalPing:        30 * time.Second,
 		terminalIdle:        30 * time.Minute,
 		terminalWriteWait:   10 * time.Second,

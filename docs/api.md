@@ -541,7 +541,9 @@ fields (counts, capacity, requests, limits) are always present.
   first, then one `data:` line per log line (prefixed `[pod/container]` with
   a selector), `event: error` with a reason message (a failing log, or why
   the server ended the stream), `event: end`, and `: ping` every 15 s. A
-  live selector stream (not `previous`) re-lists its pods every 5 s,
+  live selector stream (not `previous`) re-lists its pods after 5 s (the
+  interval doubles up to 60 s while it finds the same pods and is back to
+  5 s on a change or when a followed log ends),
   follows pods that start to match once their container runs (up to 10 at
   once), closes the logs of
   pods that stopped matching, sends another `event: pods` on every change
