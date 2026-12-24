@@ -85,6 +85,11 @@ those commits.
   status bar, like the Releases page, and release lists refresh for changes
   made outside KubeBench at most every 15 seconds, as any Secret change in
   the cluster made them read every release again.
+- Helm: Listing releases reads and decodes only the latest revision of each
+  release, keeps what it decoded until the release changes, and stops,
+  like every other release read, when the request ends; on clusters with
+  many releases and long histories it no longer reads every stored
+  revision.
 
 ## [0.14.0] - 2026-12-24
 

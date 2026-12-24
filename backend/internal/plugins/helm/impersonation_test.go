@@ -90,7 +90,19 @@ func newFakeAPIServer(t *testing.T, secret *corev1.Secret) *fakeAPIServer {
 				}}},
 			})
 		case "/api/v1/secrets", "/api/v1/namespaces/shop/secrets":
+			// The release list asks for metadata only.
+			if strings.Contains(r.Header.Get("Accept"), "as=PartialObjectMetadataList") {
+				write(w, metav1.PartialObjectMetadataList{
+					TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadataList"},
+					Items: []metav1.PartialObjectMetadata{{
+						TypeMeta: metav1.TypeMeta{APIVersion: "meta.k8s.io/v1", Kind: "PartialObjectMetadata"}, ObjectMeta: secret.ObjectMeta,
+					}},
+				})
+				return
+			}
 			write(w, corev1.SecretList{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "SecretList"}, Items: []corev1.Secret{*secret}})
+		case "/api/v1/namespaces/shop/secrets/" + secret.Name:
+			write(w, secret)
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotFound)
@@ -198,7 +210,7 @@ func TestHelmRequestsImpersonateTheUser(t *testing.T) {
 	if got := ok[[]Release](t, h.do(http.MethodGet, "/releases", nil)); len(got) != 1 || got[0].Name != "web" {
 		t.Fatalf("releases = %+v", got)
 	}
-	check("list", "/api/v1/secrets")
+	check("list", "/api/v1/secrets", "/api/v1/namespaces/shop/secrets/sh.helm.release.v1.web.v1")
 
 	if got := ok[ReleaseDetail](t, h.do(http.MethodGet, "/releases/shop/web", nil)); got.Name != "web" {
 		t.Fatalf("release = %+v", got)

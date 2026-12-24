@@ -1485,6 +1485,17 @@ Shapes (they match `src/plugins/helm/data/types.ts`):
   (`{name,kind,events,weight,phase,startedAt,completedAt}`) and `history`
   (newest first). The list includes releases uninstalled with
   `keepHistory` (status `uninstalled`), which can be rolled back.
+- The list answers what Helm's own list (`--all`) answers, the latest
+  revision of each release whatever its status, without decoding every
+  revision: it lists the metadata of the release Secrets in pages (most
+  recent data, `limit`/`continue`), picks each release's highest
+  `version` label (Secrets whose labels name no revision are skipped),
+  and reads and decodes only that Secret, at most 8 at a time (the one
+  before when it cannot be decoded). Decoded summaries are cached by
+  Secret UID and resourceVersion, per cluster and identity. A credential
+  that may list release Secrets but not get them gets Helm's own list.
+  Every read route (list, detail, values, notes, manifest) stops when its
+  request ends.
 - `values` → `{"values": "<yaml>"}` (`""` when empty; `revision` 0 or
   absent = latest; `all=true` merges the chart defaults); `notes` →
   `{"notes"}` of the latest revision (`""` when none); both answer with

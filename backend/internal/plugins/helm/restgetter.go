@@ -1,10 +1,13 @@
 package helm
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"sync"
 
 	"helm.sh/helm/v3/pkg/action"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -21,10 +24,11 @@ import (
 
 // newActionConfig is the Helm action configuration for one namespace of
 // rt's cluster ("" = all namespaces, for listing), with releases stored in
-// Secrets like the helm CLI does.
-func (e *environment) newActionConfig(rt *kube.Runtime, namespace string) (*action.Configuration, error) {
+// Secrets like the helm CLI does. Its requests end with ctx (see
+// restGetter); mutations pass context.Background().
+func (e *environment) newActionConfig(ctx context.Context, rt *kube.Runtime, namespace string) (*action.Configuration, error) {
 	cfg := new(action.Configuration)
-	getter := &restGetter{config: rt.Config, namespace: namespace}
+	getter := &restGetter{config: rt.Config, namespace: namespace, ctx: ctx}
 	if err := cfg.Init(getter, namespace, "secret", func(string, ...any) {}); err != nil {
 		return nil, err
 	}
@@ -40,9 +44,14 @@ func (e *environment) newActionConfig(rt *kube.Runtime, namespace string) (*acti
 // therefore pins them to the API server's host: a redirect elsewhere fails
 // before anything is sent, so the stored credential never leaves the API
 // server; redirects within it are still followed.
+//
+// Helm's storage driver reads with a background context of its own, so a
+// read could outlive its request. With a ctx that can end, every request
+// of the clients ends with it as well.
 type restGetter struct {
 	config    *rest.Config
 	namespace string
+	ctx       context.Context // nil or never ending: requests are not bound
 }
 
 var _ genericclioptions.RESTClientGetter = (*restGetter)(nil)
@@ -59,7 +68,11 @@ func (g *restGetter) ToRESTConfig() (*rest.Config, error) {
 		if wrap != nil {
 			rt = wrap(rt)
 		}
-		return &pinnedHost{host: host, next: rt}
+		rt = &pinnedHost{host: host, next: rt}
+		if g.ctx != nil && g.ctx.Done() != nil {
+			rt = &boundTransport{ctx: g.ctx, next: rt}
+		}
+		return rt
 	}
 	return cfg, nil
 }
@@ -115,4 +128,46 @@ func hostPort(u *url.URL) string {
 		port = "80"
 	}
 	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// boundTransport ends every request it sends, response body included,
+// when ctx ends, whatever the request's own context.
+type boundTransport struct {
+	ctx  context.Context
+	next http.RoundTripper
+}
+
+func (b *boundTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := b.ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancelCause(req.Context())
+	stop := context.AfterFunc(b.ctx, func() { cancel(context.Cause(b.ctx)) })
+	done := func() {
+		stop()
+		cancel(nil)
+	}
+	resp, err := b.next.RoundTrip(req.WithContext(ctx))
+	if err != nil {
+		done()
+		if cause := context.Cause(ctx); cause != nil && b.ctx.Err() != nil {
+			return nil, cause
+		}
+		return nil, err
+	}
+	resp.Body = &boundBody{ReadCloser: resp.Body, done: done}
+	return resp, nil
+}
+
+// boundBody releases its request's context once closed.
+type boundBody struct {
+	io.ReadCloser
+	once sync.Once
+	done func()
+}
+
+func (b *boundBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.done)
+	return err
 }

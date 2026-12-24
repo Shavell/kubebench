@@ -2,6 +2,7 @@ package helm
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -47,12 +48,12 @@ func newHarness(t *testing.T) *harness {
 	mem := driver.NewMemory()
 	h := &harness{
 		t:      t,
-		p:      &Plugin{env: env},
+		p:      &Plugin{env: env, secretSource: newReleaseSource, summaries: newSummaryCache()},
 		mux:    http.NewServeMux(),
 		access: map[string]plugin.Access{},
 		rt:     kube.NewRuntimeForTest(store.Cluster{ID: 1, Name: "test"}, fake.NewClientset(), nil),
 	}
-	h.p.actions = func(_ *kube.Runtime, namespace string) (*action.Configuration, error) {
+	h.p.actions = func(_ context.Context, _ *kube.Runtime, namespace string) (*action.Configuration, error) {
 		mem.SetNamespace(namespace)
 		return &action.Configuration{
 			Releases:       storage.Init(mem),

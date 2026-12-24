@@ -151,31 +151,6 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// listReleases lists the latest revision of every release in cfg's
-// namespace (all namespaces for a configuration made for ""), uninstalled
-// ones kept with --keep-history included.
-func listReleases(cfg *action.Configuration, allNamespaces bool) ([]Release, error) {
-	list := action.NewList(cfg)
-	list.All = true
-	list.AllNamespaces = allNamespaces
-	list.SetStateMask()
-	releases, err := list.Run()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Release, 0, len(releases))
-	for _, r := range releases {
-		out = append(out, summarize(r))
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Namespace != out[j].Namespace {
-			return out[i].Namespace < out[j].Namespace
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out, nil
-}
-
 // getRelease is one release's latest revision with its history.
 func getRelease(cfg *action.Configuration, name string) (*ReleaseDetail, error) {
 	revisions, err := action.NewHistory(cfg).Run(name)

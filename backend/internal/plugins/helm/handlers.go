@@ -1,6 +1,7 @@
 package helm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -73,12 +74,9 @@ func (p *Plugin) handleListReleases(w http.ResponseWriter, r *http.Request, c *p
 		writeError(w, badRequest(reasonNamespace, reason.Params{"namespace": ns}))
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	out, err := listReleases(cfg, ns == "")
+	ctx, cancel := readContext(r.Context())
+	defer cancel()
+	out, err := p.listReleases(ctx, c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -92,7 +90,9 @@ func (p *Plugin) handleGetRelease(w http.ResponseWriter, r *http.Request, c *plu
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	ctx, cancel := readContext(r.Context())
+	defer cancel()
+	cfg, err := p.actions(ctx, c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -121,7 +121,9 @@ func (p *Plugin) handleReleaseValues(w http.ResponseWriter, r *http.Request, c *
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	ctx, cancel := readContext(r.Context())
+	defer cancel()
+	cfg, err := p.actions(ctx, c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -143,7 +145,9 @@ func (p *Plugin) handleReleaseNotes(w http.ResponseWriter, r *http.Request, c *p
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	ctx, cancel := readContext(r.Context())
+	defer cancel()
+	cfg, err := p.actions(ctx, c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -172,7 +176,9 @@ func (p *Plugin) handleReleaseManifest(w http.ResponseWriter, r *http.Request, c
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	ctx, cancel := readContext(r.Context())
+	defer cancel()
+	cfg, err := p.actions(ctx, c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -203,7 +209,7 @@ func (p *Plugin) handleRollback(w http.ResponseWriter, r *http.Request, c *plugi
 		return
 	}
 	refineAudit(c, "", map[string]any{"revision": in.Revision})
-	cfg, err := p.actions(c.Runtime, ns)
+	cfg, err := p.actions(context.Background(), c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -231,7 +237,7 @@ func (p *Plugin) handleUninstall(w http.ResponseWriter, r *http.Request, c *plug
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	cfg, err := p.actions(context.Background(), c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -277,7 +283,7 @@ func (p *Plugin) handleInstall(w http.ResponseWriter, r *http.Request, c *plugin
 		writeError(w, err)
 		return
 	}
-	cfg, err := p.actions(c.Runtime, in.Namespace)
+	cfg, err := p.actions(context.Background(), c.Runtime, in.Namespace)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -322,7 +328,7 @@ func (p *Plugin) handleUpgrade(w http.ResponseWriter, r *http.Request, c *plugin
 			return
 		}
 	}
-	cfg, err := p.actions(c.Runtime, ns)
+	cfg, err := p.actions(context.Background(), c.Runtime, ns)
 	if err != nil {
 		writeError(w, err)
 		return
