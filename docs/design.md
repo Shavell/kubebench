@@ -702,6 +702,14 @@ is gone or the page started without one. Neither action replays a mutation.
   loaded rows only, and "Load 2,000 more" (the limit grows by 2,000 until
   the resource or namespace changes). Other readers (topology, overview,
   pickers) read complete lists.
+- **Events**. The Events view reads its 2,000 rows like the other list
+  views; with "Warnings only" it sends `type=Warning` (a field selector),
+  so the limit counts warnings. The overview's recent warnings read
+  `GET /api/events/recent?type=Warning&limit=8`: the server reads the
+  warnings from the watch cache page by page and keeps only the newest 8
+  (by when each was last seen; the cluster's list order is by namespace
+  and name, so it cannot stop early), and says how many more there are
+  (`X-KubeBench-List-Remaining`), which the card shows as the total.
 - **Counts**. `GET /api/count?topic=&ns=` returns `{"count"}`:
   from the cache of the live-update informer of that resource when one
   runs live (§7.10; it holds names and namespaces), else from a paged

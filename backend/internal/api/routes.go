@@ -60,6 +60,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/services", accessRead, handleServices)
 	s.handle("GET /api/yaml", accessRead, s.handleYAML)
 	s.handle("GET /api/events", accessRead, s.handleEvents)
+	s.handle("GET /api/events/recent", accessRead, s.handleRecentEvents)
 	s.handle("GET /api/logs", accessRead, s.handleLogs)
 	s.handle("GET /api/logs/stream", accessRead|longRunning, s.handleLogStream)
 	s.handle("GET /api/resource", accessRead, s.handleResourceList)

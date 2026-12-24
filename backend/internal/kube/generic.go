@@ -24,6 +24,12 @@ import (
 // A type of catalogVersions is read at the version the cluster serves; one
 // it serves in none of them is an OpUnavailable error (CatalogResource).
 func (r *Runtime) ListGeneric(ctx context.Context, key, namespace string, limit int) ([]map[string]any, *Truncated, error) {
+	return r.ListGenericSelected(ctx, key, namespace, "", limit)
+}
+
+// ListGenericSelected is ListGeneric for the objects a field selector
+// ("" = all) matches, sent with every page.
+func (r *Runtime) ListGenericSelected(ctx context.Context, key, namespace, fieldSelector string, limit int) ([]map[string]any, *Truncated, error) {
 	rt, err := r.CatalogResource(key)
 	if err != nil {
 		return nil, nil, err
@@ -32,7 +38,11 @@ func (r *Runtime) ListGeneric(ctx context.Context, key, namespace string, limit 
 	if rt.Namespaced && namespace != "" {
 		res = r.Dyn.Resource(rt.GVR).Namespace(namespace)
 	}
-	items, cut, err := pagedList(ctx, limit, unstructuredPage(res))
+	page := unstructuredPage(res)
+	items, cut, err := pagedList(ctx, limit, func(ctx context.Context, opts metav1.ListOptions) ([]unstructured.Unstructured, metav1.ListMeta, error) {
+		opts.FieldSelector = fieldSelector
+		return page(ctx, opts)
+	})
 	if err != nil {
 		// A type not served by this cluster (older version / not installed)
 		// reads as empty rather than an error.

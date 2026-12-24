@@ -166,6 +166,40 @@ func TestCountPaged(t *testing.T) {
 	}
 }
 
+// scanList hands over every page once, from the watch cache, and starts
+// over after an expired continue token.
+func TestScanList(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		pages     fakePages
+		wantCalls int
+	}{
+		{"paged", fakePages{total: 1234}, 3},
+		{"cache ignores limit", fakePages{total: 1234, ignoreLimit: true}, 1},
+		{"expired continue restarts", fakePages{total: 1200, expireOnce: true}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.pages
+			var seen []int
+			err := scanList(context.Background(), f.page, func() { seen = seen[:0] }, func(items []int) { seen = append(seen, items...) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(seen) != f.total {
+				t.Fatalf("saw %d items, want %d", len(seen), f.total)
+			}
+			for i, v := range seen {
+				if v != i {
+					t.Fatalf("seen[%d] = %d: duplicates or gaps", i, v)
+				}
+			}
+			if len(f.calls) != tc.wantCalls || f.calls[0].ResourceVersion != "0" {
+				t.Errorf("requests = %+v", f.calls)
+			}
+		})
+	}
+}
+
 func TestNodeFieldSelector(t *testing.T) {
 	for _, tc := range []struct{ name, node, want string }{
 		{"no node", "", ""},

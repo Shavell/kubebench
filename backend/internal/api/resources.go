@@ -5,6 +5,9 @@ import (
 	"net/url"
 	"strconv"
 
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/fields"
+
 	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/reason"
@@ -172,8 +175,63 @@ func (s *Server) handleResourceList(w http.ResponseWriter, r *http.Request, c *c
 		writeErr(w, err)
 		return
 	}
-	out, cut, err := c.rt.ListGeneric(r.Context(), q.Get("key"), q.Get("ns"), limit)
+	eventType, err := eventTypeParam(q)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	selector := ""
+	if eventType != "" {
+		if q.Get("key") != "events" {
+			writeErr(w, badRequest(reason.FieldInvalid, reason.Params{"field": "type", "detail": "only the events list takes a type"}))
+			return
+		}
+		selector = fields.OneTermEqualSelector("type", eventType).String()
+	}
+	out, cut, err := c.rt.ListGenericSelected(r.Context(), q.Get("key"), q.Get("ns"), selector, limit)
 	writeList(w, out, cut, err)
+}
+
+// maxRecentEvents bounds the limit of GET /api/events/recent: the events
+// kept while the list is read.
+const maxRecentEvents = 2000
+
+// handleRecentEvents answers the newest events (GET /api/events/recent):
+// at most limit, with headerListRemaining when more match.
+func (s *Server) handleRecentEvents(w http.ResponseWriter, r *http.Request, c *call) {
+	q := r.URL.Query()
+	limit, err := listLimit(q)
+	switch {
+	case err == nil && limit == 0:
+		err = badRequest(reason.FieldRequired, reason.Params{"field": "limit"})
+	case err == nil && limit > maxRecentEvents:
+		err = badRequest(reason.FieldRange, reason.Params{"field": "limit", "min": 1, "max": maxRecentEvents})
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	eventType, err := eventTypeParam(q)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	out, total, err := c.rt.RecentEvents(r.Context(), q.Get("ns"), eventType, limit)
+	var cut *kube.Truncated
+	if err == nil && total > len(out) {
+		cut = &kube.Truncated{Remaining: int64(total - len(out))}
+	}
+	writeList(w, out, cut, err)
+}
+
+// eventTypeParam is the type parameter of the event lists: "" (every
+// type), Normal or Warning.
+func eventTypeParam(q url.Values) (string, error) {
+	switch t := q.Get("type"); t {
+	case "", corev1.EventTypeNormal, corev1.EventTypeWarning:
+		return t, nil
+	}
+	return "", badRequest(reason.FieldOneOf, reason.Params{"field": "type", "values": "Normal, Warning"})
 }
 
 func (s *Server) handleResourceGet(w http.ResponseWriter, r *http.Request, c *call) {

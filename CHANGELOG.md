@@ -34,12 +34,19 @@ those commits.
   `networkPolicy.extraEgressCIDRs` (what `--set key={}` produces) is refused
   by the values schema instead of failing the upgrade on the cluster; the
   chart README shows `--set-json` for these lists.
+- `GET /api/events/recent` returns the newest Events (optionally of one type
+  and namespace) without sending the whole list; `/api/resource?key=events`
+  takes `type` (`docs/api.md`).
+
 ### Fixed
 
 - Lists read with a row limit (the list views' 2,000 rows) ask the API
   server for only those rows; on a large cluster each refresh made it build
   and send the whole list. Server-side counts read one page where the
   cluster reports the rest.
+- The Events view reads 2,000 rows at a time with "Load more", like the other
+  lists, and "Warnings only" filters on the server. The overview's recent
+  warnings no longer load every Event of the cluster on each refresh.
 
 ## [0.14.0] - 2026-12-24
 

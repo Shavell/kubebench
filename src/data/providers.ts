@@ -40,6 +40,8 @@ import type {
   PluginCatalog,
   Pod,
   PodListOptions,
+  RecentEventsOptions,
+  ResourceListOptions,
   PodLogOptions,
   ServerInfo,
   Service,
@@ -99,7 +101,12 @@ export interface ClusterProvider {
   listEvents(kind: string, namespace: string | null, name: string): Promise<K8sEvent[]>
   getPodLogs(namespace: string, pod: string, container: string, options?: PodLogOptions): Promise<string[]>
   /** Generic list for any catalog resource key (configmaps, secrets, …). */
-  listResource(key: string, namespace?: string, options?: ListOptions): Promise<ListResult<KubeObject>>
+  listResource(key: string, namespace?: string, options?: ResourceListOptions): Promise<ListResult<KubeObject>>
+  /**
+   * The newest Event objects (as listResource('events') lists them), newest
+   * first: at most `limit`, with `truncated.remaining` = how many more match.
+   */
+  listRecentEvents(options: RecentEventsOptions): Promise<ListResult<KubeObject>>
   getResource(key: string, namespace: string | null, name: string): Promise<KubeObject>
   /** Runs one command in a container and returns its output lines. */
   execCommand(namespace: string, pod: string, container: string, command: string): Promise<string[]>

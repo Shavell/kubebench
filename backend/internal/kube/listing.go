@@ -110,6 +110,33 @@ func pagedList[T any](ctx context.Context, limit int, page listPage[T]) ([]T, *T
 	}
 }
 
+// scanList reads a complete list as pagedList does without a limit (from
+// the watch cache, in pages of listChunk) but hands each page to visit
+// instead of keeping it, so a caller that needs a few objects of a long
+// list holds only those; reset is called before an expired continue
+// token's restart, which reads the list once more, unpaged.
+func scanList[T any](ctx context.Context, page listPage[T], reset func(), visit func([]T)) error {
+	opts := metav1.ListOptions{ResourceVersion: "0", Limit: listChunk}
+	restarted := false
+	for {
+		items, meta, err := page(ctx, opts)
+		if err != nil {
+			if opts.Continue != "" && apierrors.IsResourceExpired(err) && !restarted {
+				restarted = true
+				reset()
+				opts = metav1.ListOptions{ResourceVersion: "0"}
+				continue
+			}
+			return err
+		}
+		visit(items)
+		if meta.Continue == "" {
+			return nil
+		}
+		opts = metav1.ListOptions{Continue: meta.Continue, Limit: listChunk}
+	}
+}
+
 // chunkSize is the page size for the next page of a list of at most limit
 // objects (0 = no limit) of which have are read.
 func chunkSize(limit, have int) int64 {

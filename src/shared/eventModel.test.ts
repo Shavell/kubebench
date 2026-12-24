@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { KubeObject } from '../data/types.ts'
-import { ageToMinutes, formatAge, groupByReason, recentWarnings, toEventRow } from './eventModel.ts'
+import { ageToMinutes, formatAge, groupByReason, toEventRow } from './eventModel.ts'
 
 const NOW = Date.parse('2026-11-15T12:00:00Z')
 
@@ -62,10 +62,6 @@ describe('grouping and recent warnings', () => {
     assert.equal(backOff.occurrences, 5)
     assert.equal(backOff.lastSeenMinutes, 2)
     assert.deepEqual(backOff.events.map((e) => e.name), ['3', '2'])
-  })
-
-  it('lists the most recent warnings', () => {
-    assert.deepEqual(recentWarnings(rows, 2).map((e) => e.name), ['3', '2'])
   })
 })
 

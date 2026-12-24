@@ -41,4 +41,18 @@ describe('mock list filters', () => {
     expect(refused).toBeInstanceOf(ApiError)
     expect((refused as ApiError).status).toBe(400)
   })
+
+  it('lists the events of one type and the newest events as the server does', async () => {
+    const all = await cluster.listResource('events')
+    const warnings = await cluster.listResource('events', undefined, { type: 'Warning' })
+    expect(warnings.length).toBeGreaterThan(0)
+    expect(warnings.length).toBeLessThan(all.length)
+    expect(warnings.every((e) => e.type === 'Warning')).toBe(true)
+    await expect(cluster.listResource('configmaps', undefined, { type: 'Warning' })).rejects.toBeInstanceOf(ApiError)
+
+    const recent = await cluster.listRecentEvents({ type: 'Warning', limit: 2 })
+    expect(recent.map((e) => e.reason)).toEqual(['FailedScheduling', 'BackOff'])
+    expect(recent.truncated).toEqual({ remaining: warnings.length - 2 })
+    expect((await cluster.listRecentEvents({ limit: 100 })).truncated).toBeUndefined()
+  })
 })
