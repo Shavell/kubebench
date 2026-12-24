@@ -134,6 +134,7 @@
       "empty": "Eşleşen komut yok"
     },
     "tabs": {
+      "label": "Düzenleyici sekmeleri",
       "closeOthers": "Diğerlerini kapat",
       "closeToRight": "Sağdakileri kapat",
       "closeAll": "Tümünü kapat",
@@ -154,7 +155,13 @@
       "modulesHint": "Modüller arasında etkinlik çubuğundan geçiş yapın — İş Yükleri, CRD'ler, Helm, Metrikler"
     },
     "sideGroup": {
-      "label": "Yan düzenleyici grubu"
+      "label": "Yan düzenleyici grubu",
+      "tabs": "Yan düzenleyici sekmeleri"
+    },
+    "resize": {
+      "sidebar": "Kenar çubuğunu yeniden boyutlandır",
+      "panel": "Paneli yeniden boyutlandır",
+      "sideGroup": "Yan düzenleyici grubunu yeniden boyutlandır"
     }
   },
   "login": {

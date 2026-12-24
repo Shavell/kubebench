@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { PluginBoundary } from '@/core/plugin/PluginBoundary'
 import { registry } from '@/core/plugin/registry'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
-import { useLayoutStore } from '@/core/store/layoutStore'
+import { PANEL_MAX, PANEL_MIN, useLayoutStore } from '@/core/store/layoutStore'
 import { useManifestText } from '@/i18n'
 import { Icon } from '@/shared/Icon'
 import { ResizeHandle } from '@/shared/ResizeHandle'
@@ -26,13 +26,7 @@ export function BottomPanel() {
 
   return (
     <div className="bottom-panel">
-      <ResizeHandle
-        orientation="horizontal"
-        onResize={(delta) => {
-          const s = useLayoutStore.getState()
-          s.setPanelHeight(s.panelHeight - delta)
-        }}
-      />
+      <PanelResizeHandle />
       <div className="bottom-panel__header">
         <div className="bottom-panel__tabs">
           {tabs.map((tab) => (
@@ -69,5 +63,24 @@ export function BottomPanel() {
         )}
       </div>
     </div>
+  )
+}
+
+/** Its own component, so a resize does not render the panel view again. */
+function PanelResizeHandle() {
+  const { t } = useTranslation()
+  const height = useLayoutStore((s) => s.panelHeight)
+  return (
+    <ResizeHandle
+      orientation="horizontal"
+      label={t('shell.resize.panel')}
+      value={height}
+      min={PANEL_MIN}
+      max={PANEL_MAX}
+      onResize={(delta) => {
+        const s = useLayoutStore.getState()
+        s.setPanelHeight(s.panelHeight - delta)
+      }}
+    />
   )
 }

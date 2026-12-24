@@ -134,6 +134,7 @@
       "empty": "No matching commands"
     },
     "tabs": {
+      "label": "Editor tabs",
       "closeOthers": "Close Others",
       "closeToRight": "Close to the Right",
       "closeAll": "Close All",
@@ -154,7 +155,13 @@
       "modulesHint": "Switch modules from the activity bar — Workloads, CRDs, Helm, Metrics"
     },
     "sideGroup": {
-      "label": "Side editor group"
+      "label": "Side editor group",
+      "tabs": "Side editor tabs"
+    },
+    "resize": {
+      "sidebar": "Resize sidebar",
+      "panel": "Resize panel",
+      "sideGroup": "Resize side editor group"
     }
   },
   "login": {

@@ -6,6 +6,7 @@ import type { TabDescriptor } from '@/core/plugin/types'
 import { Icon } from '@/shared/Icon'
 import { showContextMenu } from '@/shared/contextMenu'
 import { tabTitle } from './tabTitle'
+import { useTabStripKeyboard } from './useTabStripKeyboard'
 import './TabStrip.css'
 
 function openTabMenu(e: React.MouseEvent, tab: TabDescriptor, t: TFunction) {
@@ -34,12 +35,20 @@ export function TabStrip() {
   const activeTabId = useLayoutStore((s) => s.activeTabId)
   const setActiveTab = useLayoutStore((s) => s.setActiveTab)
   const closeTab = useLayoutStore((s) => s.closeTab)
+  const keyboard = useTabStripKeyboard({
+    ids: tabs.map((tab) => tab.id),
+    activeId: activeTabId,
+    activate: setActiveTab,
+    close: closeTab,
+  })
 
   return (
-    <div className="tab-strip">
+    <div className="tab-strip" aria-label={t('shell.tabs.label')} {...keyboard.listProps}>
       {tabs.map((tab) => (
         <div
           key={tab.id}
+          {...keyboard.tabProps(tab.id)}
+          aria-label={tabTitle(tab, t)}
           className={clsx('tab', tab.id === activeTabId && 'tab--active', tab.dirty && 'tab--dirty')}
           onClick={() => setActiveTab(tab.id)}
           onAuxClick={(e) => {
@@ -52,6 +61,7 @@ export function TabStrip() {
           <span className="tab__title">{tabTitle(tab, t)}</span>
           <button
             className="tab__close"
+            tabIndex={-1}
             title={tab.dirty ? t('shell.tabs.unsaved.closeDirty') : t('common.close')}
             onClick={(e) => {
               e.stopPropagation()
