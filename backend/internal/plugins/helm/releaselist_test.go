@@ -1,7 +1,10 @@
 package helm
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +13,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -530,5 +534,27 @@ func TestRESTGetterEndsRequestsWithTheContext(t *testing.T) {
 	// Later requests fail at once.
 	if _, err := client.Get(apiServer.URL + "/api"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("request with an ended context: %v", err)
+	}
+}
+
+// A release whose decompressed JSON exceeds maxReleaseJSON is refused
+// without being read to its end.
+func TestDecodeReleaseBoundsDecompression(t *testing.T) {
+	old := maxReleaseJSON
+	maxReleaseJSON = 1 << 10
+	t.Cleanup(func() { maxReleaseJSON = old })
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write([]byte(`{"name":"big","info":{"notes":"` + strings.Repeat("x", 4<<10) + `"}}`))
+	_ = zw.Close()
+	if _, err := decodeRelease([]byte(base64.StdEncoding.EncodeToString(buf.Bytes()))); err == nil {
+		t.Fatal("decoded a release larger than the bound")
+	}
+	buf.Reset()
+	zw = gzip.NewWriter(&buf)
+	_, _ = zw.Write([]byte(`{"name":"small"}`))
+	_ = zw.Close()
+	if rel, err := decodeRelease([]byte(base64.StdEncoding.EncodeToString(buf.Bytes()))); err != nil || rel.Name != "small" {
+		t.Fatalf("small release: %v, %v", rel, err)
 	}
 }

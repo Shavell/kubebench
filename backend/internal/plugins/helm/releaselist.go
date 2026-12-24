@@ -272,6 +272,15 @@ func (p *Plugin) latestRevision(ctx context.Context, src *releaseSource, scope s
 // gzipMagic starts a gzip stream.
 var gzipMagic = []byte{0x1f, 0x8b, 0x08}
 
+// maxReleaseJSON bounds a release's decompressed JSON, so a small Secret
+// that expands enormously cannot exhaust the server's memory. A release
+// Secret is at most 1 MiB; its manifests and values rarely decompress to
+// more than a few MiB.
+var maxReleaseJSON int64 = 64 << 20
+
+// errReleaseTooLarge reports a release whose JSON exceeds maxReleaseJSON.
+var errReleaseTooLarge = errors.New("release too large to decode")
+
 // decodeRelease decodes a release Secret's "release" value as Helm's
 // Secrets driver stores it: base64 of the release's JSON, gzipped unless
 // it was stored before Helm compressed releases.
@@ -286,8 +295,11 @@ func decodeRelease(data []byte) (*release.Release, error) {
 			return nil, err
 		}
 		defer r.Close()
-		if b, err = io.ReadAll(r); err != nil {
+		if b, err = io.ReadAll(io.LimitReader(r, maxReleaseJSON+1)); err != nil {
 			return nil, err
+		}
+		if int64(len(b)) > maxReleaseJSON {
+			return nil, errReleaseTooLarge
 		}
 	}
 	var rel release.Release
