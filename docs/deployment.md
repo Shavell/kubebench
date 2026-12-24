@@ -501,6 +501,11 @@ Where each deployment sets them:
   `KUBEBENCH_DB=/var/lib/kubebench/kubebench.db`.
 - **Docker**: `-e` flags; the image sets `PORT`, `KUBEBENCH_DATA_DIR` and `KUBEBENCH_DB`.
 
+In a container with a memory limit (cgroup v1 or v2), the server sets the
+Go runtime's soft memory limit to 90% of it at startup and logs the value,
+so it collects garbage harder instead of being killed at the limit. Setting
+`GOMEMLIMIT` (for example through `extraEnv`) replaces that value.
+
 ## TLS and reverse proxies
 
 KubeBench serves plain HTTP by default. Put TLS in front of it, or let it

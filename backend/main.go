@@ -19,6 +19,7 @@ import (
 	"kubebench/internal/api"
 	"kubebench/internal/config"
 	"kubebench/internal/kube"
+	"kubebench/internal/memlimit"
 	"kubebench/internal/plugin"
 	_ "kubebench/internal/plugins/all" // links the built-in backend plugins
 	"kubebench/internal/store"
@@ -108,6 +109,9 @@ func serve(cfg *config.Config) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Printf("[kubebench] %s (%s, %s)", version, commit, date)
+	if limit := memlimit.Apply(); limit > 0 {
+		log.Printf("[kubebench] memory: soft limit %d MiB (90%% of the container's limit; GOMEMLIMIT overrides it)", limit>>20)
+	}
 
 	// A certificate that cannot be loaded is a configuration error, found
 	// before anything is created or started. Later handshakes check the

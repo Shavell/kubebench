@@ -33,6 +33,12 @@ those commits.
 - A log stream that follows the pods of a selector lists them from the API
   server's cache, and less often while they stay the same (from every 5 s up
   to every 60 s, back to 5 s on a change).
+- Clusters: The connection to a cluster nobody used for 30 minutes is
+  closed, which stops its metrics sampler, Prometheus discovery, CRD watch
+  and live updates until the next request; open live-update streams,
+  terminals and service browser pages keep it open. Set the time with
+  `KUBEBENCH_CLUSTER_IDLE_TIMEOUT` (`0` keeps connections open).
+  `GET /api/watch/status` reports the open connections as `runtimes`.
 
 ### Fixed
 
@@ -60,25 +66,19 @@ those commits.
   and at most 64 of them; before, they were never released. After that the
   Security pages ask for a new scan.
 - The cache of plugin availability no longer grows past its limit.
-### Changed
-
-- Clusters: The connection to a cluster nobody used for 30 minutes is
-  closed, which stops its metrics sampler, Prometheus discovery, CRD watch
-  and live updates until the next request; open live-update streams,
-  terminals and service browser pages keep it open. Set the time with
-  `KUBEBENCH_CLUSTER_IDLE_TIMEOUT` (`0` keeps connections open).
-  `GET /api/watch/status` reports the open connections as `runtimes`.
-
-### Fixed
-
 - Metrics: The metrics-server sampler's memory no longer grows with the
   cluster's Pods. It keeps an hour of cluster and node use, reads the nodes'
   capacity every few minutes instead of on every scrape, and reads Pod
   metrics only for the Pods whose charts are open (up to 200 per cluster). A
   Pod's chart starts when it is first opened, with the Pod's current use. A
   failing read of Pod metrics no longer hides the cluster and node charts.
-- Helm chart: `GOMEMLIMIT` is set from the container's memory limit, so the
-  server collects garbage harder before it reaches the limit.
+- In a container with a memory limit, the server sets its soft memory limit
+  to 90% of it (unless `GOMEMLIMIT` is set), so it collects garbage harder
+  before it reaches the limit.
+- Keyboard and screen reader support for the sidebar trees, the editor tabs
+  and the resize handles: the arrow keys move through tree nodes and tabs
+  and resize the sidebar, the panel and the side editor group, and Delete
+  closes the focused tab (asking first when it has unsaved changes).
 
 ## [0.14.0] - 2026-12-24
 

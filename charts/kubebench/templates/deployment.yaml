@@ -113,13 +113,6 @@ spec:
             {{- with include "kubebench.identityEnv" . | trim }}
             {{- . | nindent 12 }}
             {{- end }}
-            # The Go runtime collects garbage harder as its heap nears the
-            # container's memory limit (without a limit: the node's memory)
-            # rather than outgrowing it. extraEnv may set another value.
-            - name: GOMEMLIMIT
-              valueFrom:
-                resourceFieldRef:
-                  resource: limits.memory
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
