@@ -34,6 +34,12 @@ those commits.
   `networkPolicy.extraEgressCIDRs` (what `--set key={}` produces) is refused
   by the values schema instead of failing the upgrade on the cluster; the
   chart README shows `--set-json` for these lists.
+### Fixed
+
+- Lists read with a row limit (the list views' 2,000 rows) ask the API
+  server for only those rows; on a large cluster each refresh made it build
+  and send the whole list. Server-side counts read one page where the
+  cluster reports the rest.
 
 ## [0.14.0] - 2026-12-24
 

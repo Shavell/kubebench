@@ -353,10 +353,13 @@ never sent with the credential.
 
 All `read` unless stated.
 
-**Lists** (design §4.4, "Lists"). The list routes below read the API
-server's watch cache (`resourceVersion=0`, no quorum read from etcd), in
-pages of 500. They take an optional `limit` (at least 1): at most that
-many objects are returned, in the cluster's order (namespace, then name).
+**Lists** (design §4.4, "Lists"). The list routes below read in pages of
+500. Without `limit` they read the API server's watch cache
+(`resourceVersion=0`, no quorum read from etcd). They take an optional
+`limit` (at least 1): at most that many objects are returned, in the
+cluster's order (namespace, then name), and the cluster is asked for no
+more than that (no `resourceVersion`, which the watch cache needs to honour
+a limit).
 A list cut at its limit answers the same JSON array with the header
 `X-KubeBench-List-Remaining: <n>` (how many were left out) or `unknown`
 (the cluster did not say); a complete list has no such header. Without
