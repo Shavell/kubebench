@@ -932,7 +932,7 @@ export interface ResourceListOptions extends ListOptions {
 
 /** The options of the newest events (listRecentEvents). */
 export interface RecentEventsOptions {
-  /** How many of the newest events (1 to 2,000). */
+  /** How many of the newest events (1 to 10,000). */
   limit: number
   /** Only the events of this type; absent = all. */
   type?: EventType

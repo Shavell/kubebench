@@ -66,9 +66,9 @@ it('keeps the events with a notice when a refresh fails transiently', async () =
     apiVersion: 'v1', kind: 'Event', type: 'Warning', reason: 'BackOff', message: 'restarting',
     metadata: { name: 'web-1.1', namespace: 'shop' }, involvedObject: { kind: 'Pod', name: 'web-1' },
   }
-  const listResource = answering<ListResult<KubeObject>>([event], new ApiError(0, 'network', 'Failed to fetch'))
+  const listRecentEvents = answering<ListResult<KubeObject>>([event], new ApiError(0, 'network', 'Failed to fetch'))
   const tab = { id: 'events', kind: 'generic-list', title: 'Events', props: { resourceKey: 'events' } }
-  renderWithApp(<GenericListPage tab={tab} />, { providers: { cluster: { listResource } } })
+  renderWithApp(<GenericListPage tab={tab} />, { providers: { cluster: { listRecentEvents } } })
   expect(await screen.findByText('restarting')).toBeTruthy()
   act(() => refreshData())
   await flush()

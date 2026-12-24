@@ -11,14 +11,14 @@ interface ListTruncatedNoticeProps {
   truncated: ListTruncation | undefined
   /** How many objects are loaded. */
   loaded: number
-  /** Raises the list's limit (useListLimit). */
-  onLoadMore: () => void
+  /** Raises the list's limit (useListLimit); absent when no more can be loaded. */
+  onLoadMore?: () => void
 }
 
 /**
  * Above a list cut at its limit (design §4.4, "Lists"): how many objects
  * are loaded and left out, that search, sort and filters cover the loaded
- * ones only, and a button that loads LIST_PAGE more.
+ * ones only, and a button that loads LIST_PAGE more (when it can).
  */
 export function ListTruncatedNotice({ truncated, loaded, onLoadMore }: ListTruncatedNoticeProps) {
   const { t } = useTranslation()
@@ -33,9 +33,11 @@ export function ListTruncatedNotice({ truncated, loaded, onLoadMore }: ListTrunc
       <span className="kb-list-truncated__text">
         {text} {t('lists.loadedOnly')}
       </span>
-      <Button variant="secondary" icon="fold-down" onClick={onLoadMore}>
-        {t('lists.loadMore', { page: formatNumber(LIST_PAGE) })}
-      </Button>
+      {onLoadMore && (
+        <Button variant="secondary" icon="fold-down" onClick={onLoadMore}>
+          {t('lists.loadMore', { page: formatNumber(LIST_PAGE) })}
+        </Button>
+      )}
     </div>
   )
 }

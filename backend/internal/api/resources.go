@@ -193,8 +193,8 @@ func (s *Server) handleResourceList(w http.ResponseWriter, r *http.Request, c *c
 }
 
 // maxRecentEvents bounds the limit of GET /api/events/recent: the events
-// kept while the list is read.
-const maxRecentEvents = 2000
+// kept while the list is read (the Events view loads up to this many).
+const maxRecentEvents = 10_000
 
 // handleRecentEvents answers the newest events (GET /api/events/recent):
 // at most limit, with headerListRemaining when more match.

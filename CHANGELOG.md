@@ -38,16 +38,14 @@ those commits.
   and namespace) without sending the whole list; `/api/resource?key=events`
   takes `type` (`docs/api.md`).
 - The Pod, Deployment, Service and Node lists return each object's `uid`.
-
-### Fixed
-
 - Lists read with a row limit (the list views' 2,000 rows) ask the API
   server for only those rows; on a large cluster each refresh made it build
   and send the whole list. Server-side counts read one page where the
   cluster reports the rest.
-- The Events view reads 2,000 rows at a time with "Load more", like the other
-  lists, and "Warnings only" filters on the server. The overview's recent
-  warnings no longer load every Event of the cluster on each refresh.
+- The Events view shows the newest 2,000 events, 2,000 more with each "Load
+  more" up to 10,000, instead of loading every Event of the cluster on each
+  refresh; "Warnings only" filters on the server. The overview's recent
+  warnings no longer load every Event either.
 - A detail page's events table reads from the API server's cache and no
   longer reads its object again on every refresh.
 

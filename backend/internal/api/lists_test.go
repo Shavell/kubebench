@@ -109,7 +109,7 @@ func TestRecentEventsRoute(t *testing.T) {
 	if n := len(decode[[]map[string]any](t, rec)); n != 3 || rec.Header().Get(headerListRemaining) != "" {
 		t.Fatalf("%d events, %s %q", n, headerListRemaining, rec.Header().Get(headerListRemaining))
 	}
-	for _, bad := range []string{"", "limit=0", "limit=x", "limit=2001", "limit=5&type=Bogus"} {
+	for _, bad := range []string{"", "limit=0", "limit=x", "limit=10001", "limit=5&type=Bogus"} {
 		expect(t, e.do(http.MethodGet, "/api/events/recent?"+bad, "bob", nil), http.StatusBadRequest, plugin.CodeBadRequest)
 	}
 	expect(t, e.do(http.MethodGet, "/api/events/recent?limit=5", "", nil), http.StatusUnauthorized, plugin.CodeUnauthenticated)
