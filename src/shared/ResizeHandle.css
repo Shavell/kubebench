@@ -4,8 +4,12 @@
   background: transparent;
   transition: background 0.15s ease 0.2s;
 }
+.resize-handle:focus {
+  outline: none;
+}
 .resize-handle:hover,
-.resize-handle:active {
+.resize-handle:active,
+.resize-handle:focus-visible {
   background: var(--vscode-focusBorder);
 }
 

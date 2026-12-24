@@ -134,6 +134,7 @@
       "empty": "Keine passenden Befehle"
     },
     "tabs": {
+      "label": "Editor-Tabs",
       "closeOthers": "Andere schließen",
       "closeToRight": "Rechts schließen",
       "closeAll": "Alle schließen",
@@ -154,7 +155,13 @@
       "modulesHint": "Wechseln Sie Module über die Aktivitätsleiste – Arbeitslasten, CRDs, Helm, Metriken"
     },
     "sideGroup": {
-      "label": "Seitliche Editorgruppe"
+      "label": "Seitliche Editorgruppe",
+      "tabs": "Tabs der seitlichen Editorgruppe"
+    },
+    "resize": {
+      "sidebar": "Größe der Seitenleiste ändern",
+      "panel": "Größe des Panels ändern",
+      "sideGroup": "Größe der seitlichen Editorgruppe ändern"
     }
   },
   "login": {

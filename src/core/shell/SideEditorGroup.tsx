@@ -2,13 +2,14 @@ import clsx from 'clsx'
 import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRegistryRevision } from '@/core/plugin/useRegistry'
-import { useSideGroupStore } from '@/core/store/sideGroupStore'
+import { SIDE_MAX, SIDE_MIN, useSideGroupStore } from '@/core/store/sideGroupStore'
 import { QueryActivityContext } from '@/data/DataContext'
 import { Icon } from '@/shared/Icon'
 import { ResizeHandle } from '@/shared/ResizeHandle'
 import { showContextMenu } from '@/shared/contextMenu'
 import { TabContent } from './TabContent'
 import { tabTitle } from './tabTitle'
+import { useTabStripKeyboard } from './useTabStripKeyboard'
 import './TabStrip.css'
 import './SideEditorGroup.css'
 
@@ -27,16 +28,26 @@ export function SideEditorGroup() {
   const activeTabId = useSideGroupStore((s) => s.activeTabId)
   const width = useSideGroupStore((s) => s.width)
   const { setActive, close, closeAll, setWidth } = useSideGroupStore.getState()
+  const keyboard = useTabStripKeyboard({ ids: tabs.map((tab) => tab.id), activeId: activeTabId, activate: setActive, close })
 
   if (tabs.length === 0) return null
 
   return (
     <div className="side-group" style={{ width }} aria-label={t('shell.sideGroup.label')}>
-      <ResizeHandle orientation="vertical" onResize={(delta) => setWidth(useSideGroupStore.getState().width - delta)} />
-      <div className="tab-strip">
+      <ResizeHandle
+        orientation="vertical"
+        label={t('shell.resize.sideGroup')}
+        value={width}
+        min={SIDE_MIN}
+        max={SIDE_MAX}
+        onResize={(delta) => setWidth(useSideGroupStore.getState().width - delta)}
+      />
+      <div className="tab-strip" aria-label={t('shell.sideGroup.tabs')} {...keyboard.listProps}>
         {tabs.map((tab) => (
           <div
             key={tab.id}
+            {...keyboard.tabProps(tab.id)}
+            aria-label={tabTitle(tab, t)}
             className={clsx('tab', tab.id === activeTabId && 'tab--active')}
             onClick={() => setActive(tab.id)}
             onAuxClick={(e) => {
@@ -54,6 +65,7 @@ export function SideEditorGroup() {
             <span className="tab__title">{tabTitle(tab, t)}</span>
             <button
               className="tab__close"
+              tabIndex={-1}
               title={t('common.close')}
               onClick={(e) => {
                 e.stopPropagation()

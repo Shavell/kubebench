@@ -64,3 +64,11 @@
   background: var(--vscode-badge-background);
   color: var(--vscode-badge-foreground);
 }
+
+.kb-tree__row:focus {
+  outline: none;
+}
+.kb-tree__row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}

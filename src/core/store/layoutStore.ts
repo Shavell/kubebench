@@ -55,10 +55,10 @@ interface LayoutState {
   leaving: boolean
 }
 
-const SIDEBAR_MIN = 170
-const SIDEBAR_MAX = 520
-const PANEL_MIN = 90
-const PANEL_MAX = 600
+export const SIDEBAR_MIN = 170
+export const SIDEBAR_MAX = 520
+export const PANEL_MIN = 90
+export const PANEL_MAX = 600
 
 export const useLayoutStore = create<LayoutState>((set) => ({
   activePluginId: 'workloads',

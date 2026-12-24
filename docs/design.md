@@ -1100,6 +1100,17 @@ loaded; theme-aware; languages yaml/json/plaintext/shell, markdown since
 v0.6). The safe Markdown renderer (`src/shared/markdown`: no HTML,
 `http(s)` links only) serves release notes and notes (§7.11, §7.13).
 
+`Tree` (sidebar trees) follows the WAI-ARIA tree pattern: one tab stop,
+Up/Down and Home/End move, Right opens or enters a node, Left closes it or
+goes to its parent, Enter/Space act like a click; when the focused node is
+collapsed away or removed, the nearest shown node takes the focus. The
+editor tab strips (`useTabStripKeyboard`) are tab lists: Left/Right, Home
+and End switch tabs and Delete closes the focused one through the same
+close as its button (unsaved changes ask first). `ResizeHandle` is a
+focusable separator that the arrow keys move. These keys are handled only
+while the tree, tab or handle has the focus; keys with modifiers stay with
+the global shortcuts.
+
 Destructive and rollback actions of the built-in views (Pod delete, Helm
 uninstall and rollback) ask through `ConfirmDialog`, so production
 clusters always require the name to be typed.

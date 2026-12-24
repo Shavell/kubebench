@@ -88,3 +88,11 @@
 .tab.tab--dirty .tab__close:hover .tab__close-icon {
   display: inline-block;
 }
+
+.tab:focus {
+  outline: none;
+}
+.tab:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
