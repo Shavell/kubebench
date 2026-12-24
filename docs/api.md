@@ -682,7 +682,7 @@ Always available. Scans only read the cluster.
 | Method | Path | Level | Parameters | Answer |
 |---|---|---|---|---|
 | POST | `/scan` | read | `{"includeSystem"?: bool}` | the report: `generatedAt`, `score`, `counts`, `findings`, `skipped`, `warnings`, `inventory`, `systemNamespaces`; `409` while a scan with other options runs. On OpenShift the SCC checks run too (category `openshift`, target `scc`; §7.15) and `inventory` counts `securitycontextconstraints` |
-| GET | `/report` | read | — | the last report of the cluster, or `null` |
+| GET | `/report` | read | — | the last report of the cluster, or `null`; with impersonation the caller's own, kept for an hour |
 | GET | `/checks` | read | — | the check catalog |
 | GET | `/export` | read | `?format=md\|csv` | a file download; `404` before the first scan |
 | GET | `/accepted` | read | — | stored acceptances `{key, checkId, resource, by, reason, at, expiresAt?, expired}`; with impersonation only those of findings in the caller's last scan (admins: all) |

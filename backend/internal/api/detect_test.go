@@ -1,11 +1,17 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
+	"k8s.io/client-go/kubernetes/fake"
+
+	"kubebench/internal/kube"
 	"kubebench/internal/plugin"
 	"kubebench/internal/plugins/helm"
+	"kubebench/internal/store"
 )
 
 // helmStatus is the Helm plugin's availability GET /api/plugins reports
@@ -57,5 +63,28 @@ func TestDetectCachedPerIdentity(t *testing.T) {
 	}
 	if listed(ie.cs, "secrets") {
 		t.Fatal("Detect listed Secrets with the stored credential")
+	}
+}
+
+// The detect cache stays within maxDetectEntries also when every entry is
+// still valid: the one that expires first makes room.
+func TestDetectCacheStaysWithinBound(t *testing.T) {
+	now := time.Now()
+	d := newDetectCache(func() time.Time { return now })
+	for i := range maxDetectEntries {
+		// Entry 0 expires first.
+		d.entries[detectKey{clusterID: 1, pluginID: "x", identity: fmt.Sprint(i)}] = detectEntry{expires: now.Add(detectTTL + time.Duration(i)*time.Millisecond)}
+	}
+	rt := kube.NewRuntimeForTest(store.Cluster{ID: 2, Name: "c"}, fake.NewClientset(), plainDynamicClient())
+	t.Cleanup(rt.Close)
+	d.status(newFakePlugin("demo"), rt)
+	if len(d.entries) > maxDetectEntries {
+		t.Fatalf("%d entries, bound %d", len(d.entries), maxDetectEntries)
+	}
+	if _, ok := d.entries[detectKey{clusterID: 2, pluginID: "demo", identity: rt.IdentityKey()}]; !ok {
+		t.Fatal("the new result was not cached")
+	}
+	if _, ok := d.entries[detectKey{clusterID: 1, pluginID: "x", identity: "0"}]; ok {
+		t.Fatal("the entry that expires first was kept")
 	}
 }
